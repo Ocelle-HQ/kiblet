@@ -13,7 +13,7 @@ What helps now: open an issue with an idea, a question or an example of a rule y
 
 ### Missions
 
-Work is done in [Spec Kitty](https://github.com/Priivacy-ai/spec-kitty) missions. The rules for this repository are in the [charter](.kittify/charter/charter.md). Spec Kitty's commands for your agent are not in git, so create them after cloning:
+Work is done in [Spec Kitty](https://github.com/spec-kitty/spec-kitty) missions. The rules for this repository are in the [charter](.kittify/charter/charter.md). Spec Kitty's commands for your agent are not in git, so create them after cloning:
 
 ```bash
 uv tool install spec-kitty-cli==3.2.7
