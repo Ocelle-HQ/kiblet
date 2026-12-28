@@ -1,0 +1,19 @@
+project:
+  uuid: 283ac335-670d-4b1f-90ab-3003f1bfedb3
+  slug: kiblet
+  node_id: b805cd5cee74
+  build_id: 181ccc74-13ec-55c1-b4c1-9add55312885
+mission_type_activations:
+- software-dev
+- documentation
+- research
+- plan
+vcs:
+  type: git
+agents:
+  available:
+  - claude
+  - codex
+  auto_commit: true
+  lint_on_edit: false
+charter: .kittify/charter/charter.yaml
