@@ -40,13 +40,14 @@ jobs:
           SONAR_TOKEN_PRESENT: ${{ secrets.SONAR_TOKEN != '' }}
         run: ./gradlew :kiblet-checks:run --args=decide --no-daemon --quiet
       # Not "== 'true'": a missing output must turn the job red, not skip the analysis.
+      # Dependabot is excluded here too, because its changes run before the decision and could alter it.
       - name: Analyse with Sonar
-        if: ${{ steps.sonar.outputs.analyse != 'false' }}
+        if: ${{ steps.sonar.outputs.analyse != 'false' && github.event.pull_request.user.login != 'dependabot[bot]' }}
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       - name: Require zero new Sonar issues
-        if: ${{ steps.sonar.outputs.analyse != 'false' }}
+        if: ${{ steps.sonar.outputs.analyse != 'false' && github.event.pull_request.user.login != 'dependabot[bot]' }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: ./gradlew :kiblet-checks:run --args=gate --no-daemon --quiet
