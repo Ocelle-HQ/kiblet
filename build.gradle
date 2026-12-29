@@ -38,6 +38,7 @@ subprojects {
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     }
 
+    tasks.withType(Jar).configureEach { metaInf { from rootProject.file('LICENSE') } }
     tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
     tasks.withType(Test).configureEach {
@@ -91,4 +92,50 @@ tasks.register('weekly') {
     group = 'verification'
     description = 'Runs the long tests that verify leaves out.'
     dependsOn ':kiblet-store-sqlite:weekly'
+}
+
+// The adapter kit: what the build of an adapter needs of Kiblet, all from this commit. Each build under examples/
+// uses only the kit, and verify checks it.
+def kit = layout.buildDirectory.dir('adapter-kit')
+def emptyAdapterKit = tasks.register('emptyAdapterKit', Delete) { delete kit }
+
+configure([project(':kiblet-core'), project(':kiblet-store-tests')]) {
+    apply plugin: 'maven-publish'
+    // The comments of the port are its contract, and an editor shows them from the source jar.
+    java { withSourcesJar() }
+    publishing {
+        publications { library(MavenPublication) { from components.java } }
+        repositories {
+            maven {
+                name = 'kit'
+                url = kit.map { it.dir('libraries') }
+            }
+        }
+    }
+    tasks.withType(PublishToMavenRepository).configureEach { mustRunAfter emptyAdapterKit }
+}
+
+tasks.register('adapterKit', Copy) {
+    group = 'distribution'
+    description = 'Makes build/adapter-kit: the libraries and the server file for the build of a storage adapter.'
+    dependsOn emptyAdapterKit,
+            ':kiblet-core:publishLibraryPublicationToKitRepository',
+            ':kiblet-store-tests:publishLibraryPublicationToKitRepository'
+    from project(':kiblet-server').tasks.named('bootJar')
+    into kit
+}
+
+fileTree('examples') { include '*/settings.gradle' }.files.each { settings ->
+    def folder = settings.parentFile
+    def checkExample = tasks.register("check-${folder.name}", GradleBuild) {
+        group = 'verification'
+        description = "Builds and tests examples/${folder.name} with the adapter kit."
+        dependsOn 'adapterKit'
+        dir = folder
+        tasks = ['check']
+        // A nested build does not get -Pseed by itself. It always gets the kit of this build.
+        startParameter.projectProperties =
+                gradle.startParameter.projectProperties + [kibletKit: kit.get().asFile.path]
+    }
+    tasks.named('verify') { dependsOn checkExample }
 }
