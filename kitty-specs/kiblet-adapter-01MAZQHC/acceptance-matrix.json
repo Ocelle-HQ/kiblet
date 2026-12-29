@@ -1,0 +1,169 @@
+{
+  "mission_slug": "kiblet-adapter-01MAZQHC",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "StoreAdaptersTest.namesAreComparedExactly, withoutASettingItIsSqlite",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:07.747994+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "StoreAdaptersTest.aFolderThatCannotBeReadIsRefused, anEmptyValueIsNotTheWorkingFolder; AdapterJarTest.withoutTheFolderSettingNoJarIsLoaded",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:11.169837+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AdapterJarTest.aJarAloneChangesNothing, aJarCannotChangeTheServer; StoreAdaptersTest.aJarCannotReplaceAClassOfTheServer",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:14.491169+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "StoreAdaptersTest.namesAreComparedExactly, anEmptyFolderAddsNothing; AdapterJarTest.aNameWithoutItsJarIsRefused",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:17.677194+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "StoreAdaptersTest.twoAdaptersWithOneNameAreRefused, oneAdapterInTwoJarsIsRefused, anOutsideAdapterCannotBeSqlite, theChecksHaveAFixedOrder; AdapterJarTest.oneAdapterInTwoJarsIsRefused",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:20.853826+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "StoreAdaptersTest.refusal and AdapterJarTest.refused assert no database and no opened store in every refusal before opening",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:23.997993+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "StoreAdaptersTest.aDamagedJarIsRefused, aMissingClassIsRefused, anAdapterThatCannotBeMadeIsRefusedWithTheRealCause, anImproperNameIsRefused",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:27.208410+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AdapterJarTest.assertUses, theNamedAdapterIsUsed; StoreConfigurationTest.aSettingWithABrokenPlaceholderIsNamedButNotShown",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:30.554813+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AdapterJarTest makes its own adapter from source text; verify is green without the folder examples (run by hand)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:33.911122+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AdapterJarTest.theNamedAdapterIsUsed: the adapter reads its own settings from the environment",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:37.051790+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Task adapterKit; the build of examples/memory-store uses only the kit; both walks of the guide",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:40.219314+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "ServerTest.theServerUsesTheExample asserts the warning; the example has store classes of its own",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:43.372989+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "MemoryStoreTest, MemoryRandomHistoriesTest, WrongStoreTest.theSharedTestsFailForAStoreThatForgets, ServerTest.theServerUsesTheExample",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:46.543160+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "verify runs check-memory-store; planted mistakes turn it red, and it is green without the folder examples (run by hand)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:49.744593+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "code_review",
+      "evidence": "docs/adapters.md, read by a reviewer and followed from an empty folder, also with an adapter with own package, settings and libraries",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:52.759862+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "StoreAdaptersTest.aStoreThatDoesNotOpenIsRefused, aMissingLibraryIsRefused, theRefusalsOfSqliteStayAsTheyAre; AdapterJarTest.aThreadDoesNotKeepARefusedServerAlive, aThreadDoesNotKeepAFailedServerAlive",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T09:49:55.789509+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}
