@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.server;
 
+import dev.ocelle.kiblet.server.access.BadSetting;
 import dev.ocelle.kiblet.source.git.SourcesRefused;
 import dev.ocelle.kiblet.store.sqlite.BadFileName;
 import dev.ocelle.kiblet.store.sqlite.DatabaseRefused;
@@ -8,6 +9,7 @@ import java.util.Arrays;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 import org.springframework.boot.diagnostics.FailureAnalyzer;
 import org.springframework.boot.json.JsonParseException;
+import org.springframework.util.PlaceholderResolutionException;
 import org.yaml.snakeyaml.error.MarkedYAMLException;
 import org.yaml.snakeyaml.error.YAMLException;
 import org.yaml.snakeyaml.scanner.ScannerException;
@@ -30,8 +32,14 @@ class RefusedStartAnalyzer implements FailureAnalyzer {
                         + " Its text is not shown, because a key may stand in it.", null, null);
             }
             if (cause instanceof AdapterRefused || cause instanceof DatabaseRefused || cause instanceof BadFileName
-                    || cause instanceof SettingsRefused || cause instanceof SourcesRefused) {
+                    || cause instanceof BadSetting || cause instanceof SettingsRefused
+                    || cause instanceof SourcesRefused) {
                 return new FailureAnalysis(cause.getMessage(), null, cause);
+            }
+            // Spring does not say which setting it is.
+            if (cause instanceof PlaceholderResolutionException) {
+                var refused = BadSetting.unresolved("A setting");
+                return new FailureAnalysis(refused.getMessage(), null, refused);
             }
         }
         return null;

@@ -49,6 +49,7 @@ class StoreConfigurationTest {
         assertThrows(RuntimeException.class, () -> start(database.toString()));
 
         assertEndsWithReport(output, database.toRealPath() + ": this is not a Kiblet database. It was left as it is.");
+        assertFalse(Files.exists(temp.resolve("notes.txt-access.db")), "an access file");
     }
 
     @Test

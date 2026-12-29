@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.boot.test.context.SpringBootTest.UseMainMethod.ALWAYS;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
+import dev.ocelle.kiblet.core.access.AccessStore;
+import dev.ocelle.kiblet.core.access.OwnerAccount;
+import dev.ocelle.kiblet.core.access.SignIn;
+import dev.ocelle.kiblet.server.access.Secrets;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -13,10 +17,19 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -28,6 +41,8 @@ import org.springframework.test.context.DynamicPropertySource;
         properties = "server.address=127.0.0.1")
 class KibletServerTest {
 
+    private static final String OPEN = "X-Test-Open";
+
     @TempDir
     private static Path temp;
 
@@ -38,29 +53,60 @@ class KibletServerTest {
 
     @Value("${local.server.port}")
     private int port;
+    @Autowired
+    private AccessStore access;
 
     @Test
     void healthIsUp() throws Exception {
         HttpResponse<String> response = get("/actuator/health");
 
         assertEquals(200, response.statusCode());
-        assertTrue(response.body().contains("\"status\":\"UP\""), response.body());
+        assertEquals("{\"status\":\"UP\"}", response.body());
     }
 
+    /** Asked behind the door, because every stranger gets the refusal for everything. */
     @Test
     void theActuatorListPageIsOff() throws Exception {
-        assertEquals(404, get("/actuator").statusCode());
+        assertEquals(404, get("/actuator", OPEN, "yes").statusCode());
+        assertRefused(get("/actuator"));
     }
 
     @Test
-    void anUnknownPathIsNotFound() throws Exception {
-        assertEquals(404, get("/unknown").statusCode());
+    void anUnknownPathIsRefusedAlsoForTheOwner() throws Exception {
+        var secret = Secrets.newSignIn();
+        access.makeOwner(new OwnerAccount("Test Owner", "made-up hash", Instant.now()));
+        access.addSignIn(new SignIn(UUID.randomUUID(), Secrets.fingerprint(secret), "Test app", Instant.now(),
+                Instant.now().plusSeconds(3600), Optional.empty()), "made-up hash");
+
+        assertRefused(get("/unknown"));
+        assertRefused(get("/unknown", "Authorization", "Bearer " + secret.text()));
+        assertEquals(404, get("/owner/unknown", "Authorization", "Bearer " + secret.text()).statusCode());
     }
 
-    private HttpResponse<String> get(String path) throws IOException, InterruptedException {
+    private static void assertRefused(HttpResponse<String> response) {
+        assertEquals(401, response.statusCode());
+        assertTrue(response.body().contains("\"code\":\"refused\""), response.body());
+    }
+
+    private HttpResponse<String> get(String path, String... headers) throws IOException, InterruptedException {
         try (HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build()) {
-            URI uri = URI.create("http://127.0.0.1:" + port + path);
-            return client.send(HttpRequest.newBuilder(uri).build(), BodyHandlers.ofString());
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
+            if (headers.length > 0) {
+                request.headers(headers);
+            }
+            return client.send(request.build(), BodyHandlers.ofString());
+        }
+    }
+
+    /** Opens every address to a request with this header. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class OpenDoor {
+
+        @Bean
+        @Order(0)
+        SecurityFilterChain openForThisTest(HttpSecurity http) {
+            return http.securityMatcher(request -> request.getHeader(OPEN) != null)
+                    .authorizeHttpRequests(rules -> rules.anyRequest().permitAll()).build();
         }
     }
 }

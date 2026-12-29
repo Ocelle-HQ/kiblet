@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.server.access;
+
+import dev.ocelle.kiblet.core.Kiblet;
+import dev.ocelle.kiblet.core.access.AccessStore;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.health.contributor.Health;
+import org.springframework.boot.health.contributor.HealthIndicator;
+
+/**
+ * Up while the rules store and the access file answer. They are asked at most once in 10 seconds, by one request at a
+ * time, so neither a flood of questions nor a slow store costs more than that. Reading a large source holds the rules
+ * store for many seconds. That is no failure, so nobody waits long for the check, and it has a minute to end.
+ */
+final class StoreHealth implements HealthIndicator {
+
+    private static final Logger LOG = LoggerFactory.getLogger(StoreHealth.class);
+    private static final Duration KEPT = Duration.ofSeconds(10);
+    private static final Duration HANGS = Duration.ofSeconds(60);
+    /** Who asks may give up early. */
+    private static final Duration PATIENCE = Duration.ofSeconds(3);
+
+    private final Runnable check;
+    private final Duration patience;
+    private final InstantSource clock;
+    private Instant begun;
+    private boolean isChecking;
+    private boolean isUp = true;
+
+    /** Asks once, so that there is always a last answer. */
+    StoreHealth(Kiblet kiblet, AccessStore access, InstantSource clock) {
+        this(() -> {
+            kiblet.checkStore();
+            access.owner();
+        }, clock, PATIENCE);
+    }
+
+    /** @param patience how long a request waits for the check that it began, before it gets the last answer */
+    StoreHealth(Runnable check, InstantSource clock, Duration patience) {
+        this.check = check;
+        this.clock = clock;
+        this.patience = patience;
+        begin();
+        check();
+    }
+
+    @Override
+    public Health health() {
+        if (begin()) {
+            try {
+                Thread.startVirtualThread(this::check).join(patience);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        return isUp() ? Health.up().build() : Health.down().build();
+    }
+
+    private synchronized boolean begin() {
+        var now = clock.instant();
+        // Before the begin only when the clock was set back.
+        if (isChecking || begun != null && !now.isBefore(begun) && now.isBefore(begun.plus(KEPT))) {
+            return false;
+        }
+        begun = now;
+        isChecking = true;
+        return true;
+    }
+
+    private void check() {
+        var isDone = false;
+        String cause = "the check did not end";
+        try {
+            check.run();
+            isDone = true;
+        } catch (RuntimeException e) {
+            cause = e.getCause() == null ? e.toString() : e + ", because of " + e.getCause();
+        } finally {
+            end(isDone, cause);
+        }
+    }
+
+    private synchronized void end(boolean isDone, String cause) {
+        isChecking = false;
+        if (isUp && !isDone) {
+            LOG.error("Health is DOWN: {}", cause);
+        } else if (!isUp && isDone) {
+            LOG.info("Health is UP again");
+        }
+        isUp = isDone;
+    }
+
+    private synchronized boolean isUp() {
+        return isUp && !(isChecking && clock.instant().isAfter(begun.plus(HANGS)));
+    }
+}
