@@ -24,7 +24,7 @@
 - Owner's web interface: a "back up now" button must start the `backup` command as its own process.
 - Agents' door: a repeated proposal after a lost reply makes a second waiting rule.
 
-**Rejected**: six small points, each a matter of taste, tool output, or needing a caller that does not exist. Modules at the same time was rejected here too, and turned on after measuring: `verify` was green 10 of 10 times, and 6 of 6 times with eight busy programs beside it on four processors.
+**Rejected**: six small points, each a matter of taste, tool output, or needing a caller that does not exist. Building modules at the same time was tried after this and taken back: it was reliable (16 of 16 runs, six of them under heavy load) and saved 15 seconds on a computer, but on GitHub two builds took 89 and 106 seconds, against 102 without it.
 
 **Not proven**: a real power cut, anything on macOS, and the weekly run on GitHub, which can only start after the merge.
 
