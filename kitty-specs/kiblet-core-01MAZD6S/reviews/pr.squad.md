@@ -24,7 +24,7 @@
 - Owner's web interface: a "back up now" button must start the `backup` command as its own process.
 - Agents' door: a repeated proposal after a lost reply makes a second waiting rule.
 
-**Rejected**: seven small points, each a matter of taste, tool output, or needing a caller that does not exist.
+**Rejected**: six small points, each a matter of taste, tool output, or needing a caller that does not exist. Modules at the same time was rejected here too, and turned on after measuring: `verify` was green 10 of 10 times, and 6 of 6 times with eight busy programs beside it on four processors.
 
 **Not proven**: a real power cut, anything on macOS, and the weekly run on GitHub, which can only start after the merge.
 
