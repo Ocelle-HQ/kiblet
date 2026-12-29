@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.checks;
 
-import java.util.Map;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Decides whether Sonar runs. The rows are those of contracts/sonar-decision.md, from top to bottom. */
 public final class SonarDecision {
@@ -27,10 +29,13 @@ public final class SonarDecision {
             return new Outcome(Result.ERROR, "The event is neither a pull request nor a push.");
         }
         try {
-            var event = Json.object(input.eventJson() == null ? "" : input.eventJson());
+            var event = JsonMapper.shared().readTree(input.eventJson() == null ? "" : input.eventJson());
+            if (!event.isObject()) {
+                throw new IllegalArgumentException("not a JSON object");
+            }
             if (isPullRequest) {
-                var pullRequest = Json.field(event, "pull_request", Map.class);
-                if (Json.field(pullRequest, "draft", Boolean.class)) {
+                var pullRequest = event.required("pull_request");
+                if (pullRequest.required("draft").booleanValue()) {
                     return new Outcome(Result.NOTHING, "The pull request is a draft.");
                 }
                 if (isUntrusted(pullRequest, input)) {
@@ -38,7 +43,7 @@ public final class SonarDecision {
                             + "so it cannot receive the token. The branch main is analysed later.");
                 }
             }
-        } catch (IllegalArgumentException e) {
+        } catch (JacksonException | IllegalArgumentException e) {
             return new Outcome(Result.ERROR, "The event file or a GitHub variable cannot be used: " + e.getMessage() + ".");
         }
         if (!"true".equals(input.sonarEnabled())) {
@@ -51,14 +56,14 @@ public final class SonarDecision {
         return new Outcome(Result.ANALYSE, "");
     }
 
-    private static boolean isUntrusted(Map<?, ?> pullRequest, Input input) {
+    private static boolean isUntrusted(JsonNode pullRequest, Input input) {
         var actor = required("GITHUB_ACTOR", input.actor());
         var repository = required("GITHUB_REPOSITORY", input.repository());
-        var author = Json.field(Json.field(pullRequest, "user", Map.class), "login", String.class);
-        var head = Json.field(pullRequest, "head", Map.class);
+        var author = pullRequest.required("user").required("login").stringValue();
+        var headRepository = pullRequest.required("head").required("repo");
         // GitHub sends null when the head repository is deleted.
-        return head.get("repo") == null
-                || !repository.equals(Json.field(Json.field(head, "repo", Map.class), "full_name", String.class))
+        return headRepository.isNull()
+                || !repository.equals(headRepository.required("full_name").stringValue())
                 || DEPENDABOT.equals(author)
                 || DEPENDABOT.equals(actor);
     }

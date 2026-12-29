@@ -3,7 +3,10 @@ plugins { id 'application' }
 
 application { mainClass = 'dev.ocelle.kiblet.checks.SonarCommand' }
 
-dependencies { implementation 'org.yaml:snakeyaml' }
+dependencies {
+    implementation 'org.yaml:snakeyaml'
+    implementation 'tools.jackson.core:jackson-databind'
+}
 
 tasks.named('run') { workingDir = rootDir }
 

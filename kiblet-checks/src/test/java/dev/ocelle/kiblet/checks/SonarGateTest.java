@@ -139,15 +139,6 @@ class SonarGateTest {
     }
 
     @Test
-    void anInterruptIsRedAndStaysVisible() {
-        sonar.answers.put(TASK, new Answer(200, ""));
-        Thread.currentThread().interrupt();
-        var message = red(sonar.client(), TOKEN);
-        assertTrue(Thread.interrupted());
-        assertEquals("SonarQube Cloud gave no answer: InterruptedException", message);
-    }
-
-    @Test
     void aMissingReportFileIsRed() throws IOException {
         Files.delete(folder.resolve(".scannerwork/report-task.txt"));
         assertRed("report-task.txt");

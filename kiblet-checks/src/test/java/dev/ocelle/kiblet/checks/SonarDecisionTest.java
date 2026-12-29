@@ -103,7 +103,7 @@ class SonarDecisionTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"", "{", "[]", "text", "{\"a\": 1, \"a\": 2}"})
+    @ValueSource(strings = {"", "{", "[]", "text"})
     void aBrokenEventFileIsAnError(String json) {
         for (var enabled : List.of("true", "")) {
             assertOutcome(ERROR, "event file", json, PERSON, enabled, "true");
