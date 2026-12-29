@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "mission_slug": "kiblet-source-01MAZQEN",
+  "mission_id": "01MAZQENJAJ521R18GA6XAQMTG",
+  "mission_branch": "kitty/mission-kiblet-source-01MAZQEN",
+  "target_branch": "feat/kiblet-source",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "build.gradle",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Reason.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/EntryId.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Failure.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/FileAt.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/FolderAt.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/QuestionId.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/SourceFailed.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/SourceFolder.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/SourceKey.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/KnownRecord.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/KnownSource.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/Mark.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/Noticed.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/OwnerChanges.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/OwnerView.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/ProjectChanges.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/ProjectView.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/ReportKind.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/SourceChanges.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/SourceState.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/Store.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/VisibleReport.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/OneCallTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ValuesTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/SourceValuesTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/store/PortTest.java",
+        "kiblet-store-tests/**"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Compare.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/FileFault.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/LinkForm.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Page.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Point.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/RecordReader.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Report.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Sentences.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/CompareTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/LinkFormTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/RecordReaderTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/SentencesTest.java"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "kiblet-store-sqlite/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "kiblet-source-git/**",
+        "kiblet-source-tests/**",
+        "settings.gradle",
+        "sonar-project.properties"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Cause.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Replacements.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Standing.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Standings.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/StandingsText.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/ContractExamplesTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/RealRecordsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/ReplacementsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/StandingsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/StandingsTextTest.java",
+        "kiblet-core/src/test/resources/**"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Kiblet.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/OwnerDesk.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/ProjectDesk.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/ReadingDesk.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Records.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/SourceView.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/WaitingReport.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Source.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/KibletTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/OwnerDeskTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ProjectDeskTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/RandomReadingsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ReadingDeskTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/RecordsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/SourceFixture.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/SourceStoriesTest.java"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-c"
+      ],
+      "parallel_group": 3
+    },
+    {
+      "lane_id": "lane-g",
+      "wp_ids": [
+        "WP07"
+      ],
+      "write_scope": [
+        ".gitignore",
+        "README.md",
+        "docs/**",
+        "kiblet-server/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-d",
+        "lane-e",
+        "lane-f"
+      ],
+      "parallel_group": 4
+    }
+  ],
+  "computed_at": "2026-12-29T08:49:18.106508+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "fc0e3ded214c5309593234cefeb8c3693515d89b"
+}
