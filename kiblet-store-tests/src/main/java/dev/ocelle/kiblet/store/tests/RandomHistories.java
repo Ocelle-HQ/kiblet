@@ -1,0 +1,668 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.store.tests;
+
+import static java.util.stream.Collectors.toSet;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.ocelle.kiblet.core.Content;
+import dev.ocelle.kiblet.core.GivenRule;
+import dev.ocelle.kiblet.core.Identity;
+import dev.ocelle.kiblet.core.Kiblet;
+import dev.ocelle.kiblet.core.Link;
+import dev.ocelle.kiblet.core.Priority;
+import dev.ocelle.kiblet.core.Project;
+import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.Proposal;
+import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.Reason;
+import dev.ocelle.kiblet.core.Refused;
+import dev.ocelle.kiblet.core.Rule;
+import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.State;
+import dev.ocelle.kiblet.core.Version;
+import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.store.Act;
+import dev.ocelle.kiblet.core.store.Store;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.SplittableRandom;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Random histories through the core, on the store of an adapter. To test an adapter, extend this class and say how
+ * to open a store.
+ *
+ * <p>After each step the reply, what the owner reads and what every project reads are compared with a small model
+ * of the rules. Then each history runs again without the steps of other projects: one project, the compared one,
+ * must get the same answers and refusals.
+ *
+ * <p>A failure prints the seed of its history. {@code -Pseed=<number>} (the system property {@code seed}) repeats
+ * that one history.
+ */
+public abstract class RandomHistories {
+
+    private static final int CHANGES = 20;
+    /** Far more than a history needs; only a generator that is stuck comes here. */
+    private static final int MOST_STEPS = 1_000;
+
+    private static final int MOST_THREADS = 4;
+
+    private static final long FIXED_SEED = 1;
+    private static final int FIXED_HISTORIES = 60;
+
+    private static final Identity READER = new Identity("Reader", Identity.Kind.PERSON);
+    private static final ProjectId NOWHERE = new ProjectId("nowhere");
+    private static final List<ProjectId> PROJECTS =
+            List.of(new ProjectId("apple"), new ProjectId("banana"), new ProjectId("cherry"));
+
+    /** The parts of a content, each of which alone makes a new version. */
+    private static final Map<String, Function<Content, Object>> FIELDS = Map.of(
+            "text", Content::text, "reason", Content::reason, "priority", Content::priority,
+            "reach", Content::reach, "kinds", Content::kinds, "paths", Content::paths, "links", Content::links);
+
+    /**
+     * A new, empty place, as in {@link StoreContract#newPlace()}. Only its first store is used.
+     *
+     * <p>Several threads call this at the same time and use their places side by side, so two places must not share
+     * anything. One thread closes the store of its last place before it asks for the next.
+     */
+    protected abstract Supplier<Store> newPlace();
+
+    /** How many histories run with a fresh seed: 200, unless a subclass asks for more, as for a long weekly run. */
+    protected int histories() {
+        return 200;
+    }
+
+    @Test
+    void historiesWithFreshSeedsAgreeWithTheModel() {
+        var given = System.getProperty("seed");
+        if (given != null) {
+            run(Long.parseLong(given), new ConcurrentSkipListMap<>());
+            return;
+        }
+        var done = runAll(ThreadLocalRandom.current().longs(histories()).toArray(), new ConcurrentSkipListMap<>());
+        System.out.println(done + " random histories of at least " + CHANGES + " changes");
+        assertEquals(histories(), done, "the number of histories");
+    }
+
+    @Test
+    void historiesWithAFixedSeedReachEverything() {
+        var counts = new ConcurrentSkipListMap<String, Integer>();
+        runAll(new SplittableRandom(FIXED_SEED).longs(FIXED_HISTORIES).toArray(), counts);
+        System.out.println(counts);
+
+        var missing = Stream.of(
+                        named("act ", Act.class.getPermittedSubclasses()),
+                        named("refused ", Reason.class.getPermittedSubclasses()),
+                        Stream.of(State.values()).map(state -> "state " + state),
+                        FIELDS.keySet().stream().map(field -> "only " + field))
+                .flatMap(names -> names).filter(name -> !counts.containsKey(name)).toList();
+        assertEquals(List.of(), missing, "never happened");
+    }
+
+    private static Stream<String> named(String prefix, Class<?>[] types) {
+        return Stream.of(types).filter(Class::isRecord).map(type -> prefix + type.getSimpleName());
+    }
+
+    /** One step. Its place in the generated list stays its number, also where other steps are left out. */
+    private record Numbered(int number, Step step, boolean ofOthers) {}
+
+    private record History(long seed, ProjectId compared, List<Numbered> steps) {}
+
+    /** What the compared project learned at one step; the reply is null if the step was not its own. */
+    private record Seen(Object reply, Object rules) {}
+
+    /** Runs the histories on several threads and returns how many ended well. The first failure ends the run. */
+    private int runAll(long[] seeds, ConcurrentMap<String, Integer> counts) {
+        var threads = Math.min(MOST_THREADS, Runtime.getRuntime().availableProcessors());
+        var next = new AtomicInteger();
+        var done = new AtomicInteger();
+        var first = new AtomicReference<AssertionError>();
+        // Closing the pool waits for all threads.
+        try (var pool = Executors.newFixedThreadPool(threads)) {
+            for (var thread = 0; thread < threads; thread++) {
+                pool.execute(() -> {
+                    for (var i = next.getAndIncrement(); i < seeds.length && first.get() == null;
+                            i = next.getAndIncrement()) {
+                        try {
+                            run(seeds[i], counts);
+                            done.incrementAndGet();
+                        } catch (AssertionError failure) {
+                            first.compareAndSet(null, failure);
+                        }
+                    }
+                });
+            }
+        }
+        if (first.get() != null) {
+            throw first.get();
+        }
+        return done.get();
+    }
+
+    /** Runs one history. A failure of any kind names the seed. */
+    final void run(long seed, ConcurrentMap<String, Integer> counts) {
+        try {
+            var history = new Generator(seed).generate();
+            var seen = compareWithModel(history, counts);
+            compareWithoutOthers(history, seen);
+        } catch (RuntimeException | Error failure) {
+            throw new AssertionError("a random history failed; repeat it with -Pseed=" + seed + "\n"
+                    + failure.getMessage(), failure);
+        }
+    }
+
+    private List<Seen> compareWithModel(History history, ConcurrentMap<String, Integer> counts) {
+        var model = new Model();
+        var numbers = new Numbers(history.seed());
+        var modelNumbers = new Numbers(history.seed());
+        var seen = new ArrayList<Seen>();
+        try (var store = newPlace().get()) {
+            var kiblet = new Kiblet(store, numbers, numbers);
+            var owner = kiblet.forOwner(READER);
+            eachStep(history, "", numbered -> {
+                numbers.startStep(numbered.number());
+                modelNumbers.startStep(numbered.number());
+                var before = model.rules();
+                var expected = model.play(numbered.step(), modelNumbers, modelNumbers);
+                count(counts, numbered.step(), expected, before, model);
+
+                var reply = reply(() -> numbered.step().perform(kiblet));
+                assertEquals(expected, reply, "the reply");
+                assertEquals(model.projects(), owner.projects(), "the projects");
+                assertEquals(model.rules(), owner.rules(), "the rules of the owner");
+                assertEquals(model.history(), owner.history(), "the history");
+                // After a refusal the two comparisons above have shown that nothing changed. This saves time.
+                if (!(expected instanceof Reason)) {
+                    assertEquals(model.rulesInForce(), owner.rulesInForce(), "the rules in force");
+                    assertEquals(model.waitingProposals(), owner.waitingProposals(), "the waiting proposals");
+                }
+                assertEquals(model.rulesFor(NOWHERE), rules(kiblet, NOWHERE), "the rules of " + NOWHERE);
+                for (var project : PROJECTS) {
+                    var rules = rules(kiblet, project);
+                    assertEquals(model.rulesFor(project), rules, "the rules of " + project);
+                    if (project.equals(history.compared())) {
+                        seen.add(new Seen(ownReply(history, numbered, reply), rules));
+                    }
+                }
+            });
+        }
+        return seen;
+    }
+
+    /** The compared project may not notice that the steps of others are missing. */
+    private void compareWithoutOthers(History history, List<Seen> withOthers) {
+        var numbers = new Numbers(history.seed());
+        try (var store = newPlace().get()) {
+            var kiblet = new Kiblet(store, numbers, numbers);
+            var rules = new AtomicReference<>(rules(kiblet, history.compared()));
+            eachStep(history, "without the steps of others, ", numbered -> {
+                Object reply = null;
+                if (!numbered.ofOthers()) {
+                    numbers.startStep(numbered.number());
+                    reply = reply(() -> numbered.step().perform(kiblet));
+                    rules.set(rules(kiblet, history.compared()));
+                }
+                assertEquals(new Seen(ownReply(history, numbered, reply), rules.get()),
+                        withOthers.get(numbered.number()), "what " + history.compared() + " learns");
+            });
+        }
+    }
+
+    private static void eachStep(History history, String how, Consumer<Numbered> action) {
+        for (var numbered : history.steps()) {
+            try {
+                action.accept(numbered);
+            } catch (RuntimeException | Error failure) {
+                throw new AssertionError(how + "step " + numbered.number() + " of " + history.steps().size() + ": "
+                        + numbered.step() + "\n" + failure.getMessage(), failure);
+            }
+        }
+    }
+
+    private static Object ownReply(History history, Numbered numbered, Object reply) {
+        return askerOf(numbered.step()).equals(Optional.of(history.compared())) ? reply : null;
+    }
+
+    private static Object rules(Kiblet kiblet, ProjectId project) {
+        return reply(() -> kiblet.forProject(project, READER).rules());
+    }
+
+    private static Object reply(Supplier<Object> call) {
+        try {
+            return call.get();
+        } catch (Refused refused) {
+            return refused.reason();
+        }
+    }
+
+    private static Optional<ProjectId> askerOf(Step step) {
+        return switch (step) {
+            case Step.ProposeRule propose -> propose.asker();
+            case Step.ProposeVersion propose -> propose.asker();
+            default -> Optional.empty();
+        };
+    }
+
+    private static void count(ConcurrentMap<String, Integer> counts, Step step, Object reply, List<Rule> before,
+            Model after) {
+        if (reply instanceof Reason) {
+            counts.merge("refused " + reply.getClass().getSimpleName(), 1, Integer::sum);
+            return;
+        }
+        counts.merge("act " + after.history().getLast().act().getClass().getSimpleName(), 1, Integer::sum);
+        after.rules().stream().flatMap(rule -> rule.versions().stream())
+                .forEach(version -> counts.merge("state " + version.state(), 1, Integer::sum));
+        if (step instanceof Step.ProposeVersion propose) {
+            before.stream().filter(rule -> rule.id().equals(propose.rule()))
+                    .flatMap(rule -> rule.versions().stream()).filter(inState(State.IN_FORCE))
+                    .map(version -> changedFields(version.content(), propose.content()))
+                    .filter(changed -> changed.size() == 1)
+                    .forEach(changed -> counts.merge("only " + changed.getFirst(), 1, Integer::sum));
+        }
+    }
+
+    private static List<String> changedFields(Content one, Content other) {
+        return FIELDS.entrySet().stream()
+                .filter(field -> !field.getValue().apply(one).equals(field.getValue().apply(other)))
+                .map(Map.Entry::getKey).toList();
+    }
+
+    private static Predicate<Version> inState(State state) {
+        return version -> version.state() == state;
+    }
+
+    /** Times and identifiers that depend only on the seed, the number of the step and a counter within the step. */
+    private static final class Numbers implements InstantSource, Supplier<UUID> {
+
+        private final long seed;
+        private int step;
+        private int counter;
+
+        Numbers(long seed) {
+            this.seed = seed;
+        }
+
+        void startStep(int number) {
+            step = number;
+            counter = 0;
+        }
+
+        @Override
+        public UUID get() {
+            counter++;
+            return UUID.nameUUIDFromBytes((seed + " " + step + " " + counter).getBytes(StandardCharsets.UTF_8));
+        }
+
+        /** One minute for each step, but every fifth clock is wrong by an hour. Finer than a millisecond. */
+        @Override
+        public Instant instant() {
+            var time = Instant.parse("2026-01-02T03:00:00.123456789Z").plusSeconds(60L * step);
+            return Math.floorMod(seed + step, 5) == 0 ? time.minusSeconds(3_600) : time;
+        }
+    }
+
+    /**
+     * Makes the steps, with a model that says which rules there are. It draws mostly what is likely to be accepted,
+     * and sometimes something wrong, hidden or made up.
+     */
+    private static final class Generator {
+
+        private static final List<Identity> PERSONS = List.of(
+                new Identity("Alice", Identity.Kind.PERSON), new Identity("Boris", Identity.Kind.PERSON));
+        private static final Identity ROBOT = new Identity("robot", Identity.Kind.AGENT);
+        private static final Reach EVERYWHERE = new Reach.AllProjects();
+        private static final List<String> TEXTS = List.of("Use tabs.", "Use spaces.", "Write a test first.",
+                " Two lines:\r\n\t\uD83D\uDC69\u200D\uD83D\uDCBB ", "Ask before you delete.");
+        private static final List<WorkKind> KINDS =
+                List.of(new WorkKind("java"), new WorkKind("docs"), new WorkKind("tests"));
+        private static final List<String> PATHS = List.of("src", "docs/a guide.md", "docs/**/*.md");
+        private static final String INVISIBLE = "looks\u200B empty";
+
+        private final long seed;
+        private final SplittableRandom random;
+        private final Numbers numbers;
+        private final Model model = new Model();
+        private final ProjectId compared;
+        /** The rules that only steps of others have made. The compared project never gets one of them. */
+        private final Set<RuleId> rulesOfOthers = new HashSet<>();
+
+        Generator(long seed) {
+            this.seed = seed;
+            random = new SplittableRandom(seed);
+            numbers = new Numbers(seed);
+            compared = one(PROJECTS);
+        }
+
+        History generate() {
+            var steps = new ArrayList<Numbered>();
+            var changes = 0;
+            while (changes < CHANGES) {
+                assertTrue(steps.size() < MOST_STEPS, "too few of the steps change something");
+                var step = next();
+                var ofOthers = isOfOthers(step);
+                if (ofOthers && tiesOthersToCompared(step)) {
+                    continue;
+                }
+                numbers.startStep(steps.size());
+                steps.add(new Numbered(steps.size(), step, ofOthers));
+                var reply = model.play(step, numbers, numbers);
+                if (!(reply instanceof Reason)) {
+                    changes++;
+                }
+                if (ofOthers && reply instanceof Proposal proposal) {
+                    rulesOfOthers.add(proposal.rule());
+                }
+            }
+            return new History(seed, compared, steps);
+        }
+
+        /** Made for another project, or by the owner about another project, its rules or their versions. */
+        private boolean isOfOthers(Step step) {
+            return switch (step) {
+                case Step.MakeProject make -> !make.id().equals(compared);
+                case Step.ChangeProject change -> !change.project().id().equals(compared);
+                case Step.ProposeRule propose -> propose.asker().isPresent()
+                        ? !propose.asker().get().equals(compared)
+                        : namesOthers(propose.content());
+                case Step.ProposeVersion propose -> propose.asker().isPresent()
+                        ? !propose.asker().get().equals(compared)
+                        : rulesOfOthers.contains(propose.rule()) || namesOthers(propose.content());
+                case Step.AnswerVersion answer -> isOfOthers(answer.version());
+                case Step.Withdraw withdraw -> isOfOthers(withdraw.version());
+                case Step.AllowInPublic allow -> isOfOthers(allow.version());
+            };
+        }
+
+        private boolean isOfOthers(VersionId version) {
+            return model.rules().stream().filter(rule -> rulesOfOthers.contains(rule.id()))
+                    .anyMatch(rule -> rule.versions().stream().anyMatch(other -> other.id().equals(version)));
+        }
+
+        private boolean namesOthers(Content content) {
+            return isForAnother(content.reach()) || content.links().stream().anyMatch(link -> switch (link) {
+                case Link.ComesFrom _ -> false;
+                case Link.Contradicts contradicts -> rulesOfOthers.contains(contradicts.rule());
+                case Link.Replaces replaces -> isOfOthers(replaces.version());
+            });
+        }
+
+        private boolean isForAnother(Reach reach) {
+            return reach instanceof Reach.OneProject one && !one.project().equals(compared);
+        }
+
+        /**
+         * A step of others after which the compared project could get something different: a rule that it can get
+         * is moved or linked to one of others, or one of others would apply to it too.
+         */
+        private boolean tiesOthersToCompared(Step step) {
+            return switch (step) {
+                case Step.ProposeRule propose ->
+                        propose.asker().isEmpty() && !isForAnother(propose.content().reach());
+                case Step.ProposeVersion propose -> propose.asker().isEmpty()
+                        && (!rulesOfOthers.contains(propose.rule()) || !isForAnother(propose.content().reach()));
+                case Step.AnswerVersion answer -> answer.yes() && versions(_ -> true).stream()
+                        .anyMatch(version -> version.id().equals(answer.version())
+                                && !isForAnother(version.content().reach()));
+                default -> false;
+            };
+        }
+
+        private Step next() {
+            // Without projects nearly everything is refused, so they come early.
+            var missing = PROJECTS.stream()
+                    .filter(id -> model.projects().stream().noneMatch(project -> project.id().equals(id))).toList();
+            if (!missing.isEmpty() && chance(70)) {
+                return makeProject(one(missing));
+            }
+            var kind = random.nextInt(100);
+            if (kind < 2) {
+                return makeProject(project());
+            } else if (kind < 7) {
+                return new Step.ChangeProject(person(), new Project(project(), projectName(), chance(65), kinds(70)));
+            } else if (kind < 19 || versions(_ -> true).isEmpty()) {
+                return proposeRule(asker());
+            } else if (kind < 47) {
+                return proposeVersion(asker());
+            } else if (kind < 84) {
+                // An outdated version has no answer, so each of the other refusals can come.
+                return new Step.AnswerVersion(person(), version(inState(chance(85) ? State.WAITING : State.OUTDATED)),
+                        chance(85));
+            } else if (kind < 87) {
+                return new Step.Withdraw(person(), version(inState(State.IN_FORCE)));
+            }
+            return new Step.AllowInPublic(person(), version(inState(State.IN_FORCE)));
+        }
+
+        private Step makeProject(ProjectId id) {
+            return new Step.MakeProject(person(), id, projectName(), kinds(70));
+        }
+
+        private Step proposeRule(Optional<ProjectId> asker) {
+            return new Step.ProposeRule(proposer(asker), asker, sometimesWrong(content(asker)));
+        }
+
+        private Step proposeVersion(Optional<ProjectId> asker) {
+            var known = known(asker);
+            if (known.isEmpty()) {
+                return proposeRule(asker);
+            }
+            var rule = one(chance(80) ? known : model.rules());
+            var content = contentKnown(asker, rule);
+            if (chance(75)) {
+                content = withOneChange(asker, content);
+            } else if (chance(60)) {
+                content = content(asker);
+            }
+            // Exactly what is stored, as a guess: the refusal may not confirm what is hidden.
+            if (asker.isPresent() && chance(20)) {
+                content = rule.versions().getLast().content();
+            }
+            return new Step.ProposeVersion(proposer(asker), asker, chance(97) ? rule.id() : new RuleId(madeUp()),
+                    sometimesWrong(content));
+        }
+
+        /** What the asker would start from: what it gets, or what is stored, as a guess of something hidden. */
+        private Content contentKnown(Optional<ProjectId> asker, Rule rule) {
+            if (asker.isPresent() && chance(60)) {
+                for (var given : given(asker.get())) {
+                    if (given.rule().equals(rule.id())) {
+                        return given.content();
+                    }
+                }
+            }
+            var inForce = rule.versions().stream().filter(inState(State.IN_FORCE)).findFirst();
+            return (chance(60) ? inForce : Optional.<Version>empty()).orElse(rule.versions().getLast()).content();
+        }
+
+        private Content content(Optional<ProjectId> asker) {
+            var reach = reach(asker);
+            var links = new ArrayList<Link>();
+            while (links.size() < 3 && chance(60)) {
+                links.add(link(asker, reach));
+            }
+            return new Content(one(TEXTS), one(TEXTS), one(List.of(Priority.values())), reach, kinds(20), paths(),
+                    withOneSource(links));
+        }
+
+        private Content withOneChange(Optional<ProjectId> asker, Content old) {
+            var text = old.text();
+            var reason = old.reason();
+            var priority = old.priority();
+            var reach = old.reach();
+            var kinds = old.kinds();
+            var paths = old.paths();
+            var links = new ArrayList<>(old.links());
+            switch (random.nextInt(8)) {
+                case 0 -> text = one(TEXTS);
+                case 1 -> reason = one(TEXTS);
+                case 2 -> priority = priority == Priority.P0 ? Priority.P2 : Priority.P0;
+                case 3, 7 -> reach = reach(asker);
+                case 4 -> kinds = kinds(30);
+                case 5 -> paths = paths();
+                default -> {
+                    if (links.isEmpty() || chance(60)) {
+                        links.add(link(asker, reach));
+                    } else {
+                        links.remove(random.nextInt(links.size()));
+                    }
+                }
+            }
+            return new Content(text, reason, priority, reach, kinds, paths, withOneSource(links));
+        }
+
+        private static List<Link> withOneSource(List<Link> links) {
+            var sources = links.stream().filter(Link.ComesFrom.class::isInstance).skip(1).collect(toSet());
+            return links.stream().filter(link -> !sources.contains(link)).toList();
+        }
+
+        private Link link(Optional<ProjectId> asker, Reach reach) {
+            // The owner links rules of one side, because a link between the sides is never made.
+            var near = asker.isPresent() ? known(asker) : model.rules().stream()
+                    .filter(rule -> rulesOfOthers.contains(rule.id()) == isForAnother(reach)).toList();
+            var rules = chance(90) ? near : model.rules();
+            var kind = random.nextInt(6);
+            if (kind == 0) {
+                return new Link.ComesFrom(one(TEXTS));
+            }
+            if (rules.isEmpty() || chance(4)) {
+                return kind == 1 ? new Link.Contradicts(new RuleId(madeUp()))
+                        : new Link.Replaces(new VersionId(madeUp()), Optional.empty());
+            }
+            // Replacing says something only where a version is in force.
+            var counting = rules.stream()
+                    .filter(other -> other.versions().stream().anyMatch(inState(State.IN_FORCE))).toList();
+            var rule = one(counting.isEmpty() || chance(15) ? rules : counting);
+            if (kind == 1) {
+                return new Link.Contradicts(rule.id());
+            }
+            var inForce = rule.versions().stream().filter(inState(State.IN_FORCE)).toList();
+            var version = one(inForce.isEmpty() || chance(15) ? rule.versions() : inForce);
+            return new Link.Replaces(version.id(), kind == 2 ? Optional.of(one(TEXTS)) : Optional.empty());
+        }
+
+        private Reach reach(Optional<ProjectId> asker) {
+            if (asker.isPresent() && chance(90)) {
+                return chance(70) ? new Reach.OneProject(asker.get()) : EVERYWHERE;
+            }
+            return chance(40) ? EVERYWHERE : new Reach.OneProject(project());
+        }
+
+        /** A few contents that the rules for text refuse, some of them for two reasons. */
+        private Content sometimesWrong(Content old) {
+            if (chance(94)) {
+                return old;
+            }
+            var text = old.text();
+            var reason = old.reason();
+            var paths = old.paths();
+            var links = new ArrayList<>(old.links());
+            switch (random.nextInt(8)) {
+                case 0 -> text = INVISIBLE;
+                case 1 -> reason = " \n";
+                case 2 -> text = "x".repeat(10_001);
+                case 3 -> paths = Set.of("docs//guide.md", "src");
+                case 4 -> paths = IntStream.range(0, 51).mapToObj(number -> "src/" + number).collect(toSet());
+                case 5 -> links.addAll(List.of(new Link.ComesFrom("one"), new Link.ComesFrom("two")));
+                case 6 -> links.add(new Link.Replaces(new VersionId(madeUp()), Optional.of(INVISIBLE)));
+                default -> links.addAll(Collections.nCopies(51, new Link.Contradicts(new RuleId(madeUp()))));
+            }
+            return new Content(text, reason, old.priority(), old.reach(), old.kinds(), paths, links);
+        }
+
+        /** The rules that an asker would name: those it gets or proposed first; for the owner, all. */
+        private List<Rule> known(Optional<ProjectId> asker) {
+            if (asker.isEmpty()) {
+                return model.rules();
+            }
+            var given = given(asker.get()).stream().map(GivenRule::rule).collect(toSet());
+            return model.rules().stream().filter(rule -> given.contains(rule.id())
+                    || rule.versions().getFirst().proposedFor().equals(asker)).toList();
+        }
+
+        private List<GivenRule> given(ProjectId asker) {
+            return model.rulesFor(asker) instanceof List<?> rules
+                    ? rules.stream().map(GivenRule.class::cast).toList() : List.of();
+        }
+
+        private List<Version> versions(Predicate<Version> wanted) {
+            return model.rules().stream().flatMap(rule -> rule.versions().stream()).filter(wanted).toList();
+        }
+
+        private VersionId version(Predicate<Version> likely) {
+            var likelyOnes = versions(likely);
+            var versions = likelyOnes.isEmpty() || chance(10) ? versions(_ -> true) : likelyOnes;
+            return versions.isEmpty() || chance(3) ? new VersionId(madeUp()) : one(versions).id();
+        }
+
+        private Optional<ProjectId> asker() {
+            return chance(45) ? Optional.empty() : Optional.of(project());
+        }
+
+        /** The compared project more often, since its answers count twice. */
+        private ProjectId project() {
+            if (chance(3)) {
+                return NOWHERE;
+            }
+            return chance(40) ? compared : one(PROJECTS);
+        }
+
+        private Identity proposer(Optional<ProjectId> asker) {
+            return asker.isPresent() && chance(60) ? ROBOT : person();
+        }
+
+        private Identity person() {
+            if (chance(2)) {
+                return ROBOT;
+            }
+            return chance(1) ? new Identity(INVISIBLE, Identity.Kind.PERSON) : one(PERSONS);
+        }
+
+        private String projectName() {
+            return chance(5) ? INVISIBLE : one(TEXTS);
+        }
+
+        private Set<WorkKind> kinds(int percent) {
+            return KINDS.stream().filter(kind -> chance(percent)).collect(toSet());
+        }
+
+        private Set<String> paths() {
+            return PATHS.stream().filter(path -> chance(20)).collect(toSet());
+        }
+
+        private UUID madeUp() {
+            return new UUID(random.nextLong(), random.nextLong());
+        }
+
+        private boolean chance(int percent) {
+            return random.nextInt(100) < percent;
+        }
+
+        private <T> T one(List<T> values) {
+            return values.get(random.nextInt(values.size()));
+        }
+    }
+}
