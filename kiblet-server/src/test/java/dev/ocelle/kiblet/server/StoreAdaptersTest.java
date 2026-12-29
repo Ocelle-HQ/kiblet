@@ -4,7 +4,6 @@ package dev.ocelle.kiblet.server;
 import static dev.ocelle.kiblet.server.AdapterJar.OPENS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -26,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.env.MockEnvironment;
 
 /** Which adapter is used, and every refusal. {@link AdapterJarTest} does the same with the packaged server. */
 class StoreAdaptersTest {
@@ -42,8 +40,6 @@ class StoreAdaptersTest {
     private Path database;
     private Path marks;
     private final Map<String, String> settings = new HashMap<>();
-    /** The context class loader of the last question for a setting of an adapter. */
-    private ClassLoader inOpen;
 
     @BeforeEach
     void useAnEmptyFolder() throws IOException {
@@ -318,49 +314,6 @@ class StoreAdaptersTest {
         assertThrows(BadFileName.class, this::open);
     }
 
-    @Test
-    void aRefusalClosesTheJars() throws Exception {
-        new AdapterJar(temp).adapter(ACME, NAMED_ACME, "settings.apply(\"acme.url\"); return null;")
-                .writeTo(folder.resolve("acme.jar"));
-        settings.put("kiblet.store", "acme");
-
-        refusal();
-
-        assertNotNull(inOpen);
-        assertThrows(ClassNotFoundException.class, () -> inOpen.loadClass("com.example.marked.MarkedStore"));
-    }
-
-    @Test
-    void theEndClosesTheStoreAndThenTheJars() throws Exception {
-        // Its close needs a class that was not loaded before, and then fails.
-        new AdapterJar(temp).adapter(ACME, NAMED_ACME, """
-                return new com.example.marked.MarkedStore(settings) {
-                    public void close() { super.close(); Late.fail(); }
-                };
-                """)
-                .source("com.example.acme.Late", """
-                        class Late {
-                            static void fail() { throw new IllegalStateException("close failed"); }
-                        }
-                        """)
-                .source("com.example.acme.Unused", "class Unused {}")
-                .writeTo(folder.resolve("acme.jar"));
-        settings.put("kiblet.store", "acme");
-        var environment = new MockEnvironment() {
-            @Override
-            public String getProperty(String name) {
-                return get(name).orElse(null);
-            }
-        };
-        var configuration = new StoreConfiguration(environment);
-
-        var failure = assertThrows(IllegalStateException.class, configuration::close);
-
-        assertEquals("close failed", failure.getMessage());
-        assertEquals(List.of("opened with no password", "closed"), Files.readAllLines(marks));
-        assertThrows(ClassNotFoundException.class, () -> inOpen.loadClass("com.example.acme.Unused"));
-    }
-
     private AdapterJar acme() throws IOException {
         return new AdapterJar(temp).adapter(ACME, NAMED_ACME, OPENS);
     }
@@ -383,9 +336,9 @@ class StoreAdaptersTest {
         assertEquals("The storage adapter 'acme' cannot open its store: " + cause, refusal());
     }
 
-    private void assertUses(String name) throws IOException {
+    private void assertUses(String name) {
         var opened = open();
-        try (var jars = opened.jars(); var store = opened.store()) {
+        try (var store = opened.store()) {
             assertEquals(name, opened.name());
             assertEquals(Optional.empty(), store.ask(new ProjectId("apple"), view -> view.project()));
             assertEquals(name.equals("sqlite"), store instanceof SqliteStore);
@@ -410,9 +363,6 @@ class StoreAdaptersTest {
     }
 
     private Optional<String> get(String name) {
-        if (name.startsWith("acme.")) {
-            inOpen = Thread.currentThread().getContextClassLoader();
-        }
         return Optional.ofNullable(settings.get(name));
     }
 }

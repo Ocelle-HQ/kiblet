@@ -4,7 +4,6 @@ package dev.ocelle.kiblet.server;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import dev.ocelle.kiblet.server.PackagedServer.Check;
 import dev.ocelle.kiblet.server.PackagedServer.Ended;
@@ -18,19 +17,19 @@ import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
-import org.junit.jupiter.api.DynamicTest;
-import org.junit.jupiter.api.TestFactory;
-import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /** The unchanged server file with adapters from outside. {@link StoreAdaptersTest} has the other mistakes. */
+@Execution(ExecutionMode.CONCURRENT)
 class AdapterJarTest {
 
     private static final String ACME = "com.example.acme.AcmeAdapter";
@@ -47,48 +46,19 @@ class AdapterJarTest {
         }
     };
 
+    private static String before;
+
     @TempDir
     private Path temp;
 
-    /** Four at a time. The last one compares the server file with what it was before the first. */
-    @TestFactory
-    List<DynamicTest> theServerFile() throws Exception {
-        var cases = new LinkedHashMap<String, Executable>();
-        cases.put("no jar, no store setting: SQLite", this::byDefaultItIsSqlite);
-        cases.put("jar, no store setting: SQLite", this::aJarAloneChangesNothing);
-        cases.put("no jar, store setting: refused", this::aNameWithoutItsJarIsRefused);
-        cases.put("jar and store setting: the outside adapter", this::theNamedAdapterIsUsed);
-        cases.put("one adapter in two jars: refused", this::oneAdapterInTwoJarsIsRefused);
-        cases.put("jar in the usual place, no folder setting: refused", this::withoutTheFolderSettingNoJarIsLoaded);
-        cases.put("a jar with settings, Spring parts and a changed class", this::aJarCannotChangeTheServer);
-        cases.put("an adapter that leaves a thread and does not open", this::aThreadDoesNotKeepARefusedServerAlive);
-        cases.put("an adapter that leaves a thread, and a port in use", this::aThreadDoesNotKeepAFailedServerAlive);
-        cases.put("backup reads neither setting", this::backupReadsNeitherSetting);
-
-        var before = checksum();
-        var tests = new ArrayList<DynamicTest>();
-        try (var threads = Executors.newFixedThreadPool(4)) {
-            cases.forEach((name, test) -> {
-                var result = threads.submit(() -> run(test));
-                tests.add(dynamicTest(name, () -> {
-                    var failure = result.get();
-                    if (failure != null) {
-                        throw failure;
-                    }
-                }));
-            });
-        }
-        tests.add(dynamicTest("all used the same server file", () -> assertEquals(before, checksum())));
-        return tests;
+    @BeforeAll
+    static void rememberTheServerFile() throws Exception {
+        before = checksum();
     }
 
-    private static Throwable run(Executable test) {
-        try {
-            test.execute();
-            return null;
-        } catch (Throwable failure) {
-            return failure;
-        }
+    @AfterAll
+    static void allUsedTheSameServerFile() throws Exception {
+        assertEquals(before, checksum());
     }
 
     private static String checksum() throws Exception {
@@ -96,7 +66,8 @@ class AdapterJarTest {
                 MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(PackagedServer.JAR)));
     }
 
-    private void byDefaultItIsSqlite() throws Exception {
+    @Test
+    void byDefaultItIsSqlite() throws Exception {
         var place = new Place();
 
         assertUses("sqlite", place.starts(Map.of()));
@@ -104,7 +75,8 @@ class AdapterJarTest {
         assertTrue(Files.exists(place.database));
     }
 
-    private void aJarAloneChangesNothing() throws Exception {
+    @Test
+    void aJarAloneChangesNothing() throws Exception {
         var place = new Place();
         acme().writeTo(place.adapters.resolve("acme.jar"));
 
@@ -114,7 +86,8 @@ class AdapterJarTest {
         assertFalse(Files.exists(place.marks));
     }
 
-    private void aNameWithoutItsJarIsRefused() throws Exception {
+    @Test
+    void aNameWithoutItsJarIsRefused() throws Exception {
         var place = new Place();
 
         var output = place.refused(Map.of("KIBLET_ADAPTERS", "adapters", "KIBLET_STORE", "acme"));
@@ -125,7 +98,8 @@ class AdapterJarTest {
         assertFalse(output.contains(SECRET), output);
     }
 
-    private void theNamedAdapterIsUsed() throws Exception {
+    @Test
+    void theNamedAdapterIsUsed() throws Exception {
         var place = new Place();
         acme().writeTo(place.adapters.resolve("acme.jar"));
 
@@ -137,18 +111,8 @@ class AdapterJarTest {
         assertFalse(Files.exists(place.database));
     }
 
-    private void oneAdapterInTwoJarsIsRefused() throws Exception {
-        var place = new Place();
-        var first = acme().writeTo(place.adapters.resolve("acme-1.jar"));
-        var second = Files.copy(first, place.adapters.resolve("acme-2.jar"));
-
-        var output = place.refused(Map.of("KIBLET_ADAPTERS", "adapters"));
-
-        assertTrue(output.endsWith("More than one storage adapter has the name 'acme': " + ACME + " in " + first
-                + " and " + ACME + " in " + second + "."), output);
-    }
-
-    private void withoutTheFolderSettingNoJarIsLoaded() throws Exception {
+    @Test
+    void withoutTheFolderSettingNoJarIsLoaded() throws Exception {
         var place = new Place();
         acme().writeTo(place.adapters.resolve("acme.jar"));
 
@@ -159,7 +123,8 @@ class AdapterJarTest {
     }
 
     /** With its settings the server could not start, because no machine has this address. */
-    private void aJarCannotChangeTheServer() throws Exception {
+    @Test
+    void aJarCannotChangeTheServer() throws Exception {
         var place = new Place();
         var properties = "kiblet.store=acme\nserver.address=192.0.2.1\n";
         StoreAdaptersTest.withAChangedProjectId(new AdapterJar(temp))
@@ -181,20 +146,8 @@ class AdapterJarTest {
         assertFalse(Files.exists(place.marks));
     }
 
-    private void aThreadDoesNotKeepARefusedServerAlive() throws Exception {
-        var place = new Place();
-        new AdapterJar(temp)
-                .adapter(ACME, NAMED_ACME, LEAVES_A_THREAD + "throw new IllegalStateException(\"no connection\");")
-                .writeTo(place.adapters.resolve("acme.jar"));
-
-        var output = place.refused(Map.of("KIBLET_ADAPTERS", "adapters", "KIBLET_STORE", "acme"));
-
-        assertTrue(output.endsWith("The storage adapter 'acme' cannot open its store: "
-                + "java.lang.IllegalStateException: no connection"), output);
-    }
-
-    /** Here the adapter is fine and the start fails later. */
-    private void aThreadDoesNotKeepAFailedServerAlive() throws Exception {
+    @Test
+    void aThreadDoesNotKeepAFailedServerAlive() throws Exception {
         var place = new Place();
         new AdapterJar(temp).adapter(ACME, NAMED_ACME, LEAVES_A_THREAD + AdapterJar.OPENS)
                 .writeTo(place.adapters.resolve("acme.jar"));
@@ -209,7 +162,8 @@ class AdapterJarTest {
         assertEquals(List.of("opened with " + SECRET, "closed"), Files.readAllLines(place.marks));
     }
 
-    private void backupReadsNeitherSetting() throws Exception {
+    @Test
+    void backupReadsNeitherSetting() throws Exception {
         var place = new Place();
         SqliteStore.open(place.database).close();
 

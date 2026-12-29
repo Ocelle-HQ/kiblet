@@ -12,7 +12,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
-import java.util.ServiceLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -21,11 +20,10 @@ class SqliteAdapterTest {
     @TempDir
     private Path temp;
 
-    private final StoreAdapter adapter = ServiceLoader.load(StoreAdapter.class).findFirst().orElseThrow();
+    private final StoreAdapter adapter = new SqliteAdapter();
 
     @Test
-    void itIsAnnouncedAndNamedSqlite() {
-        assertEquals(SqliteAdapter.class, adapter.getClass());
+    void itIsNamedSqlite() {
         assertEquals("sqlite", adapter.name());
     }
 

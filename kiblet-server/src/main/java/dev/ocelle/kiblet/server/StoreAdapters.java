@@ -5,8 +5,8 @@ import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.core.store.StoreAdapter;
 import dev.ocelle.kiblet.store.sqlite.BadFileName;
 import dev.ocelle.kiblet.store.sqlite.DatabaseRefused;
+import dev.ocelle.kiblet.store.sqlite.SqliteAdapter;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
@@ -15,15 +15,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.jar.JarFile;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * Finds the storage adapters of the server and of the folder {@code kiblet.adapters}, and opens the one that
@@ -44,8 +41,7 @@ final class StoreAdapters {
     private final List<Announced> announced = new ArrayList<>();
     private final List<URL> jars = new ArrayList<>();
 
-    /** Whoever closes the store closes {@code jars} after it. */
-    record Opened(String name, Store store, URLClassLoader jars) {}
+    record Opened(String name, Store store) {}
 
     private record Announced(String className, String place) {
         @Override
@@ -54,7 +50,7 @@ final class StoreAdapters {
         }
     }
 
-    private record Named(String name, StoreAdapter adapter) {}
+    private record Named(Announced from, String name, StoreAdapter adapter) {}
 
     private StoreAdapters(Function<String, Optional<String>> settings) {
         this.settings = name -> value(settings, name);
@@ -66,9 +62,10 @@ final class StoreAdapters {
 
     private Opened open() {
         var files = settings.apply(FOLDER).map(StoreAdapters::jarsIn).orElse(List.of());
-        readServer();
+        announced.add(new Announced(SqliteAdapter.class.getName(), "the server file"));
         files.forEach(this::readJar);
 
+        // Never closed: the process ends with the store.
         var loader = new URLClassLoader("adapters", jars.toArray(URL[]::new), SERVER);
         var thread = Thread.currentThread();
         var before = thread.getContextClassLoader();
@@ -76,10 +73,7 @@ final class StoreAdapters {
         thread.setContextClassLoader(loader);
         try {
             var chosen = choose(loader);
-            return new Opened(chosen.name(), openStore(chosen), loader);
-        } catch (RuntimeException refused) {
-            close(loader, refused);
-            throw refused;
+            return new Opened(chosen.name(), openStore(chosen));
         } finally {
             thread.setContextClassLoader(before);
         }
@@ -112,25 +106,19 @@ final class StoreAdapters {
         }
     }
 
-    // Not with ServiceLoader: it says nothing when two jars announce one class, and its errors name no jar.
-    private void readServer() {
-        try {
-            for (var file : Collections.list(SERVER.getResources(SERVICE))) {
-                var connection = file.openConnection();
-                connection.setUseCaches(false);
-                read(connection.getInputStream(), "the server file");
-            }
-        } catch (IOException e) {
-            throw new AdapterRefused("The server file cannot be read: " + e, e);
-        }
-    }
-
-    /** Opened here, because a class loader skips a damaged jar without a word. */
+    /**
+     * Not with {@link java.util.ServiceLoader}: it says nothing when two jars announce one class, and its errors name
+     * no jar. A class loader skips a damaged jar without a word.
+     */
     private void readJar(Path jar) {
         try (var file = new JarFile(jar.toFile())) {
             var entry = file.getEntry(SERVICE);
             if (entry != null) {
-                read(file.getInputStream(entry), jar.toString());
+                new String(file.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8).lines()
+                        .map(line -> line.replaceFirst("#.*", "").strip())
+                        .filter(line -> !line.isEmpty())
+                        .distinct()
+                        .forEach(className -> announced.add(new Announced(className, jar.toString())));
             }
             jars.add(jar.toUri().toURL());
         } catch (IOException | RuntimeException e) {
@@ -138,38 +126,25 @@ final class StoreAdapters {
         }
     }
 
-    private void read(InputStream announcements, String place) throws IOException {
-        try (announcements) {
-            new String(announcements.readAllBytes(), StandardCharsets.UTF_8).lines()
-                    .map(line -> line.replaceFirst("#.*", "").strip())
-                    .filter(line -> !line.isEmpty())
-                    .distinct()
-                    .forEach(className -> announced.add(new Announced(className, place)));
-        }
-    }
-
     private Named choose(ClassLoader loader) {
-        var byClass = new HashMap<String, Named>();
-        var places = new TreeMap<String, List<Announced>>();
-        for (var each : announced) {
-            var named = byClass.computeIfAbsent(each.className(), className -> make(each, loader));
-            places.computeIfAbsent(named.name(), name -> new ArrayList<>()).add(each);
-        }
-        places.forEach((name, same) -> {
-            if (same.size() > 1) {
-                throw new AdapterRefused("More than one storage adapter has the name '" + name + "': "
-                        + same.stream().map(Announced::toString).collect(Collectors.joining(" and ")) + ".");
+        var all = announced.stream().map(each -> make(each, loader)).toList();
+        var byName = new TreeMap<String, Named>();
+        for (var each : all) {
+            var other = byName.putIfAbsent(each.name(), each);
+            if (other != null) {
+                throw new AdapterRefused("More than one storage adapter has the name '" + each.name() + "': "
+                        + other.from() + " and " + each.from() + ".");
             }
-        });
+        }
 
         var wanted = settings.apply(STORE).orElse("sqlite");
-        if (!places.containsKey(wanted)) {
+        if (!byName.containsKey(wanted)) {
             throw new AdapterRefused(STORE + " names the storage adapter '" + wanted + "', but there is none with this "
-                    + "name. There is: " + String.join(", ", places.keySet()) + ". " + FOLDER
+                    + "name. There is: " + String.join(", ", byName.keySet()) + ". " + FOLDER
                     + " gives the folder with adapter jars; it is "
                     + settings.apply(FOLDER).map(folder -> "'" + folder + "'").orElse("not set") + ".");
         }
-        return byClass.get(places.get(wanted).getFirst().className());
+        return byName.get(wanted);
     }
 
     private static Named make(Announced from, ClassLoader loader) {
@@ -186,7 +161,7 @@ final class StoreAdapters {
             throw new AdapterRefused("The storage adapter " + from + " cannot be used: its name must have 1 to 63 "
                     + "characters, only a-z, 0-9 and hyphens, with a letter or digit first and last.");
         }
-        return new Named(name, adapter);
+        return new Named(from, name, adapter);
     }
 
     private Store openStore(Named chosen) {
@@ -212,13 +187,5 @@ final class StoreAdapters {
             return reason(thrown.getCause());
         }
         return thrown instanceof AdapterRefused ? thrown.getMessage() : thrown.toString();
-    }
-
-    private static void close(URLClassLoader loader, RuntimeException refused) {
-        try {
-            loader.close();
-        } catch (IOException e) {
-            refused.addSuppressed(e);
-        }
     }
 }

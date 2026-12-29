@@ -299,7 +299,6 @@ The server does not start, ends with exit code 1, and prints the message under `
 | `kiblet.store names the storage adapter '<name>', but there is none with this name. There is: <names>. kiblet.adapters gives the folder with adapter jars; it is <'folder' or not set>.` | Check the spelling against the names listed. If yours is missing, set `kiblet.adapters`, or check that the jar is in that folder. |
 | `The storage adapter '<name>' cannot open its store: <cause>` | The cause comes from the adapter: check its settings and its storage. `it gave none.` is a mistake of the adapter. `NoClassDefFoundError` means a missing library or an adapter built for another Kiblet. Only the message of what `open` threw is shown. `--debug` on the start also prints its causes, and that output can hold secrets. |
 | `The setting <name> has a ${...} in its value that cannot be replaced.`, also after `cannot open its store:` | Kiblet reads `${...}` as the name of another setting. Set that one, or give the value without it. |
-| `The server file cannot be read: <cause>` | Copy the server file again. |
 
 Refusals of the SQLite database are in [Running Kiblet](operating.md#when-kiblet-refuses).
 

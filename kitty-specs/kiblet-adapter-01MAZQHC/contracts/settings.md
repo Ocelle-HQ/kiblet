@@ -12,9 +12,9 @@ A refused start ends with exit code 1 and this message, without a stack trace. I
 | Case | The message says |
 |---|---|
 | `kiblet.adapters` names no folder that can be read | the setting, its value and, for a value that is not empty, the full path it stands for |
-| A jar in the folder, or the server file, cannot be read | the file, the cause |
+| A jar in the folder cannot be read | the file, the cause |
 | An announced adapter cannot be made or gives no proper name | the class, the jar, the cause |
-| Two adapters with one name, or one adapter in two jars | the name, both places |
+| Two adapters with one name, or one adapter in two jars | the name, the first two places |
 | `kiblet.store` names no adapter | the setting, the unknown name, the names that exist, and that `kiblet.adapters` gives the folder, with its value or that it is not set |
 | The chosen adapter cannot open | the name of the adapter, the cause as the adapter gave it. For a refused SQLite database or a file name that this computer cannot use: the message of the core mission |
 
