@@ -1,0 +1,14 @@
+// Not shipped: the repository rules, and the Sonar logic that the workflow calls.
+plugins { id 'application' }
+
+application { mainClass = 'dev.ocelle.kiblet.checks.SonarCommand' }
+
+dependencies { implementation 'org.yaml:snakeyaml' }
+
+tasks.named('run') { workingDir = rootDir }
+
+tasks.named('test') {
+    systemProperty 'rootDir', rootDir
+    // The rules read the whole repository, which Gradle does not know as an input.
+    outputs.upToDateWhen { false }
+}
