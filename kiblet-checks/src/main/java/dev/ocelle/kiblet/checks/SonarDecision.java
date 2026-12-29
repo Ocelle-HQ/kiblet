@@ -5,7 +5,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Decides whether Sonar runs. The rows are those of contracts/sonar-decision.md, from top to bottom. */
+/** Decides whether Sonar runs. The conditions are checked from top to bottom, and the first that fits counts. */
 public final class SonarDecision {
 
     private static final String DEPENDABOT = "dependabot[bot]";

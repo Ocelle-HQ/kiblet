@@ -46,11 +46,21 @@ If you set a separate management port, also set `management.server.address`. Wit
 
 ## For developers
 
+There are three modules:
+
+- `kiblet-core` holds the rules of the product. It uses no Spring, no storage and no other I/O, and a test guards this.
+- `kiblet-server` is the program you start.
+- `kiblet-checks` holds the checks on this repository. It is not part of the server.
+
+Every Java file starts with the licence line you see in the others. Do not suppress warnings: solve them, or discuss the exception in your pull request. A new module also goes into `sonar-project.properties` and into the command below.
+
 The versions of all dependencies are locked. After you change one, write the lock files again and commit them:
 
 ```bash
 ./gradlew :kiblet-core:dependencies :kiblet-server:dependencies :kiblet-checks:dependencies --write-locks
 ```
+
+An update of the Spring Boot plugin by Dependabot starts red, because Dependabot does not update `buildscript-gradle.lockfile`. Run the command above on its branch.
 
 Some tests use random values. When one fails, its message shows a seed. Repeat the test with the same values:
 
