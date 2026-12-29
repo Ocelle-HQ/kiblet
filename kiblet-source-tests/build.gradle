@@ -1,0 +1,16 @@
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
+// The tests for a source adapter, as a library that another build can use too.
+apply plugin: 'java-library'
+
+dependencies {
+    api platform(SpringBootPlugin.BOM_COORDINATES)
+    api project(':kiblet-core')
+    api 'org.junit.jupiter:junit-jupiter-api'
+    testImplementation 'org.junit.platform:junit-platform-testkit'
+}
+
+// The contract against a broken source fails on purpose. BrokenSourcesTest runs it.
+tasks.named('test') {
+    exclude '**/BrokenSourcesTest$AgainstABrokenSource.class'
+}

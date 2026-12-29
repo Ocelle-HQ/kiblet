@@ -1,0 +1,11 @@
+dependencies {
+    implementation project(':kiblet-core')
+    // Named here, because the version list of Spring Boot has none.
+    implementation 'org.eclipse.jgit:org.eclipse.jgit:8.0.0.202612020050-r'
+    testImplementation project(':kiblet-source-tests')
+}
+
+tasks.named('test') {
+    // Without this the JDK's server waits 40 ms before many of its answers.
+    systemProperty 'sun.net.httpserver.nodelay', 'true'
+}
