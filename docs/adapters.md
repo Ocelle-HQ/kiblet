@@ -16,7 +16,7 @@ It is in `kiblet/build/adapter-kit`: Kiblet's libraries with their sources, and 
 
 ### The folder of your adapter
 
-The example below is named `acme`. It takes its store from [`examples/memory-store`](../examples/memory-store), which keeps everything **in memory**: all is gone when the server ends. So it is a start to build on, not a store for real data.
+The example below is named `acme`. It takes its store from [`examples/memory-store`](../examples/memory-store), which keeps everything **in memory**: all is gone when the server ends. So it is a start to build on, not a store for real data. The copied files stay under Kiblet's licence, the [EUPL-1.2](../LICENSE): it applies when you hand out your adapter with them in it.
 
 ```bash
 mkdir -p acme-store/src/main/java/com/example/memorystore
@@ -131,6 +131,7 @@ For a package of your own, change the folders, the `package` line of every copie
 - The name has 1 to 63 characters, only `a-z`, `0-9` and hyphens, with a letter or digit first and last. It is always the same. `sqlite` is taken.
 - The constructor and `name()` do nothing else: no file, no connection, no thread. An adapter does nothing before it is opened. Kiblet calls both for every adapter it finds, also for one that is not chosen.
 - `open` is called once, and only for the chosen adapter. It returns a store that is ready, or throws. Kiblet closes the store when it ends.
+- `open` and the store's `close` must come to an end, also when the network does not answer: give connections a time limit. While one of them hangs, the server does not react to a normal stop, and the operator has to kill it.
 
 ### The store
 
@@ -140,7 +141,7 @@ The comments of `Store`, `OwnerView` and `ProjectView` are the contract. An edit
 
 ```bash
 unzip -p kiblet/build/adapter-kit/libraries/dev/ocelle/kiblet/kiblet-core/*/*-sources.jar \
-  dev/ocelle/kiblet/core/store/{Store,OwnerView,ProjectView}.java
+  'dev/ocelle/kiblet/core/store/*'
 ```
 
 The example's `ExampleStore` shows the smallest way to keep them, apart from what memory cannot do.
@@ -154,7 +155,7 @@ var url = settings.apply("acme.url")
         .orElseThrow(() -> new IllegalStateException("acme.url is not set"));
 ```
 
-The operator can give it as an argument (`--acme.url=...`), in the environment (`ACME_URL`) or in a settings file (`acme.url=...`).
+The operator can give it as an argument (`--acme.url=...`), in the environment (`ACME_URL`) or in a settings file (`acme.url=...`). A password does not belong in an argument, because other users of the computer can see it in the list of processes.
 
 **No secret in the log or in an error.** The message of what `open` throws is shown to the operator as it is. A message of a library can hold an address with a password: replace it with your own.
 
@@ -231,7 +232,7 @@ The path to the kit must be a full one: a relative path would count from the fol
 - Other libraries are `implementation` with a version, and lie beside your jar. The kit has a list of versions that wins over yours. To keep your own, end it with `!!`, as in `'com.h2database:h2:2.3.232!!'`.
 - Load a JDBC driver by its class, or use its `DataSource`. `DriverManager` looks for drivers only once, at its first use, so whether it finds one in your folder depends on who used it first.
 - Some libraries find their parts through the "context class loader" of the current thread. In `open` it sees your folder. Later calls come on the server's threads, where it does not: give such a library your adapter's own class loader, `getClass().getClassLoader()`.
-- **Build the adapter again for another Kiblet**, with the kit of that Kiblet.
+- **Build the adapter again for another Kiblet**, with the kit of that Kiblet, and run the shared tests. The server does not check this: an old build can start and fail later.
 
 ## Run an adapter
 
@@ -250,7 +251,7 @@ java -jar kiblet-server.jar --kiblet.adapters=adapters --kiblet.store=acme
 | Setting | Meaning |
 |---|---|
 | `kiblet.store` | The name of the adapter, exactly. Without it: `sqlite`. |
-| `kiblet.adapters` | The folder with the jars. A relative one counts from the folder where you start the server. **Without it, no jar outside the server file is loaded.** Only files that end in `.jar` directly in the folder count. |
+| `kiblet.adapters` | The folder with the jars. A relative one counts from the folder where you start the server. **Without it, no jar outside the server file is loaded.** Only files that end in `.jar` directly in the folder count, and what such a jar itself names in the `Class-Path` of its manifest. |
 
 Each can be given in every way that Spring Boot takes a setting, also as `-D` and in `SPRING_APPLICATION_JSON`. Three examples:
 

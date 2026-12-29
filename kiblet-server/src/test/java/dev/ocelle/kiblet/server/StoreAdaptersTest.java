@@ -257,6 +257,9 @@ class StoreAdaptersTest {
         assertDoesNotOpen("throw new IllegalStateException(\"no connection\");",
                 "java.lang.IllegalStateException: no connection");
         assertDoesNotOpen("return null;", "it gave none.");
+        // Libraries also throw this one with a text only, without a cause.
+        assertDoesNotOpen("throw new ExceptionInInitializerError(\"no driver\");",
+                "java.lang.ExceptionInInitializerError: no driver");
     }
 
     @Test

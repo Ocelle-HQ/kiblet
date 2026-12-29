@@ -206,8 +206,9 @@ final class StoreAdapters {
     }
 
     private static String reason(Throwable thrown) {
-        // These two only say that a constructor or a class failed, not why.
-        if (thrown instanceof InvocationTargetException || thrown instanceof ExceptionInInitializerError) {
+        // These two only say that a constructor or a class failed. Their cause says why.
+        if ((thrown instanceof InvocationTargetException || thrown instanceof ExceptionInInitializerError)
+                && thrown.getCause() != null) {
             return reason(thrown.getCause());
         }
         return thrown instanceof AdapterRefused ? thrown.getMessage() : thrown.toString();
