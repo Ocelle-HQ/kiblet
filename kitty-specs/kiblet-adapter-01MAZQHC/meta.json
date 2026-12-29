@@ -1,0 +1,33 @@
+{
+  "accept_commit": "e23b0a914edd958262ca0cb534337fb9bc087f92",
+  "acceptance_history": [
+    {
+      "accept_commit": "e23b0a914edd958262ca0cb534337fb9bc087f92",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-29T09:50:00.093569+00:00",
+      "accepted_by": "orchestrator",
+      "accepted_from_commit": "5682cb888a58af28a2ac83683d4af8f8ddadd012"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-29T09:50:00.093569+00:00",
+  "accepted_by": "orchestrator",
+  "accepted_from_commit": "5682cb888a58af28a2ac83683d4af8f8ddadd012",
+  "coordination_branch": "kitty/mission-kiblet-adapter-01MAZQHC",
+  "created_at": "2026-12-29T01:44:48.142317+00:00",
+  "flattened": false,
+  "friendly_name": "Kiblet adapter: load a storage adapter from outside through configuration",
+  "mission_id": "01MAZQHC7H82R284SG9TW9RMJX",
+  "mission_number": null,
+  "mission_slug": "kiblet-adapter-01MAZQHC",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Kiblet reaches storage through a port. This mission lets an operator name a storage adapter that was built in another repository and start the unchanged server with it. A separate example build and the shared storage tests prove that it works.",
+  "purpose_tldr": "Anyone can bring their own storage adapter to an unchanged Kiblet, by configuration alone.",
+  "slug": "kiblet-adapter-01MAZQHC",
+  "status_phase": "1",
+  "target_branch": "feat/kiblet-adapter",
+  "topology": "coord",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-29T08:12:26.933783+00:00"
+}

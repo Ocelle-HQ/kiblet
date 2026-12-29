@@ -2,6 +2,7 @@
 package dev.ocelle.kiblet.server;
 
 import dev.ocelle.kiblet.store.sqlite.Backup;
+import dev.ocelle.kiblet.store.sqlite.BadFileName;
 import dev.ocelle.kiblet.store.sqlite.DatabaseRefused;
 import dev.ocelle.kiblet.store.sqlite.Restore;
 import java.io.PrintStream;

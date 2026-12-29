@@ -1,0 +1,51 @@
+// An example storage adapter. It is a build of its own and takes all it needs of Kiblet from the adapter kit.
+plugins { id 'java' }
+
+// The folder that "./gradlew adapterKit" makes. -PkibletKit=<folder> names another one.
+def kit = file(providers.gradleProperty('kibletKit').getOrElse('../../build/adapter-kit'))
+// The Kiblet that this adapter is built for.
+def kibletVersion = '0.1.0-SNAPSHOT'
+
+repositories {
+    // Kiblet's libraries come from the kit and from nowhere else.
+    exclusiveContent {
+        forRepository { maven { url = new File(kit, 'libraries') } }
+        filter { includeGroup 'dev.ocelle.kiblet' }
+    }
+    mavenCentral()
+}
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+
+dependencies {
+    // The server has these, so they are not packed. The kit brings their versions.
+    compileOnly "dev.ocelle.kiblet:kiblet-core:$kibletVersion"
+    compileOnly 'org.slf4j:slf4j-api'
+
+    testImplementation "dev.ocelle.kiblet:kiblet-store-tests:$kibletVersion"
+    testImplementation 'org.slf4j:slf4j-api'
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.junit.platform:junit-platform-testkit'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+tasks.named('test') {
+    // A test class with the tag "wrong" is meant to fail. WrongStoreTest runs it.
+    useJUnitPlatform { excludeTags 'wrong' }
+    testLogging { exceptionFormat = 'full' }
+    def seed = providers.gradleProperty('seed')
+    if (seed.present) {
+        systemProperty 'seed', seed.get()
+    }
+
+    // ServerTest starts the server of the kit with the jar of this build.
+    def adapter = tasks.named('jar').flatMap { it.archiveFile }
+    def server = new File(kit, 'kiblet-server.jar')
+    dependsOn 'jar'
+    inputs.file(adapter)
+    inputs.file(server)
+    systemProperty 'example.jar', adapter.get().asFile.absolutePath
+    systemProperty 'kiblet.server.jar', server.absolutePath
+}

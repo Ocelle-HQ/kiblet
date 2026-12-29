@@ -2,22 +2,26 @@
 package dev.ocelle.kiblet.server;
 
 import dev.ocelle.kiblet.core.Kiblet;
-import dev.ocelle.kiblet.store.sqlite.SqliteStore;
+import dev.ocelle.kiblet.core.store.Store;
 import jakarta.annotation.PreDestroy;
 import java.time.InstantSource;
+import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
-/** Opens the database when the server starts. Only {@link Kiblet} is a bean, so nothing goes past its desks. */
+/** Opens the store when the server starts. Only {@link Kiblet} is a bean, so nothing goes past its desks. */
 @Configuration(proxyBeanMethods = false)
 class StoreConfiguration {
 
-    private final SqliteStore store;
+    private final Store store;
 
-    StoreConfiguration(@Value("${kiblet.database}") String database) {
-        store = SqliteStore.open(BadFileName.path(database));
+    StoreConfiguration(Environment settings) {
+        var opened = StoreAdapters.open(name -> Optional.ofNullable(settings.getProperty(name)));
+        store = opened.store();
+        LoggerFactory.getLogger(StoreConfiguration.class).info("Storage adapter in use: {}", opened.name());
     }
 
     @Bean

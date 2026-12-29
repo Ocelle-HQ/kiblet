@@ -9,9 +9,19 @@ public class KibletServer {
 
     public static void main(String[] args) {
         if (startsServer(args)) {
-            SpringApplication.run(KibletServer.class, args);
+            startServer(args);
         } else {
             System.exit(Commands.run(args, System.out, System.err));
+        }
+    }
+
+    private static void startServer(String[] args) {
+        try {
+            SpringApplication.run(KibletServer.class, args);
+        } catch (RuntimeException e) {
+            // Spring Boot has shown the message. An adapter may have left a thread, which would keep the process
+            // alive. An ExitCodeGenerator does not help: with it, Spring Boot also logs a stack trace.
+            System.exit(1);
         }
     }
 

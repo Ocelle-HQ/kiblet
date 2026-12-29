@@ -22,5 +22,9 @@ tasks.named('test') {
     inputs.file(jar)
     // The tests also open the database in their own process.
     jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // Only a class that asks for it runs its tests side by side: AdapterJarTest starts one server for each.
+    systemProperty 'junit.jupiter.execution.parallel.enabled', 'true'
+    systemProperty 'junit.jupiter.execution.parallel.config.strategy', 'fixed'
+    systemProperty 'junit.jupiter.execution.parallel.config.fixed.parallelism', '4'
     systemProperty 'kiblet.server.jar', jar.get().asFile.absolutePath
 }

@@ -6,7 +6,7 @@ Kiblet is a memory layer for coding agents. It keeps your team's rules, has a pe
 
 ## Status
 
-Kiblet is a small server. It keeps its data in one file, can make and restore backups, and answers a health request. The rules and their approval exist in the program, but there is no way yet to use them from outside. There is no release.
+Kiblet is a small server. By default it keeps its data in one file. It can make and restore backups, and answers a health request. The rules and their approval exist in the program, but there is no way yet to use them from outside. There is no release.
 
 ## Build and test
 
@@ -65,6 +65,8 @@ There are five modules:
 What a proposal or an answer is checked for, in which order, and what a project gets to see, is written down in [the contract "checks and replies"](kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md). Comments that name a table or a row mean this file.
 
 Every Java file starts with the licence line you see in the others. Do not suppress warnings: solve them, or discuss the exception in your pull request. A new module also goes into `sonar-project.properties` and into the command below.
+
+Kiblet can keep its data somewhere else than SQLite, with a storage adapter: `kiblet.store` names it and `kiblet.adapters` names the folder with its jars, for example `--kiblet.store=acme --kiblet.adapters=adapters`. `./gradlew adapterKit` makes what the build of an adapter needs, and `examples/` holds an adapter that keeps everything in memory. [Storage adapters](docs/adapters.md) explains the rest.
 
 The versions of all dependencies are locked. After you change one, write the lock files again and commit them:
 
