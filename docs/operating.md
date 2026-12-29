@@ -23,7 +23,7 @@ java -jar kiblet-server.jar --kiblet.database=data/kiblet.db
 
 The database must be on a disk of the computer that runs Kiblet. Do not put it on a network drive or in a folder that a sync program copies to other computers. There, Kiblet cannot be sure that only one server uses the file, or that a change is really stored.
 
-One server uses a database at a time.
+One server uses a database at a time. If you mount the database, for example into a container, mount its folder, not the single file: the files beside it keep a second server out and repair the database after a crash.
 
 **If there is no database under the name, the server makes a new, empty one, and says nothing about it.** So a start from another folder, or with a mistyped file name, can look as if all your data were gone. The same happens with a mistyped option such as `--kiblet.databse=...`: the server ignores it and uses `kiblet.db` in the current folder. Then stop the server, and check the folder you are in and what you typed. Your database is still where you left it.
 
@@ -36,14 +36,14 @@ Beside the database you may see other files:
 ### Move the database
 
 1. Stop the server.
-2. Move the database into a new folder. `kiblet.db-journal` must go with it when it is there. Do not rename the files.
+2. Move the database into a new folder, with every file whose name starts with `kiblet.db`. `kiblet.db-journal` must go with it when it is there. Do not rename the files.
 
 ```bash
 mkdir moved &&
-mv data/kiblet.db data/kiblet.db-journal moved/
+mv data/kiblet.db* moved/
 ```
 
-There is usually no journal. `mv` then says so and still moves the database. If `mkdir` says that the folder exists, choose another name in both lines: a folder that is already there could hold a database, and `mv` would replace it.
+If `mkdir` says that the folder exists, choose another name in both lines: a folder that is already there could hold a database, and `mv` would replace it.
 
 3. Look that `kiblet.db` is now in the new folder, and start the server with the new place:
 
@@ -105,10 +105,10 @@ To restore over the database you use now:
 
 ```bash
 mkdir old-1 &&
-mv kiblet.db kiblet.db-journal kiblet.db-wal kiblet.db-shm old-1/
+mv kiblet.db* old-1/
 ```
 
-Usually only `kiblet.db` exists. `mv` then says that the other files do not exist and still moves it, so that is fine. **Use a new folder for every restore**, or the files of an older one would be replaced. If `mkdir` says that the folder exists, nothing was moved: take the next number, `old-2`, in both lines.
+This moves every file whose name starts with `kiblet.db`: the database and the files that belong beside it. **Use a new folder for every restore**, or the files of an older one would be replaced. If `mkdir` says that the folder exists, nothing was moved: take the next number, `old-2`, in both lines.
 
 3. Restore:
 

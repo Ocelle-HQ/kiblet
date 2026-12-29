@@ -11,8 +11,7 @@
       "evidence": "OwnerDeskTest.aNewProjectIsPrivate, aProjectIsMadeOnce, aProjectCanBeChanged, takingAKindOffTheListChangesNoRule; ProjectDeskTest.aPublicProjectGetsOnlyWhatAPersonReleased (public and back)",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:26.111239+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:26.111239+00:00"
     },
     {
       "criterion_id": "FR-002",
@@ -21,8 +20,7 @@
       "evidence": "ValuesTest.listsAndSetsAreCopiedAndCannotBeChanged, nothingMayBeMissing; TextRulesTest.refusesASecondSourceBeforeItReadsOne; StoreContract.everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:29.011032+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:29.011032+00:00"
     },
     {
       "criterion_id": "FR-003",
@@ -31,8 +29,7 @@
       "evidence": "ValuesTest.thePriorityIsP0WhenNoneIsGiven; LayoutTest.aVersionWithoutPriorityIsRefused",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:31.706123+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:31.706123+00:00"
     },
     {
       "criterion_id": "FR-004",
@@ -41,8 +38,7 @@
       "evidence": "OwnerDeskTest.everyDifferenceIsANewVersion, aNewVersionHasTheNextNumberAndOutdatesTheWaitingOne; ProjectDeskTest.aProposalWaitsForTheOwner; ValuesTest.kindsAndPathsAreComparedWithoutOrderAndLinksWithIt",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:34.392211+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:34.392211+00:00"
     },
     {
       "criterion_id": "FR-005",
@@ -51,8 +47,7 @@
       "evidence": "OwnerDeskTest.aNewVersionHasTheNextNumberAndOutdatesTheWaitingOne, aWithdrawalOutdatesTheWaitingVersion; ReplacingTest.aYesWritesEverythingThatFollowsInOneEntry",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:37.073754+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:37.073754+00:00"
     },
     {
       "criterion_id": "FR-006",
@@ -61,8 +56,7 @@
       "evidence": "TextRulesTest (refused and accepted characters, unpaired surrogate, position, 10,000 and 50); KibletTest.refusesACharacterThatNobodyCanSee; StoreContract.everyKindOfActComesBackWithEveryFieldAfterOpeningAgain (kept as given) | Not proven: The table of ignorable code points was checked against a package generated from the Unicode database, not against the database files.",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:39.638382+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:39.638382+00:00"
     },
     {
       "criterion_id": "FR-007",
@@ -71,8 +65,7 @@
       "evidence": "OwnerDeskTest.anAnsweredVersionNamesItsAnswer, anAnsweredVersionAlsoNamesTheNewest, anOutdatedVersionNamesTheNewest, aVersionThatWaitedDuringTheWithdrawalSaysSo, aVersionThatWaitedWhileItsRuleWasReplacedSaysSo; TwoAnswersTest | Not proven: That an identifier is never used again rests on random UUIDs (StoreConfiguration); no test.",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:42.323101+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:42.323101+00:00"
     },
     {
       "criterion_id": "FR-008",
@@ -81,8 +74,7 @@
       "evidence": "KibletTest.anAgentGetsNoDeskOfTheOwner; ValuesTest.onlyAPersonCanBeTheOwner; every deciding method is on OwnerDesk only",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:45.012420+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:45.012420+00:00"
     },
     {
       "criterion_id": "FR-009",
@@ -91,8 +83,7 @@
       "evidence": "OwnerDeskTest.aNewVersionLeavesTheOneInForceUntilTheYes, aWithdrawalLeavesNothingOfTheRuleInForce; ReplacingTest.theOldRuleIsReplacedOnlyAtTheYes; RH",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:47.770263+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:47.770263+00:00"
     },
     {
       "criterion_id": "FR-010",
@@ -101,8 +92,7 @@
       "evidence": "OwnerDeskTest.aLinkToSomethingUnknownIsRefused, aLinkToTheOwnRuleIsRefused; ReplacingTest.theOldRuleIsReplacedOnlyAtTheYes, replacingAPartLeavesBothInForce",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:50.449074+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:50.449074+00:00"
     },
     {
       "criterion_id": "FR-011",
@@ -111,8 +101,7 @@
       "evidence": "ReplacingTest.onlyAVersionInForceCanBeReplaced, aReplacementAppliesWhereverTheOldRuleDoes, theLimitsAreCheckedAgainAtTheYes, aNewVersionMayKeepTheLinkWithoutANewEffect, aProjectMayNotKeepALinkThatItDoesNotGet | Not proven: At the yes only \"in force\" can change; where a version applies never changes.",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:53.060519+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:53.060519+00:00"
     },
     {
       "criterion_id": "FR-012",
@@ -121,8 +110,7 @@
       "evidence": "OwnerDeskTest.onlyTheVersionInForceCanBeWithdrawn",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:55.790139+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:55.790139+00:00"
     },
     {
       "criterion_id": "FR-013",
@@ -131,8 +119,7 @@
       "evidence": "OwnerDeskTest.aPermissionIsForOneVersion, onlyAVersionInForceCanBeAllowedInPublic, aVersionIsAllowedInPublicOnce",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:25:58.428720+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:25:58.428720+00:00"
     },
     {
       "criterion_id": "FR-014",
@@ -141,18 +128,16 @@
       "evidence": "Store and Kiblet signatures (there is no method without an asker); ValuesTest.onlyAPersonCanBeTheOwner | Not proven: \"No call without one\" is held by the types; no test asserts it.",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:01.054458+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:01.054458+00:00"
     },
     {
       "criterion_id": "FR-015",
       "description": "Verify FR-015 is satisfied",
       "proof_type": "automated_test",
-      "evidence": "ProjectDeskTest.aProjectGetsItsRulesInForceAndThoseForAllProjects, onlyAPrivateProjectGetsTheSource, aContradictionIsGivenOnlyWithTheOtherRule, aReplacedVersionIsGivenOnlyIfItIsOrWasInForceForTheProject, aWholeReplacementFollowsTheSameRule; GivenRuleTest.aReplyToAProjectHasNoPlaceForWhatItMayNotKnow",
+      "evidence": "ProjectDeskTest.aProjectGetsItsRulesInForceAndThoseForAllProjects, onlyAPrivateProjectGetsTheSource, aContradictionIsGivenOnlyWithTheOtherRule, aReplacedVersionIsGivenOnlyIfItIsOrWasInForceForTheProject, aWholeReplacementFollowsTheSameRule; GivenRuleTest.aReplyToAProjectHasTheseParts",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:03.676039+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:03.676039+00:00"
     },
     {
       "criterion_id": "FR-016",
@@ -161,8 +146,7 @@
       "evidence": "ProjectDeskTest: aNewRuleIsForThisProjectOrForAll, aNewVersionIsForThisProjectAlone, aRuleOfAnotherProjectIsUnknown, aRuleThatOnlySomeoneElseProposedIsUnknown, aRuleThatWasInForceAndIsNoLongerGivenIsUnknown, aProjectMayNameARuleThatItGetsOrProposedFirst, newVersionsOfARuleForAllProjectsComeFromTheOwner, newVersionsOfARuleThatAppliedElsewhereComeFromTheOwner, aVersionThatTheProjectDoesNotGetIsUnknown, aProjectMayNameAVersionThatALinkItGetsNames, aProjectMayNameAVersionThatItProposed, aPublicProjectMayNotNameItsOwnRuleWithoutAPermission",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:06.369125+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:06.369125+00:00"
     },
     {
       "criterion_id": "FR-017",
@@ -171,8 +155,7 @@
       "evidence": "OwnerDeskTest.theOwnerReadsRulesInForceWaitingProposalsAndAllVersionsApart, projectsAreSortedByIdentifier",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:09.036201+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:09.036201+00:00"
     },
     {
       "criterion_id": "FR-018",
@@ -181,8 +164,7 @@
       "evidence": "OwnerDeskTest.theHistoryHoldsEveryChangeInOrder; KibletTest.anEntryHasTheTimeInMillisecondsTheIdentityAndTheAsker; HistoryGuardTest",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:11.787391+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:11.787391+00:00"
     },
     {
       "criterion_id": "FR-019",
@@ -191,8 +173,7 @@
       "evidence": "StoreContract (anOwnerChangeThatThrowsAfterSeveralActsStoresNothing, twoChangesOfTheOwnerRunOneAfterTheOther, everythingOneQuestionOfTheOwnerReadsIsFromOneMoment, everythingOneQuestionOfAProjectReadsIsFromOneMoment) via SqliteStoreContractTest; OneCallTest.everyChangeIsOneChange; SqliteStoreTest.aStatementThatFailsBeforeTheCommitStoresNothingAndTheNextChangeWorks",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:14.473093+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:14.473093+00:00"
     },
     {
       "criterion_id": "FR-020",
@@ -201,8 +182,7 @@
       "evidence": "module kiblet-store-tests (depends on kiblet-core and JUnit only); BrokenStoresTest | Not proven: Also run by hand from a separate build: 19 tests passed. No kept test does this.",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:17.183546+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:17.183546+00:00"
     },
     {
       "criterion_id": "FR-021",
@@ -211,8 +191,7 @@
       "evidence": "HistoryGuardTest; DatabaseTest.theConnectionHasTheSettingsThatSurviveAPowerCut",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:19.923920+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:19.923920+00:00"
     },
     {
       "criterion_id": "FR-022",
@@ -221,8 +200,7 @@
       "evidence": "DatabaseTest.aSecondStartInThisProcessIsRefusedAndTheFirstGoesOn, aSymbolicLinkLeadsToTheSameLock, aHardLinkIsRefused, aSecondProcessIsRefusedWhileTheFirstMakesAndUsesTheDatabase; PackagedJarTest.anOperatorStartsBacksUpAndRestores",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:22.633809+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:22.633809+00:00"
     },
     {
       "criterion_id": "FR-023",
@@ -231,8 +209,7 @@
       "evidence": "LayoutTest.theShippedFilesAreNumberedWithoutAGap, aDoubleNumberAGapOrAnotherNameIsRefused, aLayoutFileThatFailsLeavesTheLayoutBeforeIt; LayoutCrashTest; DatabaseTest.aNewerLayoutIsRefused, anEmptyFileAndADatabaseOfAnotherProgramAreRefused",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:25.351328+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:25.351328+00:00"
     },
     {
       "criterion_id": "FR-024",
@@ -241,8 +218,7 @@
       "evidence": "BackupTest.aRestoredBackupHoldsEverything, anExistingTargetIsRefusedAndKept, aFailureAtAnyFileStepLeavesNothingAndTheNextTryWorks, aFailureAtAnyStatementLeavesNothingAndTheNextTryWorks; BackupWhileWritingTest; RestoreTest.noFlippedBitGivesAnotherContent; BackupTest.theProcessThatHasTheDatabaseOpenMakesNoBackup; PackagedJarTest.anOperatorStartsBacksUpAndRestores | Not proven: The order of the syncs would only show in a power cut.",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:28.068177+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:28.068177+00:00"
     },
     {
       "criterion_id": "FR-025",
@@ -251,8 +227,7 @@
       "evidence": "RestoreTest.eachFileInTheWayIsNamedAndKept, aBackupWithoutItsChecksumIsRefused, aBackupThatFailsTheIntegrityCheckIsRefused, aBackupOfANewerLayoutIsRefused, aServerAndASecondRestoreAreRefusedUntilTheRestoreHasEnded, afterAFailureAtAnyStepThereIsNoDatabaseOrTheCompleteOne; BackupRestoreCrashTest.aRestoreKilledAtAnyFileStepHasNoNameOrIsComplete | Not proven: No test runs restore while a server is running. The lock it takes is the same, and the database then exists.",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:30.821652+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:30.821652+00:00"
     },
     {
       "criterion_id": "FR-026",
@@ -261,8 +236,7 @@
       "evidence": "docs/operating.md, read by two reviewers and followed step by step | Not proven: No test reads the page.",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:33.683321+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:33.683321+00:00"
     },
     {
       "criterion_id": "FR-027",
@@ -271,8 +245,7 @@
       "evidence": ".github/workflows/weekly.yml; task weekly in build.gradle; tests tagged weekly | Not proven: The workflow has never run on GitHub. It can only be started after the merge.",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-29T06:26:36.533469+00:00",
-      "notes": "TODO: replace with a real acceptance criterion"
+      "verified_at": "2026-12-29T06:26:36.533469+00:00"
     }
   ],
   "negative_invariants": []

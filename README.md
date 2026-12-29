@@ -62,6 +62,8 @@ There are five modules:
 - `kiblet-server` is the program you start.
 - `kiblet-checks` holds the checks on this repository. It is not part of the server.
 
+What a proposal or an answer is checked for, in which order, and what a project gets to see, is written down in [the contract "checks and replies"](kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md). Comments that name a table or a row mean this file.
+
 Every Java file starts with the licence line you see in the others. Do not suppress warnings: solve them, or discuss the exception in your pull request. A new module also goes into `sonar-project.properties` and into the command below.
 
 The versions of all dependencies are locked. After you change one, write the lock files again and commit them:
