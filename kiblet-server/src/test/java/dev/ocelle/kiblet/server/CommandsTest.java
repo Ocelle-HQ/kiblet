@@ -27,7 +27,9 @@ class CommandsTest {
     private static final String USAGE_LINES = """
             java -jar kiblet-server.jar
             java -jar kiblet-server.jar backup <database> <backup>
-            java -jar kiblet-server.jar restore <backup> <database>""";
+            java -jar kiblet-server.jar restore <backup> <database>
+            java -jar kiblet-server.jar make-owner
+            java -jar kiblet-server.jar new-password""";
 
     @TempDir
     private Path temp;
@@ -108,7 +110,7 @@ class CommandsTest {
     }
 
     @Test
-    void wrongUseIsExit2AndTheThreeCalls() {
+    void wrongUseIsExit2AndTheFiveCalls() {
         var database = temp.resolve("kiblet.db");
 
         for (var args : List.of(
@@ -140,7 +142,7 @@ class CommandsTest {
     private static Result run(String... args) {
         var out = new ByteArrayOutputStream();
         var err = new ByteArrayOutputStream();
-        var code = Commands.run(args, new PrintStream(out, true, StandardCharsets.UTF_8),
+        var code = Commands.ofThisComputer().run(args, new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8));
         return new Result(code, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
     }
