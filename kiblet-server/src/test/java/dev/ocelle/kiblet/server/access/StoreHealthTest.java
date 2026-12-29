@@ -148,8 +148,31 @@ class StoreHealthTest extends RealPort {
         assertTrue(lines.getLast().endsWith("UP again"), lines.getLast());
     }
 
+    /** As with an adapter whose storage does not answer: the port must open, and a stop must be possible. */
     @Test
-    void aCheckThatEndsWithAnErrorLeavesItDownAndTheNextOneAsks() {
+    void aFirstCheckThatHangsDoesNotHoldUpTheStart(CapturedOutput output) {
+        var goOn = new CountDownLatch(1);
+        var health = new StoreHealth(() -> {
+            try {
+                goOn.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }, time, Duration.ofMillis(100));
+        try {
+            assertEquals(Status.DOWN, health.health().getStatus());
+            var warnings = output.getAll().lines().filter(line -> line.contains("have not answered")).toList();
+            assertEquals(1, warnings.size(), output.getAll());
+            assertTrue(warnings.getFirst().contains(" WARN "), warnings.getFirst());
+        } finally {
+            goOn.countDown();
+        }
+        await().atMost(Duration.ofMinutes(1)).until(() -> health.health().getStatus() == Status.UP);
+        assertFalse(output.getAll().contains("UP again"), "it was never said to be down");
+    }
+
+    @Test
+    void aCheckThatEndsWithAnErrorLeavesItDownAndTheNextOneAsks(CapturedOutput output) {
         var health = health();
         store = () -> {
             throw new StackOverflowError("made up");
@@ -157,6 +180,7 @@ class StoreHealthTest extends RealPort {
         passes(Duration.ofSeconds(10));
         assertEquals(Status.DOWN, health.health().getStatus());
         assertEquals(2, asked);
+        assertTrue(output.getAll().contains("Health is DOWN: java.lang.StackOverflowError: made up"), output.getAll());
 
         store = () -> {};
         passes(Duration.ofSeconds(10));

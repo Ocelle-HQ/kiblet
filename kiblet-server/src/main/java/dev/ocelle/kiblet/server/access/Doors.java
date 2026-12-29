@@ -62,7 +62,7 @@ public class Doors {
     @Order(1)
     SecurityFilterChain foreignPages(HttpSecurity http, PathPatternRequestMatcher.Builder paths, Origins origins) {
         var withoutPages = new OrRequestMatcher(paths.matcher(HEALTH), paths.matcher("/agents/**"));
-        return withoutState(http).securityMatcher(request -> origins.isForeign(request, withoutPages))
+        return withoutState(http).securityMatcher(request -> origins.refuses(request, withoutPages))
                 .authorizeHttpRequests(rules -> rules.anyRequest().denyAll())
                 .build();
     }
@@ -126,8 +126,8 @@ public class Doors {
     }
 
     @Bean
-    Origins origins(Environment settings) {
-        return Origins.from(settings);
+    Origins origins(Environment settings, InstantSource clock) {
+        return Origins.from(settings, clock);
     }
 
     @Bean

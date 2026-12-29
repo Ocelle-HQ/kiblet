@@ -60,8 +60,9 @@ class AccessFileTest {
     /** Once as a file that this process never had open, and once as one that it knows. */
     @ParameterizedTest
     @CsvSource({
-        "user_version = 2, false, ': this database has layout 2, and this Kiblet knows only up to 1'",
-        "user_version = 2, true, ': this database has layout 2, and this Kiblet knows only up to 1'",
+        "user_version = 2, false, ': this access file has layout 2, and this Kiblet knows only up to 1'",
+        "user_version = 2, true, ': this access file has layout 2, and this Kiblet knows only up to 1'",
+        "journal_mode = wal, false, ': another program switched this access file to a write-ahead log'",
         "application_id = 7, false, ': this is not a Kiblet access file. It was left as it is.'",
         "application_id = 7, true, ': this is not a Kiblet access file. It was left as it is.'"})
     void aNewerLayoutAndAForeignMarkAreRefused(String changed, boolean isKnown, String message) throws Exception {

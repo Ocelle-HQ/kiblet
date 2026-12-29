@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.server;
 
+import dev.ocelle.kiblet.core.store.StoreFailed;
 import dev.ocelle.kiblet.store.sqlite.BadFileName;
 import java.nio.file.Path;
 import org.springframework.core.env.PropertyResolver;
@@ -9,6 +10,22 @@ import org.springframework.core.env.PropertyResolver;
 final class AccessFile {
 
     private AccessFile() {}
+
+    /** For the operator. */
+    static String explained(StoreFailed failed) {
+        return failed.getMessage() + ". The cause: " + failed.getCause() + ". If the file is damaged, move it away and "
+                + "start the server. Then make the owner account and new keys again.";
+    }
+
+    /** The message is finished, for the operator. */
+    static final class Failed extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        Failed(StoreFailed failed) {
+            super(explained(failed), failed);
+        }
+    }
 
     /** The full path from the settings. By default it is made from the name of the database, in the same folder. */
     static Path path(PropertyResolver settings) {

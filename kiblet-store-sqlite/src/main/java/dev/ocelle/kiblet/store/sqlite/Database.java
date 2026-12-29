@@ -353,8 +353,8 @@ final class Database implements AutoCloseable {
             throw notKiblet(database, kind);
         }
         if (header.getShort(18) != 0x0101) {
-            throw new DatabaseRefused(database + ": another program switched this database to a write-ahead log, "
-                    + "which Kiblet does not use. It was left as it is.");
+            throw new DatabaseRefused(database + ": another program switched this " + kind.word
+                    + " to a write-ahead log, which Kiblet does not use. It was left as it is.");
         }
         checkNumber(database, kind, header.getInt(60), newest);
     }
@@ -364,7 +364,7 @@ final class Database implements AutoCloseable {
             throw notKiblet(database, kind);
         }
         if (number > newest) {
-            throw new DatabaseRefused(database + ": this database has layout " + number
+            throw new DatabaseRefused(database + ": this " + kind.word + " has layout " + number
                     + ", and this Kiblet knows only up to " + newest + ". Use a newer Kiblet.");
         }
     }

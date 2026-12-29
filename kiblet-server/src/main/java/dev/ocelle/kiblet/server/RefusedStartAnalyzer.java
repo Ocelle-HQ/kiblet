@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.server;
 
+import dev.ocelle.kiblet.core.store.StoreFailed;
 import dev.ocelle.kiblet.server.access.BadSetting;
 import dev.ocelle.kiblet.source.git.SourcesRefused;
 import dev.ocelle.kiblet.store.sqlite.BadFileName;
@@ -33,8 +34,12 @@ class RefusedStartAnalyzer implements FailureAnalyzer {
             }
             if (cause instanceof AdapterRefused || cause instanceof DatabaseRefused || cause instanceof BadFileName
                     || cause instanceof BadSetting || cause instanceof SettingsRefused
-                    || cause instanceof SourcesRefused) {
+                    || cause instanceof SourcesRefused || cause instanceof AccessFile.Failed) {
                 return new FailureAnalysis(cause.getMessage(), null, cause);
+            }
+            // The store of the rules. No advice: to move that file away would lose the rules.
+            if (cause instanceof StoreFailed) {
+                return new FailureAnalysis(cause.getMessage() + ". The cause: " + cause.getCause(), null, cause);
             }
             // Spring does not say which setting it is.
             if (cause instanceof PlaceholderResolutionException) {

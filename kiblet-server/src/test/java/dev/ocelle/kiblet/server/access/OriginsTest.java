@@ -10,8 +10,11 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.TestPropertySource;
 
@@ -21,6 +24,7 @@ import org.springframework.test.context.TestPropertySource;
  */
 @TestPropertySource(properties = {"kiblet.proxies=127.0.0.1, 192.0.2.0/24",
         "kiblet.origins=https://app.example, http://127.0.0.1:5173"})
+@ExtendWith(OutputCaptureExtension.class)
 class OriginsTest extends RealPort {
 
     private static final String PAGE = "Origin: https://app.example";
@@ -98,6 +102,35 @@ class OriginsTest extends RealPort {
         assertEquals(runs, TestAddresses.RUNS.get());
     }
 
+    /** The browser tells its user nothing, so the log is the only place that says why. */
+    @Test
+    void aPageThatIsNotNamedIsInTheLogOnceInTenMinutes(CapturedOutput output) throws Exception {
+        // Other tests of this server may have caused one a moment ago.
+        clock.set(NOW.plus(Duration.ofHours(1)));
+        send("GET /actuator/health", PAGE);
+        send("GET /agents/test", "Origin: https://unknown.example");
+        send("GET /owner/projects", PAGE, PAGE);
+        assertEquals(List.of(), warnings(output), "naming it would not help");
+
+        send("OPTIONS /owner/sign-ins", "Origin: https://unknown.example");
+        send("OPTIONS /owner/sign-ins", "Origin: https://unknown.example");
+        assertEquals(1, warnings(output).size(), output.getAll());
+        assertTrue(warnings(output).getFirst().contains(" WARN ")
+                && warnings(output).getFirst().contains("'https://unknown.example'"), output.getAll());
+
+        clock.set(clock.instant().plus(Duration.ofMinutes(10)).minusMillis(1));
+        send("GET /owner/projects", "Origin: https://unknown.example");
+        assertEquals(1, warnings(output).size(), output.getAll());
+        clock.set(clock.instant().plusMillis(1));
+        send("GET /owner/projects", "Origin: a\u00e9" + "b".repeat(1_000));
+        assertEquals(2, warnings(output).size(), output.getAll());
+        assertTrue(warnings(output).getLast().contains("'a?" + "b".repeat(98) + "'"), output.getAll());
+    }
+
+    private static List<String> warnings(CapturedOutput output) {
+        return output.getAll().lines().filter(line -> line.contains("kiblet.origins")).toList();
+    }
+
     @Test
     void healthAndTheAgentsDoorKnowNoPageAtAll() throws Exception {
         var refusal = send("GET /owner/test/asker", "Origin: https://unknown.example");
@@ -133,7 +166,7 @@ class OriginsTest extends RealPort {
             "https://app.example;https://b.example",
             "https://app.example,", ",", "https://app.example,*"})
     void aWrongEntryStopsTheStart(String setting) {
-        var message = assertThrows(BadSetting.class, () -> new Origins(setting)).getMessage();
+        var message = assertThrows(BadSetting.class, () -> new Origins(setting, clock)).getMessage();
 
         assertTrue(message.startsWith("kiblet.origins: '"), message);
     }
@@ -143,13 +176,13 @@ class OriginsTest extends RealPort {
             "https://app.example:80", "http://app.example:443", "capacitor://localhost",
             "https://xn--bcher-kva.example, https://b_c.example"})
     void aRightEntryIsAccepted(String setting) {
-        assertTrue(new Origins(setting).forNamedPages().isPresent());
+        assertTrue(new Origins(setting, clock).forNamedPages().isPresent());
     }
 
     @Test
     void anEmptySettingNamesNoPage() {
-        assertTrue(Origins.from(new MockEnvironment()).forNamedPages().isEmpty());
-        assertTrue(new Origins(" ").forNamedPages().isEmpty());
+        assertTrue(Origins.from(new MockEnvironment(), clock).forNamedPages().isEmpty());
+        assertTrue(new Origins(" ", clock).forNamedPages().isEmpty());
     }
 
     @Test
@@ -157,6 +190,6 @@ class OriginsTest extends RealPort {
         var settings = new MockEnvironment().withProperty("kiblet.origins", "made-up-${nothing}");
 
         assertEquals("The setting kiblet.origins has a ${...} in its value that cannot be replaced.",
-                assertThrows(BadSetting.class, () -> Origins.from(settings)).getMessage());
+                assertThrows(BadSetting.class, () -> Origins.from(settings, clock)).getMessage());
     }
 }

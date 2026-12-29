@@ -72,8 +72,11 @@ final class Commands {
                 default -> newPassword(rest, out);
             }
             return 0;
-        } catch (DatabaseRefused | BadFileName | CommandRefused | StoreFailed e) {
+        } catch (DatabaseRefused | BadFileName | CommandRefused e) {
             err.println(e.getMessage());
+            return 1;
+        } catch (StoreFailed e) {
+            err.println(AccessFile.explained(e));
             return 1;
         }
     }
@@ -103,13 +106,17 @@ final class Commands {
         var isNew = !Files.exists(file);
         if (!isNew) {
             needSameAccount(file);
+            if (SqliteAccessStore.open(file).owner().isPresent()) {
+                throw ownerIsThere(file);
+            }
         }
+        out.println("Access file: " + file + (isNew ? " (a new one)" : ""));
         var name = askName();
         var hash = askNewPassword();
         var store = SqliteAccessStore.open(file);
         var holder = holder(file);
         if (!store.makeOwner(new OwnerAccount(name, hash, Instant.now()))) {
-            throw new CommandRefused(file + ": there is an owner account already. new-password sets a new password.");
+            throw ownerIsThere(file);
         }
         out.println("The owner account is made: " + file);
         if (isNew) {
@@ -211,6 +218,10 @@ final class Commands {
                     + "example LC_ALL=C.UTF-8, and in a container: docker exec -it -e LC_ALL=C.UTF-8 <container> "
                     + "...");
         }
+    }
+
+    private static CommandRefused ownerIsThere(Path file) {
+        return new CommandRefused(file + ": there is an owner account already. new-password sets a new password.");
     }
 
     private static CommandRefused noOwner(Path file) {

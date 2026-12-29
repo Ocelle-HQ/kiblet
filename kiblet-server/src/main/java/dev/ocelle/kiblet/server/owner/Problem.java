@@ -58,6 +58,10 @@ public final class Problem extends RuntimeException {
         return new Problem(HttpStatus.UNPROCESSABLE_CONTENT, "end-not-later", Map.of(FIELD, field));
     }
 
+    public static Problem unknownSignIn() {
+        return new Problem(HttpStatus.NOT_FOUND, "unknown-sign-in");
+    }
+
     public static Problem unknownKey() {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-key");
     }

@@ -13,10 +13,11 @@ info:
     not make it longer. `passwordSetAt` says when the password was last set: show it to the owner, so that a change
     that was not theirs is noticed.
 
-    **Keep the last sign-in.** Keep it also after its end, and send it as `earlier` the next time you sign in. It
-    opens nothing. It only says where wrong passwords are counted, so that someone who guesses from the same address
-    does not keep your app out. An `earlier` that Kiblet does not know changes nothing, and the answer does not say
-    so. Send it only to the Kiblet that gave it.
+    **Keep the last sign-in.** Keep it also after its end, and send it as `earlier` the next time you sign in. Until
+    its end it is the secret of a sign-in that works, so store it as carefully as one; after that it opens nothing. As
+    `earlier` it only says where wrong passwords are counted, so that someone who guesses from the same address does
+    not keep your app out. Kiblet knows it for 90 days from its begin. An `earlier` that Kiblet does not know changes
+    nothing, and the answer does not say so. Send it only to the Kiblet that gave it.
 
     **When the password changes,** every sign-in ends, and the app must sign in again. Keys of agents go on working.
 
@@ -29,10 +30,12 @@ info:
 
     **Waiting.** 429 `wait` means that nothing was checked. Wait for the seconds in `retryAfterSeconds` (also in the
     header `Retry-After`) and then try again. It comes after several wrong passwords, or when Kiblet is busy with
-    other checks; the attempt does not count. If it comes with `earlier`, you can try once without it.
+    other checks; the attempt does not count. A wait is at most 15 minutes. If it comes with `earlier`, you can try
+    once without it.
 
     **Answers that are not a success** are `application/problem+json` with a `code`. Decide by `status` and `code`,
     not by `title` or `detail`. New codes and new fields in answers can come: accept the ones you do not know.
+    After a 503 a change may be stored all the same: look before you send it again.
     One answer has no code: the 403 to a web page of `kiblet.origins` that sends `HEAD`, `PATCH`, or an `OPTIONS` that
     asks for more than such a page may do. No address needs these methods.
 
@@ -41,8 +44,13 @@ info:
     method, an `Accept` or a `Content-Type` that does not fit.
     A request without a usable sign-in gets 401 `refused` in all these cases.
 
+    **What Kiblet ignores.** A field in the content that this file does not name changes nothing and is not reported: a
+    new project with `"public": true` is private.
+
     **A web page as app.** Its own origin (scheme, host and port) must be named in the server's setting
-    `kiblet.origins`, or each of its requests gets the refusal. A request without an `Origin` header needs no setting.
+    `kiblet.origins`, or each of its requests gets the refusal. The browser does not let
+    such a page read it: the page sees only a network error, and the log of the server names the page. A request
+    without an `Origin` header needs no setting.
 security:
   - signIn: []
 paths:
@@ -173,8 +181,14 @@ paths:
           example: 3f1c2a44-9b0e-4d6a-8a57-0c4f5b2d9e10
       responses:
         "204":
-          description: The sign-in does not work any more, also when it was gone before.
+          description: The sign-in does not work any more.
         "401": {$ref: "#/components/responses/Refused"}
+        "404":
+          description: There is no such sign-in in the list, for example because it has already ended.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              example: {type: "about:blank", title: Not Found, status: 404, code: unknown-sign-in}
         "500": {$ref: "#/components/responses/Failed"}
         "503": {$ref: "#/components/responses/StorageFailed"}
   /owner/proof:
@@ -409,7 +423,9 @@ paths:
                 end:
                   type: string
                   format: date-time
-                  description: Later than now, with an offset and a year up to 9999.
+                  description: |
+                    Later than now, with an offset such as `Z` or `+01:00` and a year up to 9999. Without an offset the
+                    answer is 400 `bad-request`.
                   example: "2027-06-30T12:00:00Z"
       responses:
         "201":
@@ -515,7 +531,8 @@ components:
           description: |
             What happened. More codes can come. Today: `refused`, `fresh-proof-needed`, `wrong-password`,
             `proxy-setting`, `wait`, `bad-request`, `not-found`, `method-not-allowed`, `not-acceptable`,
-            `unsupported-content`, `unknown-project`, `unknown-key`, `project-exists`, `bad-character`, `blank`, `too-long`, `too-many`, `bad-identifier`, `end-not-later`, `failed`,
+            `unsupported-content`, `unknown-project`, `unknown-key`, `unknown-sign-in`, `project-exists`,
+            `bad-character`, `blank`, `too-long`, `too-many`, `bad-identifier`, `end-not-later`, `failed`,
             `storage-failed`.
           example: wrong-password
         detail: {type: string, description: More for a person to read. Not always there.}
@@ -617,7 +634,7 @@ components:
           schema: {$ref: "#/components/schemas/Problem"}
           example: {type: "about:blank", title: Internal Server Error, status: 500, code: failed}
     StorageFailed:
-      description: The store or the access file failed.
+      description: The store or the access file failed. A change may be stored all the same.
       content:
         application/problem+json:
           schema: {$ref: "#/components/schemas/Problem"}

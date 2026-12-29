@@ -11,6 +11,7 @@ import dev.ocelle.kiblet.server.access.Names;
 import dev.ocelle.kiblet.server.access.Passwords;
 import dev.ocelle.kiblet.server.access.Secret;
 import dev.ocelle.kiblet.server.access.Secrets;
+import dev.ocelle.kiblet.server.access.Seldom;
 import dev.ocelle.kiblet.server.access.Visitors.Visitor;
 import dev.ocelle.kiblet.server.access.Waits;
 import java.time.Duration;
@@ -21,6 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -40,7 +42,6 @@ class SignInAddresses {
 
     private static final Logger LOG = LoggerFactory.getLogger(SignInAddresses.class);
     private static final Duration SIGN_IN_WORKS = Duration.ofHours(12);
-    private static final Duration BETWEEN_WARNINGS = Duration.ofMinutes(10);
 
     /** @param earlier null, or the last sign-in of this app */
     record NewSignIn(Secret password, String app, Secret earlier) {}
@@ -59,13 +60,14 @@ class SignInAddresses {
     private final Passwords passwords;
     private final Waits waits;
     private final InstantSource clock;
-    private Instant warnedAt;
+    private final Seldom warning;
 
     SignInAddresses(AccessStore access, Passwords passwords, Waits waits, InstantSource clock) {
         this.access = access;
         this.passwords = passwords;
         this.waits = waits;
         this.clock = clock;
+        this.warning = new Seldom(clock);
     }
 
     // With produces, an Accept that does not fit is refused before the password is checked.
@@ -86,7 +88,7 @@ class SignInAddresses {
                 () -> passwords.matches(sent.password(), account.passwordHash())
                         && access.addSignIn(signIn, account.passwordHash()));
         if (earlier.isEmpty() && visitor.isMaybeAProxy() && answer instanceof Waits.Answer.Wrong(var waitBegan)
-                && waitBegan && isTimeToWarn()) {
+                && waitBegan && warning.isTime()) {
             LOG.warn("After wrong passwords, every visitor from the address of this computer or of a named proxy has "
                     + "to wait. If visitors come through a proxy, the setting kiblet.proxies must name it, and it must "
                     + "send X-Forwarded-For.");
@@ -97,8 +99,7 @@ class SignInAddresses {
 
     @GetMapping(path = "/owner/sign-ins", produces = MediaType.APPLICATION_JSON_VALUE)
     Entries signIns(Asker.Owner asker) {
-        var now = now();
-        return new Entries(access.signIns().stream().filter(signIn -> signIn.end().isAfter(now))
+        return new Entries(working()
                 .sorted(Comparator.comparing(SignIn::begin).reversed()
                         .thenComparing(signIn -> signIn.id().toString()))
                 .map(signIn -> new Entry(signIn.id(), signIn.app(), signIn.begin(), signIn.end(),
@@ -110,8 +111,13 @@ class SignInAddresses {
     @DeleteMapping("/owner/sign-ins/{signIn}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void end(@PathVariable String signIn) {
-        access.signIns().stream().map(SignIn::id).filter(id -> id.toString().equals(signIn))
-                .forEach(access::endSignIn);
+        access.endSignIn(working().map(SignIn::id).filter(id -> id.toString().equalsIgnoreCase(signIn)).findFirst()
+                .orElseThrow(Problem::unknownSignIn));
+    }
+
+    private Stream<SignIn> working() {
+        var now = now();
+        return access.signIns().stream().filter(signIn -> signIn.end().isAfter(now));
     }
 
     @PostMapping(path = "/owner/proof", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -133,17 +139,6 @@ class SignInAddresses {
             return true;
         }));
         return new Proof(at.plus(Doors.PROOF_COUNTS));
-    }
-
-    /** Whoever guesses would fill the log otherwise. */
-    private synchronized boolean isTimeToWarn() {
-        var now = now();
-        // Before the last one only when the clock was set back.
-        if (warnedAt != null && !now.isBefore(warnedAt) && now.isBefore(warnedAt.plus(BETWEEN_WARNINGS))) {
-            return false;
-        }
-        warnedAt = now;
-        return true;
     }
 
     private static void checkApp(String name) {

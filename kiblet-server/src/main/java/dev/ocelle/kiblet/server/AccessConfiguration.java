@@ -3,11 +3,15 @@ package dev.ocelle.kiblet.server;
 
 import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.access.AccessStore;
+import dev.ocelle.kiblet.core.store.StoreFailed;
 import dev.ocelle.kiblet.server.access.BadSetting;
 import dev.ocelle.kiblet.server.access.Passwords;
 import dev.ocelle.kiblet.server.access.Waits;
 import dev.ocelle.kiblet.store.sqlite.SqliteAccessStore;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.InstantSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,11 +47,32 @@ class AccessConfiguration {
         var file = file(settings);
         var store = SqliteAccessStore.open(file);
         LOG.info("Access file in use: {}", file);
-        if (store.owner().isEmpty()) {
+        if (!hasOwner(store)) {
             LOG.warn("{}: there is no owner account yet, so nobody can sign in. Make it on this computer, with the "
-                    + "same settings as the server: java -jar kiblet-server.jar make-owner", file);
+                    + "same settings as the server: java -jar kiblet-server.jar make-owner. If you had one before, "
+                    + "name the file that you used so far in kiblet.access-file instead.", file);
+        }
+        if (canEveryoneRead(file)) {
+            LOG.warn("{}: every account of this computer can read this file. Run: chmod 600 '{}'", file, file);
         }
         return store;
+    }
+
+    private static boolean hasOwner(AccessStore store) {
+        try {
+            return store.owner().isPresent();
+        } catch (StoreFailed e) {
+            throw new AccessFile.Failed(e);
+        }
+    }
+
+    /** False on a system without such rights. */
+    private static boolean canEveryoneRead(Path file) {
+        try {
+            return Files.getPosixFilePermissions(file).contains(PosixFilePermission.OTHERS_READ);
+        } catch (IOException | UnsupportedOperationException e) {
+            return false;
+        }
     }
 
     private static Path file(Environment settings) {

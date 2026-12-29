@@ -8,10 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.access.AccessStore;
 import dev.ocelle.kiblet.core.access.OwnerAccount;
+import dev.ocelle.kiblet.store.sqlite.SqliteStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,7 +46,7 @@ class AccessConfigurationTest {
     }
 
     @Test
-    void theLogNamesTheFileAndSaysHowToMakeTheOwner(CapturedOutput output) {
+    void theLogNamesTheFileAndSaysHowToMakeTheOwner(CapturedOutput output) throws Exception {
         var file = temp.resolve("kiblet-access.db");
         try (var context = start()) {
             assertTrue(Files.exists(file));
@@ -50,14 +55,22 @@ class AccessConfigurationTest {
             assertEquals(1, warnings.size(), output.getAll());
             assertTrue(warnings.getFirst().contains(file.toString()) && warnings.getFirst().contains(" WARN "),
                     warnings.getFirst());
+            assertTrue(warnings.getFirst().contains("name the file that you used so far in kiblet.access-file"),
+                    warnings.getFirst());
+            assertEquals(List.of(), lines(output, "chmod"));
             assertEquals(List.of(), lines(output, "security password"));
 
             context.getBean(AccessStore.class).makeOwner(new OwnerAccount("Test Owner", "made-up hash", Instant.EPOCH));
         }
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
         // Also the other half of ConnectionsTest, to save a start.
         try (var context = start("--server.tomcat.maxConnections=77")) {
             assertEquals(2, lines(output, "Access file in use: ").size());
             assertEquals(1, lines(output, "make-owner").size());
+            var open = lines(output, "chmod");
+            assertEquals(1, open.size(), output.getAll());
+            assertTrue(open.getFirst().contains(" WARN ") && open.getFirst().endsWith("chmod 600 '" + file + "'"),
+                    open.getFirst());
             assertEquals(77, ConnectionsTest.in(context));
         }
     }
@@ -78,6 +91,31 @@ class AccessConfigurationTest {
         assertRefused(output, "It was left as it is.", "--kiblet.access-file=" + temp.resolve("notes.txt"));
 
         assertEquals("not a database", Files.readString(temp.resolve("notes.txt")));
+    }
+
+    @Test
+    void aDamagedAccessFileStopsTheStart(CapturedOutput output) throws Exception {
+        var file = AccessCommandsTest.damaged(temp.resolve("kiblet-access.db"));
+
+        assertRefused(output, file + AccessCommandsTest.DAMAGED);
+    }
+
+    /** A source of one project makes the start read the database. Nobody may be told to move the rules away. */
+    @Test
+    void aDamagedDatabaseIsNotTakenForTheAccessFile(CapturedOutput output) throws Exception {
+        var database = temp.resolve("kiblet.db");
+        SqliteStore.open(database).close();
+        var bytes = Files.readAllBytes(database);
+        var page = pageOfTheProjects(database);
+        Arrays.fill(bytes, (page - 1) * 4096, page * 4096, (byte) 0xFF);
+        Files.write(database, bytes);
+
+        assertRefused(output, "(database disk image is malformed)", "--kiblet.sources[0].name=team",
+                "--kiblet.sources[0].address=" + temp, "--kiblet.sources[0].branch=main",
+                "--kiblet.sources[0].folder=docs", "--kiblet.sources[0].project=demo");
+
+        assertEquals(List.of(), lines(output, "move it away"));
+        assertFalse(Files.exists(temp.resolve("kiblet-access.db")));
     }
 
     @Test
@@ -132,6 +170,14 @@ class AccessConfigurationTest {
                 "--server.port=made-up-${nothing}");
 
         assertEquals(List.of(), lines(output, "made-up"));
+    }
+
+    private static int pageOfTheProjects(Path database) throws SQLException {
+        try (var connection = DriverManager.getConnection("jdbc:sqlite:" + database);
+                var found = connection.createStatement().executeQuery(
+                        "SELECT rootpage FROM sqlite_schema WHERE name = 'project_entry_by_project'")) {
+            return found.getInt(1);
+        }
     }
 
     private void assertRefused(CapturedOutput output, String lastWords, String... settings) {

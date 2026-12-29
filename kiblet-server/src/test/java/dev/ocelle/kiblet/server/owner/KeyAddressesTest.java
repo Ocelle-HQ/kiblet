@@ -236,12 +236,22 @@ class KeyAddressesTest extends AgainstTheFile {
     }
 
     @Test
+    void anIdentifierInCapitalsWithdrawsTheKey() throws Exception {
+        var project = newProject();
+        var made = made(project);
+
+        assertEquals(204, withdraw(project, made.get("id").asString().toUpperCase()).status());
+
+        assertEquals(401, connect(project, secretOf(made)).status());
+    }
+
+    @Test
     void thereIsNoOtherKeyInAProject() throws Exception {
         var project = newProject();
         var other = newProject();
         var made = made(project);
         var id = made.get("id").asString();
-        for (var wrong : List.of(id.toUpperCase(), "1-2-3-4-5", "not-a-key", UUID.randomUUID().toString())) {
+        for (var wrong : List.of("1-2-3-4-5", "not-a-key", UUID.randomUUID().toString())) {
             assertCode(404, "unknown-key", withdraw(project, wrong));
         }
         assertCode(404, "unknown-key", withdraw(other, id));

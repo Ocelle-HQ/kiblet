@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.access.AgentKey;
 import dev.ocelle.kiblet.core.access.Fingerprint;
+import dev.ocelle.kiblet.core.access.OwnerAccount;
 import dev.ocelle.kiblet.core.access.SignIn;
 import dev.ocelle.kiblet.server.access.Passwords;
 import dev.ocelle.kiblet.server.access.Secret;
@@ -25,6 +26,7 @@ import java.sql.DriverManager;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HexFormat;
 import java.util.List;
@@ -44,6 +46,11 @@ class AccessCommandsTest {
     private static final String FIRST = "fake password one";
     private static final String SECOND = "fake password two";
     private static final Instant BEGIN = Instant.parse("2026-01-05T09:30:00Z");
+
+    static final String DAMAGED = ": the access file failed; nothing was stored. The cause: "
+            + "org.sqlite.SQLiteException: [SQLITE_CORRUPT] The database disk image is malformed (database disk image is "
+            + "malformed). If the file is damaged, move it away and start the server. Then make the owner account "
+            + "and new keys again.";
 
     private final Passwords passwords = new Passwords(4);
     private final Person person = new Person();
@@ -67,6 +74,7 @@ class AccessCommandsTest {
 
         assertEquals(0, result.code(), result.errors());
         assertEquals(List.of(
+                "Access file: " + file + " (a new one)",
                 "The owner account is made: " + file,
                 "This file belongs to the account " + Files.getOwner(file).getName()
                         + ". The server must run under the same one."), result.out().lines().toList());
@@ -85,7 +93,8 @@ class AccessCommandsTest {
         SqliteAccessStore.open(file);
         person.types(NAME, FIRST, FIRST);
 
-        assertEquals(List.of("The owner account is made: " + file), run("make-owner").out().lines().toList());
+        assertEquals(List.of("Access file: " + file, "The owner account is made: " + file),
+                run("make-owner").out().lines().toList());
     }
 
     @Test
@@ -168,6 +177,35 @@ class AccessCommandsTest {
         person.types("Kim Example", SECOND, SECOND);
 
         assertRefused(file + ": there is an owner account already. new-password sets a new password.", "make-owner");
+        assertEquals(List.of(), person.asked);
+    }
+
+    @Test
+    void anOwnerThatIsMadeWhileTheQuestionsAreAskedStays() throws IOException {
+        SqliteAccessStore.open(file);
+        person.types("Kim Example", SECOND, SECOND);
+        person.meanwhile = () -> SqliteAccessStore.open(file).makeOwner(new OwnerAccount(NAME, "made-up hash", BEGIN));
+
+        assertRefusal(file + ": there is an owner account already. new-password sets a new password.", "make-owner");
+
+        assertEquals(NAME, SqliteAccessStore.open(file).owner().orElseThrow().name());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"make-owner", "new-password"})
+    void aDamagedFileIsNamedWithTheCause(String command) throws IOException {
+        damaged(file);
+        person.types(SECOND, SECOND);
+
+        assertRefused(file + DAMAGED, command);
+    }
+
+    /** The first page is good, and all others are not. */
+    static Path damaged(Path file) throws IOException {
+        SqliteAccessStore.open(file);
+        var bytes = Files.readAllBytes(file);
+        Arrays.fill(bytes, 4096, bytes.length, (byte) 0xFF);
+        return Files.write(file, bytes);
     }
 
     @Test
@@ -288,7 +326,7 @@ class AccessCommandsTest {
             statement.executeUpdate("PRAGMA user_version = 99");
         }
         person.types(typed);
-        assertRefusedWhenOpened(newer + ": this database has layout 99, and this Kiblet knows only up to 1. Use a "
+        assertRefusedWhenOpened(newer + ": this access file has layout 99, and this Kiblet knows only up to 1. Use a "
                 + "newer Kiblet.", command, "--kiblet.access-file=" + newer);
     }
 
@@ -373,10 +411,15 @@ class AccessCommandsTest {
     }
 
     private void assertRefusal(String message, String... args) {
+        person.asked.clear();
         var result = run(args);
         assertEquals(List.of(message), result.errors().lines().toList());
         assertEquals(1, result.code());
-        assertEquals("", result.out());
+        if (person.asked.contains("shown")) {
+            assertTrue(result.out().matches("Access file: .*\\R"), result.out());
+        } else {
+            assertEquals("", result.out());
+        }
     }
 
     /** Every file with its bytes: the hash, the sign-ins and the keys are in them. */
@@ -431,6 +474,7 @@ class AccessCommandsTest {
         private final Deque<String> answers = new ArrayDeque<>();
         private final List<String> asked = new ArrayList<>();
         private boolean isThere = true;
+        private Runnable meanwhile = () -> {};
 
         private void types(String... given) {
             types(List.of(given));
@@ -449,6 +493,7 @@ class AccessCommandsTest {
         @Override
         public String ask(String question) {
             asked.add("shown");
+            meanwhile.run();
             return answers.remove();
         }
 

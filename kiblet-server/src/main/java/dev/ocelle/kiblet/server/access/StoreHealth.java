@@ -29,9 +29,11 @@ final class StoreHealth implements HealthIndicator {
     private final InstantSource clock;
     private Instant begun;
     private boolean isChecking;
-    private boolean isUp = true;
+    /** Not before the first check has ended. */
+    private boolean isUp;
+    private boolean isSaidToBeDown;
 
-    /** Asks once, so that there is always a last answer. */
+    /** Asks once and waits for it as long as a request, so that it is up when the server has started. */
     StoreHealth(Kiblet kiblet, AccessStore access, InstantSource clock) {
         this(() -> {
             kiblet.checkStore();
@@ -45,19 +47,28 @@ final class StoreHealth implements HealthIndicator {
         this.clock = clock;
         this.patience = patience;
         begin();
-        check();
+        if (!hasEnded()) {
+            LOG.warn("The storage and the access file have not answered in {} seconds. The server starts all the same, "
+                    + "and health is DOWN until they do.", patience.toSeconds());
+        }
     }
 
     @Override
     public Health health() {
         if (begin()) {
-            try {
-                Thread.startVirtualThread(this::check).join(patience);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            hasEnded();
         }
         return isUp() ? Health.up().build() : Health.down().build();
+    }
+
+    /** Runs the check, and says whether it ended while somebody waited. */
+    private boolean hasEnded() {
+        try {
+            return Thread.startVirtualThread(this::check).join(patience);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     private synchronized boolean begin() {
@@ -72,26 +83,25 @@ final class StoreHealth implements HealthIndicator {
     }
 
     private void check() {
-        var isDone = false;
-        String cause = "the check did not end";
+        String failure = null;
         try {
             check.run();
-            isDone = true;
-        } catch (RuntimeException e) {
-            cause = e.getCause() == null ? e.toString() : e + ", because of " + e.getCause();
-        } finally {
-            end(isDone, cause);
+        } catch (Throwable e) {
+            failure = e.getCause() == null ? e.toString() : e + ", because of " + e.getCause();
         }
+        end(failure);
     }
 
-    private synchronized void end(boolean isDone, String cause) {
+    /** @param failure null if the stores have answered */
+    private synchronized void end(String failure) {
         isChecking = false;
-        if (isUp && !isDone) {
-            LOG.error("Health is DOWN: {}", cause);
-        } else if (!isUp && isDone) {
+        isUp = failure == null;
+        if (isUp && isSaidToBeDown) {
             LOG.info("Health is UP again");
+        } else if (!isUp && !isSaidToBeDown) {
+            LOG.error("Health is DOWN: {}", failure);
         }
-        isUp = isDone;
+        isSaidToBeDown = !isUp;
     }
 
     private synchronized boolean isUp() {

@@ -362,6 +362,7 @@ class SignInTest extends AgainstTheFile {
 
         assertEquals(2, access.signIns().size(), "the store still has the one that has ended");
         assertEquals(List.of(id(young) + " current"), listed(young));
+        assertCode(404, "unknown-sign-in", ask("DELETE " + SIGN_INS + "/" + id(old), "", bearer(young)));
     }
 
     @Test
@@ -386,15 +387,24 @@ class SignInTest extends AgainstTheFile {
 
         end(ended, own);
         assertEquals(refusal(), ask("GET " + SIGN_INS, "", bearer(other)));
-        end(ended, own);
-        for (var unknown : List.of(UUID.randomUUID().toString(), "made-up", "1-1-1-1-1", "%20")) {
-            end(unknown, own);
+        for (var unknown : List.of(ended, UUID.randomUUID().toString(), "made-up", "1-1-1-1-1", "%20")) {
+            assertCode(404, "unknown-sign-in", ask("DELETE " + SIGN_INS + "/" + unknown, "", bearer(own)));
         }
         assertEquals(Stream.of(id(own) + " current", id(stays)).sorted().toList(), listed(own));
 
         end(id(own), own);
         assertEquals(refusal(), ask("GET " + SIGN_INS, "", bearer(own)));
         assertEquals(List.of(id(stays) + " current"), listed(stays));
+    }
+
+    /** The owner does this after a leak, so it must not depend on how an app writes the identifier. */
+    @Test
+    void anIdentifierInCapitalsEndsTheSignIn() throws Exception {
+        var other = signIn();
+
+        end(id(other).toUpperCase(), signIn());
+
+        assertEquals(refusal(), ask("GET " + SIGN_INS, "", bearer(other)));
     }
 
     // Proof

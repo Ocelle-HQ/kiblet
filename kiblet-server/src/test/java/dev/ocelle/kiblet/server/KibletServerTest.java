@@ -21,11 +21,14 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -39,6 +42,7 @@ import org.springframework.test.context.DynamicPropertySource;
         useMainMethod = ALWAYS,
         webEnvironment = RANDOM_PORT,
         properties = "server.address=127.0.0.1")
+@ExtendWith(OutputCaptureExtension.class)
 class KibletServerTest {
 
     private static final String OPEN = "X-Test-Open";
@@ -81,6 +85,20 @@ class KibletServerTest {
         assertRefused(get("/unknown"));
         assertRefused(get("/unknown", "Authorization", "Bearer " + secret.text()));
         assertEquals(404, get("/owner/unknown", "Authorization", "Bearer " + secret.text()).statusCode());
+    }
+
+    /** The thread of a request has no name. */
+    @Test
+    void aThreadThatDiedIsNamedAlsoWithoutAName(CapturedOutput output) {
+        var nameless = Thread.ofVirtual().unstarted(() -> {});
+
+        KibletServer.threadDied(nameless, new IllegalStateException("made up"));
+        KibletServer.threadDied(Thread.ofPlatform().name("made-up name").unstarted(() -> {}),
+                new IllegalStateException("made up"));
+
+        assertTrue(output.getAll().contains("The thread VirtualThread[#" + nameless.threadId() + "]"),
+                output.getAll());
+        assertTrue(output.getAll().contains("The thread made-up name died"), output.getAll());
     }
 
     private static void assertRefused(HttpResponse<String> response) {

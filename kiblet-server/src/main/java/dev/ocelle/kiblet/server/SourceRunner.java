@@ -10,9 +10,11 @@ import dev.ocelle.kiblet.core.source.SourceFolder;
 import dev.ocelle.kiblet.core.store.StoreFailed;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -113,16 +115,24 @@ final class SourceRunner implements AutoCloseable {
                     return afterALimit();
                 }
             } catch (StoreFailed e) {
+                if (Stream.iterate((Throwable) e, Objects::nonNull, Throwable::getCause)
+                        .anyMatch(OutOfMemoryError.class::isInstance)) {
+                    return tooLittleMemory();
+                }
                 // The source is not to blame, and the same revision is read again.
                 notStored(e);
             } catch (OutOfMemoryError e) {
-                failed(Failure.TOO_MUCH, "Java does not have enough memory to compare this folder.");
-                return afterALimit();
+                return tooLittleMemory();
             } catch (Throwable e) {
                 // Only the kind: the message of anything unexpected is not known to be free of a key.
                 failed(Failure.OTHER, e.getClass().getSimpleName());
             }
             return source.every();
+        }
+
+        private Duration tooLittleMemory() {
+            failed(Failure.TOO_MUCH, "Java does not have enough memory to compare this folder.");
+            return afterALimit();
         }
 
         private Duration afterALimit() {

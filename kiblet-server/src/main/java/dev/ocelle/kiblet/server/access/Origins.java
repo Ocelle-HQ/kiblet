@@ -2,6 +2,7 @@
 package dev.ocelle.kiblet.server.access;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.InstantSource;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -9,6 +10,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.env.PropertyResolver;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -20,22 +23,27 @@ final class Origins {
 
     private static final String SETTING = "kiblet.origins";
 
+    private static final Logger LOG = LoggerFactory.getLogger(Origins.class);
+    private static final int SHOWN = 100;
+
     private static final Pattern VALID = Pattern.compile(
             "[a-z][a-z0-9+.-]*://([a-z0-9_-]+(\\.[a-z0-9_-]+)*|\\[[0-9a-f:.]+])(:[1-9][0-9]{0,4})?");
     /** A browser leaves the usual port out, so with it an entry would never fit. */
     private static final Pattern USUAL_PORT = Pattern.compile("http:.*:80|https:.*:443");
 
     private final Set<String> named;
+    private final Seldom warning;
 
     /** @param setting origins with a comma between them, or nothing */
-    Origins(String setting) {
+    Origins(String setting, InstantSource clock) {
+        warning = new Seldom(clock);
         named = setting.isBlank() ? Set.of() : new LinkedHashSet<>(
                 Arrays.stream(setting.split(",", -1)).map(String::strip).map(Origins::checked).toList());
     }
 
-    static Origins from(PropertyResolver settings) {
+    static Origins from(PropertyResolver settings, InstantSource clock) {
         try {
-            return new Origins(settings.getProperty(SETTING, ""));
+            return new Origins(settings.getProperty(SETTING, ""), clock);
         } catch (PlaceholderResolutionException e) {
             throw BadSetting.unresolved("The setting " + SETTING);
         }
@@ -50,11 +58,26 @@ final class Origins {
         return entry;
     }
 
-    /** Also when it equals the address that the request was sent to: a page can pretend to have that one. */
-    boolean isForeign(HttpServletRequest request, RequestMatcher withoutPages) {
+    /**
+     * Also when it equals the address that the request was sent to: a page can pretend to have that one. The browser
+     * shows such a page only a network error, so the log says why if naming the page would help.
+     */
+    boolean refuses(HttpServletRequest request, RequestMatcher withoutPages) {
         var sent = Collections.list(request.getHeaders(HttpHeaders.ORIGIN));
-        return !sent.isEmpty()
-                && (sent.size() > 1 || !named.contains(sent.getFirst()) || withoutPages.matches(request));
+        if (sent.isEmpty()) {
+            return false;
+        }
+        if (sent.size() > 1 || withoutPages.matches(request)) {
+            return true;
+        }
+        var origin = sent.getFirst();
+        var isNamed = named.contains(origin);
+        if (!isNamed && warning.isTime()) {
+            LOG.warn("The web page '{}' was refused, because the setting kiblet.origins does not name it. If it is "
+                    + "your app, name it there and start the server again.",
+                    origin.substring(0, Math.min(origin.length(), SHOWN)).replaceAll("[^ -~]", "?"));
+        }
+        return !isNamed;
     }
 
     /** What a named page may do. Empty without one, because Spring's support for it changes every answer. */

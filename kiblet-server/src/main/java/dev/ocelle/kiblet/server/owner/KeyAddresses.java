@@ -103,9 +103,8 @@ class KeyAddresses {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void withdraw(OwnerDesk desk, @PathVariable String project, @PathVariable String key) {
         var id = existing(desk, project).orElseThrow(Problem::unknownKey);
-        // By the text of the identifier: another spelling is none of them.
-        var found = access.keys(id).stream().map(AgentKey::id).filter(one -> one.toString().equals(key)).findFirst()
-                .orElseThrow(Problem::unknownKey);
+        var found = access.keys(id).stream().map(AgentKey::id).filter(one -> one.toString().equalsIgnoreCase(key))
+                .findFirst().orElseThrow(Problem::unknownKey);
         access.withdrawKey(id, found, now());
     }
 

@@ -50,9 +50,10 @@ public class KibletServer {
      * started again by systemd or Docker. A virtual thread serves one request only, and a reading of a source that
      * needs too much memory catches its own error, so it is seldom that such a source ends the process.
      */
-    private static void threadDied(Thread thread, Throwable e) {
+    static void threadDied(Thread thread, Throwable e) {
         if (!(e instanceof OutOfMemoryError) || thread.isVirtual()) {
-            LoggerFactory.getLogger(KibletServer.class).error("The thread {} died", thread.getName(), e);
+            LoggerFactory.getLogger(KibletServer.class).error("The thread {} died",
+                    thread.getName().isEmpty() ? thread : thread.getName(), e);
             return;
         }
         // Neither the log nor exit, because both need memory. The databases survive a killed process.

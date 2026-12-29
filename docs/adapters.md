@@ -303,6 +303,8 @@ The log says which adapter is in use. Look for this line:
 Storage adapter in use: acme
 ```
 
+If the storage does not answer within 3 seconds, the server starts all the same. The log then has a `WARN` with `have not answered in 3 seconds`, and the health address says `DOWN` until the storage answers.
+
 To upgrade an adapter, stop the server, **empty the folder first** (`rm adapters/*.jar`), then copy the new jars in. Old and new versions of a library side by side get mixed. A new Kiblet needs a new build of the adapter.
 
 ### What the setting covers
