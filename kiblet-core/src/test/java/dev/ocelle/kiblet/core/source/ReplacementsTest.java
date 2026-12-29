@@ -432,11 +432,13 @@ class ReplacementsTest {
         var folder = "d/".repeat(path / 2);
         var one = file(1, "Accepted.").text().replace("Rule 1", "y".repeat(title));
         var links = file(2, "Accepted.\n\n" + "[x](1.md) ".repeat(25_000)).text();
-        var files = List.<FileAt>of(new TextFile(folder + "1.md", one), new TextFile(folder + "2.md", links),
-                new TextFile(folder + "3.md", links.replace("ADR-0002", "ADR-0003")),
-                new TextFile(folder + "4.md", links.replace("ADR-0002", "ADR-0004")));
+        var files = new ArrayList<FileAt>(List.of(new TextFile(folder + "1.md", one)));
+        for (int i = 2; i <= 11; i++) {
+            files.add(new TextFile(folder + i + ".md", links.replace("ADR-0002", "ADR-" + i)));
+        }
 
-        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> Standings.of(new FolderAt("r1", files)));
+        // Far more than it takes, because other tests may run beside this one.
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> Standings.of(new FolderAt("r1", files)));
     }
 
     @Test

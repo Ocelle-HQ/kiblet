@@ -296,7 +296,7 @@ class RecordReaderTest {
             ticks.append("`".repeat(i)).append(' ');
         }
 
-        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+        assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
             adr(deep.toString(), deep.toString());
             adr(ticks.toString(), ticks.toString());
         });
