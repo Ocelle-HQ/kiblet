@@ -12,9 +12,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 // The address is set here so that a SERVER_ADDRESS in the shell cannot move the server away from
 // the client. PackagedJarTest proves the default.
@@ -23,6 +27,14 @@ import org.springframework.boot.test.context.SpringBootTest;
         webEnvironment = RANDOM_PORT,
         properties = "server.address=127.0.0.1")
 class KibletServerTest {
+
+    @TempDir
+    private static Path temp;
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("kiblet.database", () -> temp.resolve("kiblet.db").toString());
+    }
 
     @Value("${local.server.port}")
     private int port;

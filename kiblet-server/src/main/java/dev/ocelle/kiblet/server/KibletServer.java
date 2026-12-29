@@ -8,6 +8,15 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class KibletServer {
 
     public static void main(String[] args) {
-        SpringApplication.run(KibletServer.class, args);
+        if (startsServer(args)) {
+            SpringApplication.run(KibletServer.class, args);
+        } else {
+            System.exit(Commands.run(args, System.out, System.err));
+        }
+    }
+
+    /** Without an argument, or with options only. A first word is a command, also a mistyped one. */
+    static boolean startsServer(String[] args) {
+        return args.length == 0 || args[0].startsWith("--");
     }
 }

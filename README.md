@@ -6,7 +6,7 @@ Kiblet is a memory layer for coding agents. It keeps your team's rules, has a pe
 
 ## Status
 
-Kiblet is a small server that starts and answers a health request. It has no features yet, and there is no release.
+Kiblet is a small server. It keeps its data in one file, can make and restore backups, and answers a health request. The rules and their approval exist in the program, but there is no way yet to use them from outside. There is no release.
 
 ## Build and test
 
@@ -18,11 +18,19 @@ You need Java 25, git and a network connection.
 
 This builds everything and runs every check. GitHub runs the same command on each pull request.
 
+Longer crash and random tests run weekly on GitHub. To run them yourself:
+
+```bash
+./gradlew weekly
+```
+
 ## Start
 
 ```bash
 java -jar kiblet-server/build/libs/kiblet-server.jar
 ```
+
+At the first start this makes the database `kiblet.db` in the current folder. To put it elsewhere, add `--kiblet.database=<file>`. [Running Kiblet](docs/operating.md) explains the database, backup, restore and every refusal.
 
 Ask for its health from a second terminal:
 
@@ -46,9 +54,11 @@ If you set a separate management port, also set `management.server.address`. Wit
 
 ## For developers
 
-There are three modules:
+There are five modules:
 
 - `kiblet-core` holds the rules of the product. It uses no Spring, no storage and no other I/O, and a test guards this.
+- `kiblet-store-tests` holds the tests that every storage of Kiblet must pass.
+- `kiblet-store-sqlite` keeps the data in SQLite.
 - `kiblet-server` is the program you start.
 - `kiblet-checks` holds the checks on this repository. It is not part of the server.
 
@@ -57,7 +67,7 @@ Every Java file starts with the licence line you see in the others. Do not suppr
 The versions of all dependencies are locked. After you change one, write the lock files again and commit them:
 
 ```bash
-./gradlew :kiblet-core:dependencies :kiblet-server:dependencies :kiblet-checks:dependencies --write-locks
+./gradlew :kiblet-core:dependencies :kiblet-server:dependencies :kiblet-checks:dependencies :kiblet-store-tests:dependencies :kiblet-store-sqlite:dependencies --write-locks
 ```
 
 An update of the Spring Boot plugin by Dependabot starts red, because Dependabot does not update `buildscript-gradle.lockfile`. Run the command above on its branch.
