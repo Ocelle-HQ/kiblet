@@ -244,7 +244,8 @@ final class Records {
 
     private boolean isListed(Project project, VisibleReport report) {
         var source = sources.get(report.source());
-        return source != null && (source.publicProjects() || !project.isPublic())
+        return source != null && source.key().project().map(project.id()::equals).orElse(true)
+                && (source.publicProjects() || !project.isPublic())
                 && isOffered(report.reported(), report.newest());
     }
 

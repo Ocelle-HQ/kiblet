@@ -53,6 +53,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -108,9 +109,10 @@ public abstract class SourceRecordsContract {
 
     @Test
     void everyEntryComesBackAsStoredAlsoAfterOpeningAgain() {
-        var start = AWKWARD;
+        // The core passes a character zero on, and its own text too can be longer than 65,535 characters.
+        var start = AWKWARD + "\0";
         var longest = start + "x".repeat(256 * 1024 - start.getBytes(StandardCharsets.UTF_8).length);
-        var reported = new Noticed(id(1), 1, "docs/a \"b\".md", "rev 1", longest, AWKWARD,
+        var reported = new Noticed(id(1), 1, "docs/a \"b\".md", "rev 1", longest, longest,
                 Optional.of(ReportKind.NEW), Optional.of(question(1)));
         var newer = new Noticed(id(2), 1, "docs/moved.md", "rev 2", "", "", Optional.empty(), Optional.empty());
         var changed = entry(3, 2, Optional.of(ReportKind.CHANGED));
@@ -194,7 +196,7 @@ public abstract class SourceRecordsContract {
     @Test
     void theStateIsTheLastOneStored() {
         var good = new SourceState(Optional.of("rev 1"), Optional.of(at(5)), Optional.empty(), Optional.empty(),
-                AWKWARD);
+                AWKWARD + "x".repeat(65_536));
         var failed = new SourceState(Optional.of("rev 1"), Optional.of(at(5)), Optional.of(Failure.TOO_SLOW),
                 Optional.of(at(6)), "");
         var never = new SourceState(Optional.empty(), Optional.empty(), Optional.of(Failure.NO_BRANCH),
@@ -247,6 +249,14 @@ public abstract class SourceRecordsContract {
             assertEquals(source, known(source.key()), "a reader does not see exactly its own source");
         }
         assertSources("sources() mixes sources", expected);
+        for (var project : List.of(APPLE, BANANA)) {
+            assertReports(project, Stream.of(expected)
+                    .filter(source -> source.key().project().map(project::equals).orElse(true))
+                    .map(source -> {
+                        var entry = source.records().getFirst().newest();
+                        return new VisibleReport(source.key(), entry, entry, false);
+                    }).toArray(VisibleReport[]::new));
+        }
     }
 
     @Test

@@ -95,7 +95,7 @@ Four tables, all only added to, `STRICT`, each with the three triggers of the co
 | `record_entry` | `seq INTEGER PRIMARY KEY`; unique `id` | `source`, `number`, `at`, `file`, `revision`, `text`, `standings`, `report` (null: none), `question` (null: none), `is_yes` and `answered_by` (null: made by a reading) |
 | `report_mark` | `entry, project` (empty text: the owner) | `at`, `who`, `who_kind` |
 
-Indexes: `record_entry (source, number, seq)`, the same once more for entries with a report only, `source_state (source, seq)`. A question of a project reads only sources with this project or none, and only marks of this project and the owner; so the time of a reply does not show what others have. An answer is the entry it makes: its question, `is_yes`, `answered_by` and `at`. The one who answers is always a person, so no kind is stored.
+Indexes: `record_entry (source, number, seq)`, the same once more for entries with a report only, `record_entry (source, seq, number, question, is_yes, answered_by, at)` for entries with a question only, `source_state (source, seq)`. A question of a project reads only sources with this project or none, and only marks of this project and the owner; so the time of a reply does not show what others have. An answer is the entry it makes: its question, `is_yes`, `answered_by` and `at`. The one who answers is always a person, so no kind is stored.
 
 **Size.** One entry holds the text of one record, about 10 KB in DocKitty. Its 99 records with 122 later changes would be about 2 MB. A renamed source starts again and stores its records once more.
 

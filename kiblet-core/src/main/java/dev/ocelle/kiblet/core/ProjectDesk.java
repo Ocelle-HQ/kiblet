@@ -31,7 +31,8 @@ import java.util.stream.Collectors;
  * with what the store reads for it. That includes rules for all projects that this project does not get, and every
  * version of a rule that has one for this project or for all projects. It does not include other rules. In the same
  * way it includes the last reports of sources for this project or for all projects, also those that it cannot list,
- * and of no other source.
+ * and of no other source. A reply can also wait while the store does other work, such as the reading of a large
+ * source of another project. That shows that Kiblet is busy, not for whom.
  *
  * <p>The checks and replies are in the contract {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}. The
  * tables and rows that tests of this class name are in it.

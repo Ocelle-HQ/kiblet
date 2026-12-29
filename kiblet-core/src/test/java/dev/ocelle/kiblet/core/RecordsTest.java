@@ -28,6 +28,7 @@ import dev.ocelle.kiblet.core.store.KnownRecord;
 import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
+import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.ReportKind;
 import java.util.List;
 import java.util.Optional;
@@ -93,6 +94,18 @@ class RecordsTest {
         assertEquals(List.of("bananas", "team", "apples"),
                 source.owner.sources().stream().map(SourceView::name).toList());
         assertUnknown(source.apple, source.banana.reports().getFirst().id());
+    }
+
+    /** The store gives a project only what is for it. Should one not do so, the core still shows nothing of another. */
+    @Test
+    void aReportOfAnotherProjectThatAStoreGivesIsNotListed() {
+        source.configure(source(OF_BANANA));
+        source.put(1, "Accepted.", "We do.").readOnce(OF_BANANA);
+        var ofBanana = source.store.ask(BANANA, ProjectView::reports);
+        var records = new Records(List.of(source(OF_BANANA)));
+
+        assertEquals(1, records.reports(source.banana.project(), ofBanana).size());
+        assertEquals(List.of(), records.reports(source.apple.project(), ofBanana));
     }
 
     @Test

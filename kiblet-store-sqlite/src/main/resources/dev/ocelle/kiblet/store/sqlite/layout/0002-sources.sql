@@ -60,6 +60,9 @@ CREATE TABLE record_entry (
 CREATE INDEX record_entry_by_record ON record_entry (source, number, seq);
 -- So the last reports are found without a look at every entry.
 CREATE INDEX record_entry_with_report ON record_entry (source, number, seq) WHERE report IS NOT NULL;
+-- It has all that is asked about questions and answers, so that no text of an older entry is read for it.
+CREATE INDEX record_entry_with_question ON record_entry (source, seq, number, question, is_yes, answered_by, at)
+    WHERE question IS NOT NULL;
 CREATE TRIGGER record_entry_no_update BEFORE UPDATE ON record_entry
 BEGIN SELECT RAISE(ABORT, 'record_entry: a row is never changed'); END;
 CREATE TRIGGER record_entry_no_delete BEFORE DELETE ON record_entry

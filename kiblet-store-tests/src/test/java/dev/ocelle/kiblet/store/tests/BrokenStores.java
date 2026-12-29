@@ -88,6 +88,15 @@ final class BrokenStores {
         return wrapped(ShowsAnotherProjectsReport::new);
     }
 
+    static Supplier<Store> passesOverTheProjectOfASource() {
+        return wrapped(PassesOverTheProjectOfASource::new);
+    }
+
+    /** As a database adapter may do with a text that a column cannot hold. */
+    static Supplier<Store> cutsTexts(UnaryOperator<String> cut) {
+        return wrapped(store -> new CutsTexts(store, cut));
+    }
+
     static Supplier<Store> givesTheTimeOfTheNewestEntry() {
         return wrapped(GivesTheTimeOfTheNewestEntry::new);
     }
@@ -639,6 +648,86 @@ final class BrokenStores {
                 public List<VisibleReport> reports() {
                     shown.addAll(view.reports());
                     return List.copyOf(shown);
+                }
+            }));
+        }
+    }
+
+    /** Shows a project the reports of every source that differs from one of its own only in the project. */
+    private static final class PassesOverTheProjectOfASource extends Wrapper {
+
+        private final Map<SourceKey, VisibleReport> kept = new LinkedHashMap<>();
+
+        PassesOverTheProjectOfASource(Store store) {
+            super(store);
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            return store.change(reader, changes -> {
+                var result = change.apply(changes);
+                changes.known().records().forEach(record -> record.reported().ifPresent(reported ->
+                        kept.put(reader, new VisibleReport(reader, reported, record.newest(), false))));
+                return result;
+            });
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            return store.ask(asker, view -> question.apply(new ProjectView() {
+                @Override
+                public Optional<Project> project() {
+                    return view.project();
+                }
+
+                @Override
+                public List<VisibleRule> rules() {
+                    return view.rules();
+                }
+
+                @Override
+                public List<VisibleReport> reports() {
+                    var reports = new LinkedHashSet<>(view.reports());
+                    var own = reports.stream().map(report -> withoutProject(report.source())).toList();
+                    kept.values().stream().filter(report -> report.source().project().isPresent()
+                            && own.contains(withoutProject(report.source()))).forEach(reports::add);
+                    return List.copyOf(reports);
+                }
+            }));
+        }
+
+        private static SourceKey withoutProject(SourceKey key) {
+            return new SourceKey(key.name(), key.address(), key.branch(), key.folder(), Optional.empty());
+        }
+    }
+
+    private static final class CutsTexts extends Wrapper {
+
+        private final UnaryOperator<String> cut;
+
+        CutsTexts(Store store, UnaryOperator<String> cut) {
+            super(store);
+            this.cut = cut;
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            return store.change(reader, changes -> change.apply(new SourceChanges() {
+                @Override
+                public KnownSource known() {
+                    return changes.known();
+                }
+
+                @Override
+                public void noticed(Instant at, Noticed entry) {
+                    changes.noticed(at, new Noticed(entry.id(), entry.number(), entry.file(), entry.revision(),
+                            entry.text(), cut.apply(entry.standings()), entry.report(), entry.question()));
+                }
+
+                @Override
+                public void state(Instant at, SourceState state) {
+                    changes.state(at, new SourceState(state.revision(), state.readSince(), state.failure(),
+                            state.failingSince(), cut.apply(state.messages())));
                 }
             }));
         }

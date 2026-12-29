@@ -150,8 +150,34 @@ class BrokenStoresTest {
                         "reports() of project banana differs"),
                 Map.entry("dealtWithIsTrueForAMarkOfTheAskerOrOfTheOwner",
                         "reports() of project banana differs"),
+                Map.entry("sourcesThatDifferInOnePartOfTheKeyShareNothing",
+                        "reports() of project banana differs"),
                 Map.entry("theMarksAreThoseOfTheLastReport",
                         "reports() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatPassesOverTheProjectOfASource() {
+        assertSourceFailures(BrokenStores::passesOverTheProjectOfASource, Map.ofEntries(
+                Map.entry("sourcesThatDifferInOnePartOfTheKeyShareNothing",
+                        "reports() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatEndsATextAtACharacterZero() {
+        assertSourceFailures(() -> BrokenStores.cutsTexts(text -> text.split("\0", 2)[0]), Map.ofEntries(
+                Map.entry("everyEntryComesBackAsStoredAlsoAfterOpeningAgain",
+                        "known() differs from what was stored")));
+    }
+
+    @Test
+    void noticesAStoreThatCutsLongTexts() {
+        assertSourceFailures(() -> BrokenStores.cutsTexts(text -> text.substring(0, Math.min(text.length(), 65_535))),
+                Map.ofEntries(
+                        Map.entry("everyEntryComesBackAsStoredAlsoAfterOpeningAgain",
+                                "known() differs from what was stored"),
+                        Map.entry("theStateIsTheLastOneStored",
+                                "the state differs from the last one stored")));
     }
 
     @Test

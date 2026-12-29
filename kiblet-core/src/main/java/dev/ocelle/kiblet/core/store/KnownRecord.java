@@ -19,7 +19,8 @@ import java.util.Optional;
  *
  * <p>Shared: {@code reportedAt} is the time that was given with the entry {@code reported}, and {@code askedAt} the
  * time given with the first entry of the number that has the question of {@code newest}, also if entries without it
- * came in between. Each is there exactly if the report or the question is, and comes back to the millisecond.
+ * came in between. A question belongs to one number: the core never gives it to another. Each time is there exactly
+ * if the report or the question is, and comes back to the millisecond.
  */
 public record KnownRecord(Noticed newest, Optional<Noticed> reported, Optional<Instant> reportedAt,
         Optional<Instant> askedAt, Map<QuestionId, Answer> answers, List<Mark> marks) {

@@ -238,26 +238,28 @@ class SourceRecordsTest {
         }
     }
 
-    /** So the time grows with the entries that have a report, not with every entry. */
-    @Test
-    void theLastReportsAreFoundByTheirOwnIndex() throws SQLException {
+    /** So the time grows with the entries that have a report or a question, not with every entry and its text. */
+    @ParameterizedTest
+    @ValueSource(strings = {"report", "question"})
+    void reportsAndQuestionsAreFoundByTheirOwnIndex(String column) throws SQLException {
         var statements = new Statements();
         try (var store = CrashChild.open(database, statements)) {
             change(store, CHANGES.size());
             statements.restart();
-            store.ask(APPLE, ProjectView::reports);
+            known(store);
         }
-        var reports = statements.seen().stream().filter(sql -> sql.contains("report IS NOT NULL")).toList();
-        assertFalse(reports.isEmpty());
+        var queries = statements.seen().stream().filter(sql -> sql.contains(column + " IS NOT NULL")).toList();
+        assertFalse(queries.isEmpty());
         try (var foreign = LayoutTest.foreign(database); var statement = foreign.createStatement()) {
-            for (var sql : reports) {
+            for (var sql : queries) {
                 var plan = new StringBuilder();
                 try (var rows = statement.executeQuery("EXPLAIN QUERY PLAN " + sql)) {
                     while (rows.next()) {
                         plan.append(rows.getString("detail")).append('\n');
                     }
                 }
-                assertTrue(plan.toString().contains("USING COVERING INDEX record_entry_with_report"), plan::toString);
+                assertTrue(plan.toString().contains("USING COVERING INDEX record_entry_with_" + column),
+                        plan::toString);
             }
         }
     }
