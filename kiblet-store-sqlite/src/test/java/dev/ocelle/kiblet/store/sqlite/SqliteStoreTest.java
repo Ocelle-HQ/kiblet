@@ -344,6 +344,24 @@ class SqliteStoreTest {
         assertStored(FIRST);
     }
 
+    /** Without the check, the entry would be stored here without its version. */
+    @Test
+    void anErrorInsideAnActStoresNothingEvenIfTheFunctionGoesOn() {
+        statements.before((number, sql) -> {
+            if (sql.startsWith("INSERT INTO version ")) {
+                throw new StackOverflowError("made to fail");
+            }
+        });
+        var failed = assertThrows(StoreFailed.class, () -> store.change(ALICE, changes -> {
+            assertThrows(Throwable.class, () -> changes.add(Instant.EPOCH, NEXT));
+            return null;
+        }));
+        assertInstanceOf(StackOverflowError.class, failed.getCause());
+        assertFalse(failed.outcomeUnknown());
+        statements.restart();
+        assertStored(FIRST);
+    }
+
     @Test
     void aViewCannotBeUsedAfterItsCall() {
         var kept = new ArrayList<OwnerChanges>();

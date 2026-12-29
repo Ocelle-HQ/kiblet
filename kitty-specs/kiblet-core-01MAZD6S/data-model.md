@@ -33,6 +33,8 @@ All tables are only added to. Every table is `STRICT, WITHOUT ROWID`, except `hi
 | `effect` | `version, seq` | `state` |
 | `public_permission` | `version` | `seq` |
 
+`version (reach_project)` and `project_entry (project)` have an index, so that a question of a project does not read the rules or projects of others.
+
 Each table has three triggers: before update, before delete, and before insert when a row with the same primary or other unique key exists.
 
 Every `seq` points to `history`, every `version` to `version`. In force: the newest `effect` of a version is `IN_FORCE`. For a project: `reach_project` is that project or null.

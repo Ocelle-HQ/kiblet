@@ -15,7 +15,7 @@ import java.util.function.Function;
  * <p>Shared: when {@code change} has returned, every later call sees the change, also after closing and opening
  * again.
  * <p>Adapter: when {@code change} has returned, the change survives a killed process and a power cut. A store
- * that keeps data only in memory says that it does not.
+ * that cannot promise this, because it keeps data only in memory or on some system, says so.
  * <p>Shared: changes run one after the other, and the function of each runs exactly once. It reads the state it
  * builds on, and also what it has added itself. It may add more than one act; each becomes one entry.
  * <p>Shared: everything that one question reads is from one moment.

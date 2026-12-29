@@ -29,7 +29,8 @@ final class Database implements AutoCloseable {
 
     /**
      * The rollback journal and EXTRA are what survives a power cut. On macOS it also needs fullfsync, which does
-     * nothing elsewhere. The first setting applies while the others wait.
+     * nothing elsewhere. Even so, a power cut there can undo the newest change: SQLite deletes the journal and then
+     * syncs the folder without emptying the cache of the disk. The first setting applies while the others wait.
      */
     private static final List<Setting> SETTINGS = List.of(
             new Setting("busy_timeout", "10000"),

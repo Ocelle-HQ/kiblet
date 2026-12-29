@@ -113,6 +113,24 @@ class TextRulesTest {
         assertEquals(new Reason.Blank(TEXT), refusal(content(text)));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\u00A0", "\u2007", "\u202F", "\u200C", "\u200D", "\uFE0E", "\uFE0F",
+            " \u200D\n\u00A0\uFE0F\u3000\u200C"})
+    void refusesTextInWhichNothingIsVisibleAsBlank(String text) {
+        assertEquals(new Reason.Blank(TEXT), refusal(content(text)));
+        assertEquals(new Reason.Blank(PATHS), refusal(paths(text)));
+        assertEquals(new Reason.Blank(IDENTITY_NAME),
+                refusal(() -> TextRules.check(new Identity(text, Identity.Kind.PERSON))));
+    }
+
+    /** A family, a red heart, a Persian word and a Sinhala one. */
+    @ParameterizedTest
+    @ValueSource(strings = {"\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67", "\u2764\uFE0F",
+            "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645", "\u0DC1\u0DCA\u200D\u0DBB\u0DD3"})
+    void acceptsEmojiAndScriptsThatNeedInvisibleCharacters(String text) {
+        assertDoesNotThrow(() -> TextRules.check(content(text)));
+    }
+
     @Test
     void checksEveryTextOfAContent() {
         assertEquals(new Reason.Blank(REASON), refusal(content("a", " ", Set.of(), Set.of(), List.of())));

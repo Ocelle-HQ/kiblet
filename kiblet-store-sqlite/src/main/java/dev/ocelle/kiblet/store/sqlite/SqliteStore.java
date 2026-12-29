@@ -48,7 +48,9 @@ import java.util.stream.Collectors;
 import org.sqlite.SQLiteErrorCode;
 
 /**
- * A store in one SQLite file. A change that was confirmed survives a killed process and a power cut.
+ * A store in one SQLite file. A change that was confirmed survives a killed process and a power cut, with one
+ * exception: on macOS a power cut just after the confirmation can undo the newest change, because SQLite does not
+ * ask the disk to empty its cache after it deletes the journal.
  *
  * <p>One connection behind one lock serves questions and changes, so each of them sees one moment.
  */
@@ -223,7 +225,8 @@ public final class SqliteStore implements Store {
             throwIfFailed();
             try {
                 return work.on(connection);
-            } catch (SQLException | RuntimeException e) {
+            } catch (Throwable e) {
+                // An Error too: the function may catch it and go on, and half an act must not be stored.
                 failed = new StoreFailed("the database failed; nothing was stored", false, e);
                 throw failed;
             }
@@ -240,14 +243,14 @@ public final class SqliteStore implements Store {
 
         @Override
         public Optional<Project> project() {
-            return transaction.run(SqliteStore::readProjects).stream()
-                    .filter(project -> project.id().equals(asker)).findFirst();
+            return transaction.run(on -> readProjectEntries(on, NEWEST_OF_PROJECT, asker.value())).values().stream()
+                    .findFirst();
         }
 
         @Override
         public List<VisibleRule> rules() {
             var visible = new ArrayList<VisibleRule>();
-            transaction.run(SqliteStore::readRules).forEach((rule, versions) -> {
+            transaction.run(on -> readRulesFor(on, asker)).forEach((rule, versions) -> {
                 var seen = versions.stream().filter(this::appliesToAsker).map(this::visible).toList();
                 if (!seen.isEmpty()) {
                     visible.add(new VisibleRule(rule, seen,
@@ -419,7 +422,15 @@ public final class SqliteStore implements Store {
         return version.value().toString();
     }
 
-    // Reading. Few queries over whole tables: a store holds some thousand rules.
+    // Reading. For the owner a few queries over whole tables: a store holds some thousand rules. For a project only
+    // what may concern it, so that the time of a reply does not grow with the rules of other projects.
+
+    /** Every version of each rule that has at least one version for this project or for all projects. */
+    private static final String FOR_PROJECT =
+            " WHERE rule IN (SELECT rule FROM version WHERE reach_project IS NULL OR reach_project = ?1)";
+
+    private static final String NEWEST_OF_PROJECT =
+            " WHERE seq = (SELECT max(seq) FROM project_entry WHERE project = ?1)";
 
     private record StoredVersion(long seq, RuleId rule, Version version, boolean everInForce) {}
 
@@ -429,33 +440,47 @@ public final class SqliteStore implements Store {
 
     private static List<Project> readProjects(Connection on) throws SQLException {
         var newest = new LinkedHashMap<ProjectId, Project>();
-        for (var project : readProjectEntries(on).values()) {
+        for (var project : readProjectEntries(on, "").values()) {
             newest.put(project.id(), project);
         }
         return List.copyOf(newest.values());
     }
 
-    private static Map<Long, Project> readProjectEntries(Connection on) throws SQLException {
-        var kinds = readGroups(on, "SELECT seq, kind FROM project_kind", row -> new WorkKind(row.getString("kind")));
+    private static Map<Long, Project> readProjectEntries(Connection on, String which, Object... values)
+            throws SQLException {
+        var kinds = readGroups(on, "SELECT seq, kind FROM project_kind" + which,
+                row -> new WorkKind(row.getString("kind")), values);
         var entries = new LinkedHashMap<Long, Project>();
-        read(on, "SELECT seq, project, name, is_public FROM project_entry ORDER BY seq", row -> entries.put(
-                row.getLong("seq"), new Project(new ProjectId(row.getString("project")), row.getString("name"),
-                        row.getBoolean("is_public"), Set.copyOf(group(kinds, row.getString("seq"))))));
+        read(on, "SELECT seq, project, name, is_public FROM project_entry" + which + " ORDER BY seq",
+                row -> entries.put(row.getLong("seq"), new Project(new ProjectId(row.getString("project")),
+                        row.getString("name"), row.getBoolean("is_public"),
+                        Set.copyOf(group(kinds, row.getString("seq"))))), values);
         return entries;
     }
 
     private static Map<RuleId, List<StoredVersion>> readRules(Connection on) throws SQLException {
-        return readVersions(on).stream()
+        return byRule(readVersions(on, "", ""));
+    }
+
+    private static Map<RuleId, List<StoredVersion>> readRulesFor(Connection on, ProjectId asker) throws SQLException {
+        return byRule(readVersions(on, FOR_PROJECT, " WHERE version IN (SELECT id FROM version" + FOR_PROJECT + ")",
+                asker.value()));
+    }
+
+    private static Map<RuleId, List<StoredVersion>> byRule(List<StoredVersion> versions) {
+        return versions.stream()
                 .collect(Collectors.groupingBy(StoredVersion::rule, LinkedHashMap::new, Collectors.toList()));
     }
 
-    private static List<StoredVersion> readVersions(Connection on) throws SQLException {
-        var kinds = readGroups(on, "SELECT version, value FROM version_kind",
-                row -> new WorkKind(row.getString("value")));
-        var paths = readGroups(on, "SELECT version, value FROM version_path", row -> row.getString("value"));
-        var links = readGroups(on, """
-                SELECT version, kind, target_rule, target_version, text FROM version_link
-                ORDER BY version, position""", SqliteStore::link);
+    /** {@code which} chooses the versions, and {@code whose} the kinds, paths and links of the same versions. */
+    private static List<StoredVersion> readVersions(Connection on, String which, String whose, Object... values)
+            throws SQLException {
+        var kinds = readGroups(on, "SELECT version, value FROM version_kind" + whose,
+                row -> new WorkKind(row.getString("value")), values);
+        var paths = readGroups(on, "SELECT version, value FROM version_path" + whose, row -> row.getString("value"),
+                values);
+        var links = readGroups(on, "SELECT version, kind, target_rule, target_version, text FROM version_link" + whose
+                + " ORDER BY version, position", SqliteStore::link, values);
         return read(on, """
                 SELECT version.*, proposal.at, proposal.who, proposal.who_kind, proposal.asker_project,
                     (SELECT state FROM effect WHERE effect.version = version.id ORDER BY seq DESC LIMIT 1) AS state,
@@ -469,8 +494,8 @@ public final class SqliteStore implements Store {
                 LEFT JOIN answer ON answer.version = version.id
                 LEFT JOIN history AS answered ON answered.seq = answer.seq
                 LEFT JOIN public_permission ON public_permission.version = version.id
-                LEFT JOIN history AS allowed ON allowed.seq = public_permission.seq
-                ORDER BY version.seq""", row -> {
+                LEFT JOIN history AS allowed ON allowed.seq = public_permission.seq""" + which
+                + " ORDER BY version.seq", row -> {
             var id = row.getString("id");
             var reach = Optional.ofNullable(row.getString("reach_project")).map(ProjectId::new)
                     .<Reach>map(Reach.OneProject::new).orElseGet(Reach.AllProjects::new);
@@ -485,7 +510,7 @@ public final class SqliteStore implements Store {
                     askerProject(row), State.valueOf(row.getString("state")), answer, permission);
             return new StoredVersion(row.getLong("seq"), new RuleId(UUID.fromString(row.getString("rule"))), version,
                     row.getBoolean("ever_in_force"));
-        });
+        }, values);
     }
 
     private static Link link(ResultSet row) throws SQLException {
@@ -500,9 +525,9 @@ public final class SqliteStore implements Store {
     }
 
     private static List<Entry> readHistory(Connection on) throws SQLException {
-        var projects = readProjectEntries(on);
+        var projects = readProjectEntries(on, "");
         var proposals = new HashMap<Long, StoredVersion>();
-        readVersions(on).forEach(stored -> proposals.put(stored.seq(), stored));
+        readVersions(on, "", "").forEach(stored -> proposals.put(stored.seq(), stored));
         var effects = readGroups(on, "SELECT seq, version, state FROM effect",
                 row -> new Effect(version(row.getString("version")), State.valueOf(row.getString("state"))));
         var allowed = readGroups(on, "SELECT seq, version FROM public_permission",
@@ -557,21 +582,28 @@ public final class SqliteStore implements Store {
         return Optional.ofNullable(row.getString("asker_project")).map(ProjectId::new);
     }
 
-    private static <T> List<T> read(Connection on, String sql, Column<T> value) throws SQLException {
-        try (var statement = on.createStatement(); var rows = statement.executeQuery(sql)) {
-            var values = new ArrayList<T>();
-            while (rows.next()) {
-                values.add(value.of(rows));
+    private static <T> List<T> read(Connection on, String sql, Column<T> column, Object... values)
+            throws SQLException {
+        try (var statement = on.prepareStatement(sql)) {
+            for (var i = 0; i < values.length; i++) {
+                statement.setObject(i + 1, values[i]);
             }
-            return values;
+            try (var rows = statement.executeQuery()) {
+                var found = new ArrayList<T>();
+                while (rows.next()) {
+                    found.add(column.of(rows));
+                }
+                return found;
+            }
         }
     }
 
     /** The values of all rows, by the text of the first column. */
-    private static <T> Map<String, List<T>> readGroups(Connection on, String sql, Column<T> value)
+    private static <T> Map<String, List<T>> readGroups(Connection on, String sql, Column<T> column, Object... values)
             throws SQLException {
         var groups = new HashMap<String, List<T>>();
-        read(on, sql, row -> groups.computeIfAbsent(row.getString(1), key -> new ArrayList<>()).add(value.of(row)));
+        read(on, sql, row -> groups.computeIfAbsent(row.getString(1), key -> new ArrayList<>()).add(column.of(row)),
+                values);
         return groups;
     }
 

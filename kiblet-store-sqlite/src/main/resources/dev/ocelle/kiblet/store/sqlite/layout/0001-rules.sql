@@ -29,6 +29,7 @@ CREATE TABLE project_entry (
     name TEXT NOT NULL,
     is_public INTEGER NOT NULL
 ) STRICT;
+CREATE INDEX project_entry_by_project ON project_entry (project);
 CREATE TRIGGER project_entry_no_update BEFORE UPDATE ON project_entry
 BEGIN SELECT RAISE(ABORT, 'project_entry: a row is never changed'); END;
 CREATE TRIGGER project_entry_no_delete BEFORE DELETE ON project_entry
@@ -62,6 +63,8 @@ CREATE TABLE version (
     reach_project TEXT,
     UNIQUE (rule, number)
 ) STRICT, WITHOUT ROWID;
+-- A question of a project must not read the rules of others.
+CREATE INDEX version_by_reach ON version (reach_project);
 CREATE TRIGGER version_no_update BEFORE UPDATE ON version
 BEGIN SELECT RAISE(ABORT, 'version: a row is never changed'); END;
 CREATE TRIGGER version_no_delete BEFORE DELETE ON version

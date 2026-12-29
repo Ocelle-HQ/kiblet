@@ -63,7 +63,7 @@ A dropped link leaves no trace: no count and no mark.
 | `BadCharacter(Field field, int position, int codePoint)` | a character that FR-006 refuses; the first one, counted in code points from 1 | both |
 | `TooLong(Field field, int limit)` | more code points than the limit, 10,000 | both |
 | `TooMany(Field field, int limit)` | more entries than the limit: 50, for a source 1. Repeated kinds and paths count once | both |
-| `Blank(Field field)` | the text is blank (`String.isBlank`) | both |
+| `Blank(Field field)` | nothing in the text is visible: only white space of any kind and the invisible characters that FR-006 allows | both |
 | `BadPath(String path)` | not the form of a file path | both |
 | `NotAPerson()` | the identity that wants to act as the owner is not a person | owner |
 | `UnknownProject(ProjectId project)` | there is no such project: the asker itself, or the one the owner names | both |

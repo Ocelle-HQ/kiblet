@@ -23,10 +23,15 @@ import java.util.stream.Collectors;
  * What can be asked and proposed for one project. Made by {@link Kiblet#forProject}.
  *
  * <p>Something hidden is refused exactly as something that does not exist. No answer or refusal tells anything
- * about another project or about a rule that this project does not get, with three exceptions. The number of a
+ * about another project or about a rule that this project does not get, with four exceptions. The number of a
  * version shows that its rule had others. {@code NewVersionsFromOwner} can show that one of them applied elsewhere,
- * never where. And a rule that was first proposed for this project becomes unknown to it once a version was in force
- * and the project does not get the rule, which differs from a rule that still waits.
+ * never where. A rule that was first proposed for this project becomes unknown to it once a version was in force
+ * and the project does not get the rule, which differs from a rule that still waits. And the time of a reply grows
+ * with what the store reads for it. That includes rules for all projects that this project does not get, and every
+ * version of a rule that has one for this project or for all projects. It does not include other rules.
+ *
+ * <p>The checks and replies are in the contract {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}. The
+ * tables and rows that tests of this class name are in it.
  *
  * <p>A project <em>gets</em> a version that is in force and applies to it or to all projects; a public project only
  * if that version has a public permission. It gets a rule if it gets one of its versions.

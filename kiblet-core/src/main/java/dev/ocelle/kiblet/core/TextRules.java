@@ -61,7 +61,7 @@ public final class TextRules {
         }
     }
 
-    /** Length, then characters, then blank. */
+    /** Length, then characters, then blank: a person sees nothing in it, not only no letters. */
     private static void text(Field field, String text) {
         if (text.codePointCount(0, text.length()) > MAX_CHARACTERS) {
             throw new Refused(new Reason.TooLong(field, MAX_CHARACTERS));
@@ -75,9 +75,14 @@ public final class TextRules {
                 throw new Refused(new Reason.BadCharacter(field, position, codePoint));
             }
         }
-        if (text.isBlank()) {
+        if (text.codePoints().allMatch(TextRules::isInvisible)) {
             throw new Refused(new Reason.Blank(field));
         }
+    }
+
+    /** White space of any kind, also what does not break a line, and the joiners and selectors accepted below. */
+    private static boolean isInvisible(int codePoint) {
+        return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) || isDefaultIgnorable(codePoint);
     }
 
     private static boolean isRefused(int codePoint) {

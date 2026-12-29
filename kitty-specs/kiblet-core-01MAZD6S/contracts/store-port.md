@@ -81,7 +81,7 @@ public record PublicPermission(Identity by, Instant at) {}
 
 1. *Shared.* A change is stored as a whole when its function returns, or not at all when it throws. What the function threw reaches the caller unchanged.
 2. *Shared.* When `change` has returned, every later call sees the change, also after closing and opening again.
-3. *Adapter.* When `change` has returned, the change survives a killed process and a power cut. A store that keeps data only in memory says that it does not.
+3. *Adapter.* When `change` has returned, the change survives a killed process and a power cut. A store that cannot promise this, because it keeps data only in memory or on some system, says so.
 4. *Shared.* Changes run one after the other, and the function of each runs exactly once. It reads the state it builds on, and also what it has added itself. It may add more than one act; each becomes one entry.
 5. *Shared.* Everything that one question reads is from one moment.
 6. *Shared.* A `ProjectView` gives exactly the rules that have a version for the asker's project or for all projects, and of each only those versions. The three yes-or-no facts of a `VisibleRule` are about the whole rule, also about versions left out.
