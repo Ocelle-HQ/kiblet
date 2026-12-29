@@ -22,6 +22,7 @@ kiblet-backup-*
 .env
 .env.*
 keys.json
+kiblet-sources/
 
 # Added by Spec Kitty CLI (auto-managed)
 .claude/

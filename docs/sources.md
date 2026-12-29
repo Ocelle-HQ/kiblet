@@ -1,0 +1,191 @@
+# Sources
+
+A source is a folder with decision records on one branch of a git repository. Kiblet reads it again and again and notices when a record is new, changed or replaced. Where that is not clear, it asks a person instead of guessing. Nothing in a source ever changes a rule.
+
+For now you see what Kiblet noticed in its log, as numbers. There is no way yet to show the reports and questions themselves, or to answer a question.
+
+## Connect a repository
+
+Put the source into a file `application.properties` in the folder where you start the server:
+
+```properties
+kiblet.sources[0].name=team
+kiblet.sources[0].address=/home/kiblet/team
+kiblet.sources[0].branch=main
+kiblet.sources[0].folder=docs/adr
+kiblet.sources[0].project=all
+```
+
+Start the server. The log says what it read:
+
+```
+Source team: read revision 9f1c..., 1 reports, 0 questions
+```
+
+A report is a record that waits for an agent. A question waits for a person. After that, a line comes only when something is different.
+
+## Settings
+
+A second source is `kiblet.sources[1]`, and so on.
+
+| Setting | What it is | If you leave it out |
+|---|---|---|
+| `kiblet.sources[0].name` | A name of 1 to 63 characters: a-z, 0-9 and hyphens, with a letter or digit first and last. Each name once. | needed |
+| `kiblet.sources[0].address` | `https://host/path`, or the full path of a repository on this computer. No user, key, `?` or `#` in it. | needed |
+| `kiblet.sources[0].branch` | The branch to read. Kiblet reads no other branch and no pull request. | needed |
+| `kiblet.sources[0].folder` | The folder in the repository, with `/`. `.` is the whole repository. | needed |
+| `kiblet.sources[0].project` | The project that gets the reports, or `all`. It may not exist yet. | needed |
+| `kiblet.sources[0].public-projects` | `true`: public projects get the reports too. This also holds for older ones. | `false` |
+| `kiblet.sources[0].key` | The key that reads the repository. Only with `https`. | no key |
+| `kiblet.sources[0].key-file` | A file with the key, instead of `key`. It is read at every reading, so a new key needs no restart. | no file |
+| `kiblet.sources[0].links` | The form of a link to a file, with `{revision}` and `{file}`, for example `https://git.example.org/team/blob/{revision}/{file}`. | For `github.com` its own form. Otherwise the link is address, revision and file. |
+| `kiblet.sources[0].every` | The time between two readings, at least `1m`. Write a unit: `s`, `m`, `h` or `d`. | `5m` |
+| `kiblet.source-copies` | The folder for Kiblet's copies of repositories over HTTPS. | `kiblet-sources` |
+| `kiblet.source-fetch.size` | The most that one fetch may bring. | `200MB` |
+| `kiblet.source-fetch.time` | The longest time of one reading. | `5m` |
+
+Environment variables work too, for example `KIBLET_SOURCES_0_NAME`, `KIBLET_SOURCES_0_KEY_FILE` and `KIBLET_SOURCECOPIES`. Set each setting in one spelling only: `KIBLET_SOURCES_0_KEY_FILE` cannot replace a `key-file` from a file, because Kiblet sees the same setting under two spellings and does not start. The same holds for `public-projects`.
+
+**A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again.
+
+## Keys and the branch
+
+- Use a key that can only read this one repository. Kiblet sends it to the host in your address and nowhere else, as the password of the user `x-access-token`.
+- Better use `key-file` than `key`. A key on the command line can be seen by others on the computer.
+- Never start the server with `-Djavax.net.debug`: Java then prints the key.
+- **Protect the branch.** Whoever can write to it can tell Kiblet that a decision no longer counts. Kiblet cannot see whether the branch is protected.
+
+## A record
+
+A record is a `.md` file in the folder or below it, like this one, say `0001-logs.md`:
+
+```markdown
+---
+title: "ADR-0001: Logs"
+doc_status: active
+kind: ADR
+---
+
+## Status
+
+Accepted.
+
+## Decision
+
+1. Logs are plain text.
+2. Logs are kept for 30 days.
+```
+
+- The fields stand between two lines `---` at the start. Kiblet reads `title`, `doc_status` and `kind`, each on one line. A file with another `kind` is left alone. A file without these fields, or without `kind`, gets a message.
+- The number is at the start of the title, as in `ADR-0012: ...`. A draft may have none.
+- There is exactly one section `## Status` and one `## Decision`.
+- A decision is a point of the one numbered list in "Decision". Without such a list, the whole section is one decision. So is a list of more than 500 points.
+- Never number a list anew. Kiblet knows a decision by its number. If you do it all the same, look at the older record yourself.
+- Only files that end in `.md` are read, not `.MD`.
+
+Kiblet compares the title, `doc_status`, the headings and the text. It does not report a change of line breaks, spaces, emphasis, comments, the marks of lists and tables, or other fields.
+
+### How a record stands
+
+`doc_status` and the first word under "Status" must agree:
+
+| `doc_status` | Counts | Not accepted yet | No longer counts |
+|---|---|---|---|
+| `active` | Accepted | Proposed | |
+| `durable` | Accepted | | |
+| `draft` | | Proposed, Draft | |
+| `superseded` | | | Superseded by |
+| `deprecated` | | | Superseded by, Deprecated, Rejected, Withdrawn |
+
+A sentence under "Status" that begins with "Superseded by", "Deprecated", "Rejected" or "Withdrawn" goes before the first word. Every other pair is a question.
+
+## When a record replaces another
+
+Kiblet replaces on its own only for these two exact sentences under "Status" of the newer record:
+
+```
+Supersedes [ADR-0001](0001-logs.md).
+Supersedes decision 2 of [ADR-0001](0001-logs.md).
+```
+
+The second may name several decisions: "decisions 1 and 3 of". "Supercedes" and "Replaces" work too. Name the older record by its number, such as `ADR-0001`, or by a relative link to its file without `#`, whose text is only the number, the title or the file name. **Put these sentences last in the "Status" section**, and accept the newer record in both statuses. A newer record `0002-logs.md` would have this "Status" section:
+
+```markdown
+## Status
+
+Accepted.
+
+Supersedes [ADR-0001](0001-logs.md).
+```
+
+## When Kiblet asks a person
+
+- The two statuses do not agree. One exception: a record with "Superseded by" that is still `active` is not asked about if the newer record replaces it exactly. It simply no longer counts.
+- A record says in other words that it replaces, withdraws, reverses, revokes or repeals something, or that something is superseded, deprecated or rejected.
+- A record says this about itself, under "Status" or in a decision.
+- A record that counted is gone or cannot be read, or two files have its number.
+- A record that had replaced another one is gone, broken, no longer accepted, or no longer says so. The older one does not count again by itself.
+- A record has more than 20 reasons.
+
+Some harmless sentences under "Status" ask too, for example "We rejected XML", "The script is replaced by a task" or "Superseded by: none".
+
+The question about a missing file also shows the reasons that were still open before. One deleted file can open two questions: its own, and one about a record that says it replaces the deleted one. After a yes to a missing file, a decision that was said to wait is said to be left out only when the file is back.
+
+While a file is gone and a person has said that its record still counts, a new record that says it replaces it makes a question about the new record only. The old one is judged again when its file is back.
+
+## What Kiblet does not notice
+
+- A replacement said over two sentences ("Builds on ADR-1. It supersedes that record."), outside "Status" of the newer record, or in other words ("no longer in force").
+- In "Decision", a replacement after the name of another record ("Refines ADR-3; superseded by ADR-2"), or after other words than usual ("Update of 1 May: withdrawn", "Status: superseded", "is hereby repealed").
+- In "Status", "It supersedes" with a record named like "record 1", "ADR No. 1" or "0001-r.md", and signs written as HTML codes inside a word.
+- The second of two statements that a comma joins ("Superseded by ADR-3, ADR-1 withdrawn").
+- A replacement with HTML tags between its words.
+- Letters of another alphabet that look like Latin ones can hide a word from Kiblet.
+- Text that a browser does not show, in `<script>`, `<style>`, `<? ... ?>` or `<!X ...>`, is read like any other text.
+- A sentence that names decisions by number and also touches something that it does not number. The question shows the sentence.
+
+## The log
+
+| Line | When |
+|---|---|
+| `Source <name>: read revision <r>, <n> reports, <m> questions` | Something new was stored. |
+| `Source <name>: cannot be read: <reason>, ...` | Once, when a failure begins, and once when its reason changes. If it lasts when the server starts again, once more. |
+| `Source <name>: can be read again` | Once, when it is over. |
+| `Source <name>: file <path>: <what is wrong>` | Once for each new fault of a file, at most 20 such lines at one reading. |
+| `Source <name>: <n> more files have a message` | After the 20 lines. |
+| `Source <name>: the project <id> does not exist yet` | Once at each start. The source is read all the same. |
+| `Source <name>: the result of a reading cannot be stored: ...` | The store fails. Kiblet tries again. See [Running Kiblet](operating.md). |
+
+If the server is stopped after it has stored a result and before it has written the line, that line is missing. Nothing is lost.
+
+While a source cannot be read, nothing that is known of it changes, and the other sources are read as usual.
+
+| Reason | What it means |
+|---|---|
+| `NOT_REACHED` | The host or the repository is not there, or its certificate is not trusted. |
+| `REFUSED` | The host wants a key, or does not accept yours. |
+| `MOVED` | The host sends Kiblet elsewhere, which it does not follow. Set the new address. |
+| `NO_BRANCH`, `NO_FOLDER` | Check the branch and the folder. |
+| `TOO_MUCH` | The repository or the folder is over a limit, see below. |
+| `TOO_SLOW` | The reading took longer than `kiblet.source-fetch.time`. |
+| `OTHER` | Anything else. With `KeyFileNotReadable` in the line, the file of `key-file` is not there or cannot be read. |
+
+## Limits
+
+- Kiblet deletes nothing that it has noticed. If you do not trust a source, watch the size of the database.
+- Over HTTPS, no proxy is used, not even one that is set for Java.
+- Repositories with SHA-256 are not read. Another repository that is linked in is not read. A symbolic link is not followed.
+- A folder may hold 2,000 `.md` files of 256 KiB each and 32 MiB together. A larger file gets a message. More files, more text, or a path over 4,096 bytes stop the whole reading.
+- A full folder needs memory: one of 31 MiB passed with 1 GiB (`java -Xmx1g -jar kiblet-server.jar`). While such a folder changes, other requests can wait for some seconds.
+- A repository on this computer is only read: Kiblet sees what is committed. If files in it are pipes, or it is on a network folder that does not answer, its reading can hang for ever. Kiblet reads up to four sources at a time, so up to three such sources stop no other.
+- While git packs such a repository, one reading may fail, and the next is right.
+
+## The folder for copies
+
+It belongs to Kiblet alone. Put it on a drive that keeps the rights of files, so that only the account of Kiblet can read the copies. One server uses it at a time. It needs no backup, and you may delete it while the server is off. The copy of a source that you remove from the settings is deleted at the next start.
+
+## When the server does not start
+
+A wrong setting ends the start with one message. It names the setting and what is wrong, never the value, because a key may stand in it. A source is named by its number, `kiblet.sources[0]`, or by its name, `Source team`. Fix the setting and start again.
+
+A YAML file with a mistake ends it too: the message gives the number of the line, never its text.
