@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A push stops older runs of the same pull request, never a run on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25.0.5+8'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-provider: basic
+      - name: Build, test and check
+        run: ./gradlew verify --no-daemon
+      - name: Decide whether Sonar runs
+        id: sonar
+        env:
+          SONAR_ENABLED: ${{ vars.SONAR_ENABLED }}
+          SONAR_TOKEN_PRESENT: ${{ secrets.SONAR_TOKEN != '' }}
+        run: ./gradlew :kiblet-checks:run --args=decide --no-daemon --quiet
+      # Not "== 'true'": a missing output must turn the job red, not skip the analysis.
+      # Dependabot is excluded here too, because its changes run before the decision and could alter it.
+      - name: Analyse with Sonar
+        if: ${{ steps.sonar.outputs.analyse != 'false' && github.event.pull_request.user.login != 'dependabot[bot]' }}
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      - name: Require zero new Sonar issues
+        if: ${{ steps.sonar.outputs.analyse != 'false' && github.event.pull_request.user.login != 'dependabot[bot]' }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: ./gradlew :kiblet-checks:run --args=gate --no-daemon --quiet

@@ -1,0 +1,154 @@
+{
+  "event_count": 34,
+  "last_event_id": "01MAZH7DCJ6X2HPS75YV6GPZ51",
+  "materialized_at": "2026-12-28T23:54:29.650267+00:00",
+  "mission_number": "",
+  "mission_slug": "kiblet-base-01MAZB4B",
+  "mission_type": "",
+  "summary": {
+    "approved": 4,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 0,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "user",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "lane": "approved",
+      "last_event_id": "01MAZDQN4SJ8HTG6VS7PRQ3AQZ",
+      "last_transition_at": "2026-12-28T22:53:27.577128+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP01: build, core, locks; 30 tests green; ruling: ProcessHandle also refused",
+        "Round 1 fixed: rule sees every class of the core module; seed shown for every error; 31 tests",
+        "Round 2 passed: the architecture rule checks every production class of the core module; the Store plant is red; verify is green with 31 tests, 0 failed, 0 skipped."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-base-01MAZB4B/tasks/WP01-build-and-core/review-cycle-2.md",
+        "reference": "review-cycle://kiblet-base-01MAZB4B/WP01-build-and-core/review-cycle-2.md",
+        "reviewer": "user",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 4044,
+      "shell_pid_created_at": "1798498311.7",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
+    },
+    "WP02": {
+      "actor": "user",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "lane": "approved",
+      "last_event_id": "01MAZEN8XC85MEM2SYRHXVBV5W",
+      "last_transition_at": "2026-12-28T23:09:38.092694+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP02: server jar on loopback; 5 tests green; 2 real starts",
+        "Review passed (reviewer-renata). Fresh clone: verify green, server tests 5 of 5, coverage 3 of 3 lines without exclusion; the jar answers health by hand. Reproduced red: no address line, 0.0.0.0, jar that ends at once, start timeout, permanent 503, unreachable address, no other address, no server lock. Inherited variables and dead proxies do not change the packaged test. No server process left. Anti-pattern checklist: 1 to 7 PASS, 8 N/A. All recorded interpretations accepted. No blocking finding."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-base-01MAZB4B/tasks/WP02-server/review-cycle-1.md",
+        "reference": "review-cycle://kiblet-base-01MAZB4B/WP02-server/review-cycle-1.md",
+        "reviewer": "user",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 12181,
+      "shell_pid_created_at": "1798498824.89",
+      "subtasks": {
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done"
+      }
+    },
+    "WP03": {
+      "actor": "claude",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "lane": "approved",
+      "last_event_id": "01MAZF6GKGKZ68E9AX6MRPVTVP",
+      "last_transition_at": "2026-12-28T23:19:03.024662+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP03: repository rules and Sonar logic; 138 tests green; 5 plants red",
+        "Round 1 fixed: unknown YAML types are findings; no answer text in failures; 140 tests",
+        "Review passed in round 2: the !!set plant is red and names the file, the !!float answer no longer shows its text, a normal pinned workflow stays green, verify passes with 140 tests in kiblet-checks"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-base-01MAZB4B/tasks/WP03-checks-and-sonar-logic/review-cycle-2.md",
+        "reference": "review-cycle://kiblet-base-01MAZB4B/WP03-checks-and-sonar-logic/review-cycle-2.md",
+        "reviewer": "reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 25188,
+      "shell_pid_created_at": "1798499880.7",
+      "subtasks": {
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done"
+      }
+    },
+    "WP04": {
+      "actor": "claude",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "lane": "approved",
+      "last_event_id": "01MAZH7DCJ6X2HPS75YV6GPZ51",
+      "last_transition_at": "2026-12-28T23:54:29.650267+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Trials done, pull request text complete",
+        "Review passed. All links, times and red causes in pull request 10 checked against the GitHub logs. Workflows, permissions, conditions and pins match PD-7 and PD-8. Fresh clone: verify green, 177 tests, jar answers, README commands work. Anti-pattern checklist: 1 to 3 and 8 N/A (no code), 4 to 7 PASS. No blocking finding."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-base-01MAZB4B/tasks/WP04-ci-and-readme/review-cycle-1.md",
+        "reference": "review-cycle://kiblet-base-01MAZB4B/WP04-ci-and-readme/review-cycle-1.md",
+        "reviewer": "reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 8329,
+      "shell_pid_created_at": "1798501614.88",
+      "subtasks": {
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done",
+        "T021": "done"
+      }
+    }
+  }
+}

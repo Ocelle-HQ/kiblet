@@ -1,0 +1,179 @@
+{
+  "mission_slug": "kiblet-base-01MAZB4B",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Fresh clone and CI run the same command: https://github.com/Ocelle-HQ/kiblet/actions/runs/52409470833",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:33.269438+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01 log: a deleted lock file and an unlocked dependency each fail the build (strict mode)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:35.641242+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "ProjectIdTest, ProjectIdPropertyTest, CoreArchitectureTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:38.045809+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "PackagedJarTest, KibletServerTest.healthIsUp; jar from a fresh clone answers UP",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:40.446963+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "PackagedJarTest: byDefaultOnlyLoopbackAnswers and aNamedAddressAnswers",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:42.878523+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Trial red: https://github.com/Ocelle-HQ/kiblet/actions/runs/52408530396; WP01 log for code without coverage data",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:45.286339+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "CoreArchitectureTest: springIsRefused, readingAFileIsRefused, aPlainClassPasses",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:47.706479+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Trials red: https://github.com/Ocelle-HQ/kiblet/actions/runs/52408715512, https://github.com/Ocelle-HQ/kiblet/actions/runs/52408902954, https://github.com/Ocelle-HQ/kiblet/actions/runs/52409040506; checksum: RepositoryRulesTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:50.117799+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "PackagedJarTest starts the jar as a separate process",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:52.485295+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "manual_qa",
+      "evidence": "Draft https://github.com/Ocelle-HQ/kiblet/actions/runs/52409190882, ready for the same commit https://github.com/Ocelle-HQ/kiblet/actions/runs/52409470833 and https://github.com/Ocelle-HQ/kiblet/actions/runs/52409470751. Runs on main are only visible after the merge",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:54.801339+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "manual_qa",
+      "evidence": "Cancelled: https://github.com/Ocelle-HQ/kiblet/actions/runs/52410059006 and https://github.com/Ocelle-HQ/kiblet/actions/runs/52410058950",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:57.177648+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "code_review",
+      "evidence": "Pull request runs show cache-read-only: true. The write on main is only visible after the merge",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:20:59.547685+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "manual_qa",
+      "evidence": "Ready run https://github.com/Ocelle-HQ/kiblet/actions/runs/52409470751. Runs on main and weekly are only visible after the merge",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:21:01.949078+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "code_review",
+      "evidence": "Configuration reviewed. The first proposals are only visible after the merge",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:21:04.279696+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "SonarDecisionTest, SonarCommandTest; notice on the ready run https://github.com/Ocelle-HQ/kiblet/actions/runs/52409470833",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:21:06.534783+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "SonarDecisionTest, SonarGateTest with stand-in answers; missing token red: https://github.com/Ocelle-HQ/kiblet/actions/runs/52410242454. Not proven against a real project",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:21:08.849070+00:00",
+      "notes": null
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Verify FR-017 is satisfied",
+      "proof_type": "manual_qa",
+      "evidence": "Every README command was run on a fresh clone in the WP04 review; see tasks/WP04-ci-and-readme",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T00:21:11.228494+00:00",
+      "notes": null
+    }
+  ],
+  "negative_invariants": []
+}

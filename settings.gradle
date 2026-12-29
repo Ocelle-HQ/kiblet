@@ -1,0 +1,3 @@
+rootProject.name = 'kiblet'
+
+include 'kiblet-core', 'kiblet-server', 'kiblet-checks'

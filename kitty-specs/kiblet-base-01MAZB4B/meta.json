@@ -1,0 +1,33 @@
+{
+  "accept_commit": "78da00929f7359d6422b84816d9f217ae7869f0e",
+  "acceptance_history": [
+    {
+      "accept_commit": "78da00929f7359d6422b84816d9f217ae7869f0e",
+      "acceptance_mode": "local",
+      "accepted_at": "2026-12-29T00:21:21.480770+00:00",
+      "accepted_by": "orchestrator",
+      "accepted_from_commit": "5a5696fa147f34bdfe6ad5053131e0a5dcc71e94"
+    }
+  ],
+  "acceptance_mode": "local",
+  "accepted_at": "2026-12-29T00:21:21.480770+00:00",
+  "accepted_by": "orchestrator",
+  "accepted_from_commit": "5a5696fa147f34bdfe6ad5053131e0a5dcc71e94",
+  "coordination_branch": "kitty/mission-kiblet-base-01MAZB4B",
+  "created_at": "2026-12-28T22:07:58.161605+00:00",
+  "flattened": false,
+  "friendly_name": "Kiblet base: a small server that starts, and light CI",
+  "mission_id": "01MAZB4B2RCXP8FDVPRV082GMW",
+  "mission_number": null,
+  "mission_slug": "kiblet-base-01MAZB4B",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Kiblet has no code yet. All later missions need a build, a server that starts, and checks on every pull request. This mission delivers that base and keeps CI fast without giving up quality.",
+  "purpose_tldr": "Give Kiblet a build, a server that starts, and one fast check on every pull request.",
+  "slug": "kiblet-base-01MAZB4B",
+  "status_phase": "1",
+  "target_branch": "feat/kiblet-base",
+  "topology": "coord",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-28T22:39:55.140629+00:00"
+}
