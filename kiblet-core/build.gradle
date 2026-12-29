@@ -1,5 +1,6 @@
 // The core has no runtime dependency. Spring is here for the bad example of the architecture test.
 dependencies {
+    testImplementation project(':kiblet-store-tests')
     testImplementation 'com.tngtech.archunit:archunit-junit6:1.5.1'
     testImplementation 'org.springframework:spring-context'
 }

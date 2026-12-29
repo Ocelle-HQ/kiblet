@@ -13,6 +13,12 @@ out/
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
+*.db.lock
+*.db.new
+*.db.new-journal
+*.kiblet.gz
+kiblet-backup-*
 .env
 .env.*
 keys.json
