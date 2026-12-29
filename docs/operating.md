@@ -10,7 +10,7 @@ Kiblet has no way yet to add rules from outside the program. You can already run
 
 Without a storage adapter, the rules and projects are in one file, the database. With a [storage adapter](adapters.md), they are elsewhere: `backup` and `restore` are for SQLite only, and a change of `kiblet.store` moves no data.
 
-The owner account, the sign-ins and the keys of agents are in a second file, the **access file**, with every adapter. It is not in a backup.
+The owner account, the sign-ins and the keys of agents are in a second file, the [access file](access.md#the-access-file), with every adapter. **It is not in a backup.**
 
 By default the database is `kiblet.db` in the folder where you start the server:
 
@@ -36,7 +36,7 @@ Beside the database you may see other files:
 - `kiblet.db.lock` keeps a second server out. Leave it there.
 - `kiblet.db-journal` appears while a change is stored. After a crash it can stay. It is part of the database: never delete it, and keep it with `kiblet.db`.
 - `kiblet.db.new` and `kiblet.db.new-journal` can stay after a first start or a restore that was cut off. Kiblet removes them itself.
-- `kiblet-access.db` is the access file. Its name is the name of the database without `.db`, with `-access.db` added, unless the setting `kiblet.access-file` names another. It has files of its own beside it, such as `kiblet-access.db.lock` and `kiblet-access.db-journal`; treat them like those of the database.
+- `kiblet-access.db` is the access file, unless the setting `kiblet.access-file` names another. It has files of its own beside it, such as `kiblet-access.db.lock` and `kiblet-access.db-journal`; treat them like those of the database.
 
 **Never give two servers the same access file**, and never delete or move it while the server runs.
 
@@ -77,7 +77,7 @@ The first name is the database, the second the new backup. When the command says
 Know this about backups:
 
 - **A backup is not encrypted.** Whoever can read the file can read all your rules, private projects included.
-- A backup holds **no owner account, sign-in or key**. On a new computer you make them again, as described in [Who may use Kiblet](access.md#first-start). A copy of the whole folder or computer does hold them, see [Backups and copies](access.md#backups-and-copies).
+- A backup holds **no owner account, sign-in or key**, but a copy of the whole folder or computer does. See [Backups and copies](access.md#backups-and-copies).
 - Each backup carries a checksum. It finds damage, for example from a bad disk or a transfer that broke off. It does **not** find a change that someone made on purpose. Keep backups where only trusted people can write.
 - The backup folder needs hard links. Many USB sticks and some network drives have none. Make the backup on a local disk, then copy the finished file there.
 - A backup on the same disk as the database is lost together with it. Copy backups to another place.
@@ -151,7 +151,7 @@ A restore unpacks the whole database first. It needs that much free space for a 
 curl http://127.0.0.1:8080/actuator/health
 ```
 
-The answer is `{"status":"UP"}`, or `503` with `{"status":"DOWN"}`. `UP` means that the database (or the storage of your adapter) and the access file answered a short question. Kiblet asks them at most once in 10 seconds. If they take more than 3 seconds, for example while a large [source](sources.md) is compared, you get the last answer; after a minute it is `DOWN`. The log says why it is `DOWN`, in a line that starts with `Health is DOWN:`.
+If Kiblet has a [certificate of its own](access.md#your-own-computer-with-agents-on-it), add `--cacert /opt/kiblet/kiblet.crt` and write `https`. The answer is `{"status":"UP"}`, or `503` with `{"status":"DOWN"}`. `UP` means that the database (or the storage of your adapter) and the access file answered a short question. Kiblet asks them at most once in 10 seconds. If they take more than 3 seconds, for example while a large [source](sources.md) is compared, you get the last answer; after a minute it is `DOWN`. Right after a start there is no last answer yet: then it is `DOWN` until the first one, and the log says `have not answered in 3 seconds`. The log says why it is `DOWN`, in a line that starts with `Health is DOWN:`.
 
 **Health does not find all damage, and it is no replacement for backups.**
 
@@ -165,7 +165,7 @@ In the messages below, `<file>`, `<folder>` and `<number>` stand for what Kiblet
 
 ### At a server start, a backup or a restore
 
-A message about a database can also be about the access file: look at the name it starts with.
+The same messages can come for the access file, some of them with `access file` in place of `database`. Look at the file name at the start.
 
 | Kiblet says | What to do |
 |---|---|
@@ -185,6 +185,7 @@ A message about a database can also be about the access file: look at the name i
 | `<file>: something else made this file just now. It was left as it is.` | Another program is writing in that folder. Look at the file, then try again. |
 | `<file>: this computer cannot use this file name. If it has letters with accents, set a UTF-8 character set, for example LC_ALL=C.UTF-8.` | Do as it says, or use a name with plain letters only. |
 | `<file>: this is not a Kiblet access file. It was left as it is.` | Check `kiblet.access-file`. It must not name the database or another file. |
+| `<file>: the access file failed; ... The cause: ...` | If the cause says `malformed`, the file is damaged. Move it into a new folder, with every file whose name starts with its name, and start the server. Then [make the owner account](access.md#first-start) and the keys again. For another cause, fix that first. |
 | `<file>: this file was in use for 10 seconds. ...` | Try again. If it stays, `kiblet.access-file` names the database of a running server: name another file. |
 
 ### Settings that stop a server start

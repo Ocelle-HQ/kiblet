@@ -8,7 +8,7 @@ The OpenAPI file `openapi/owner.yaml` is written from this page. A sign-in or ke
 |---|---|---|---|---|
 | `POST /owner/sign-ins` | `password`, `app`, and `earlier` if there is one: the last sign-in of this app | 201: `id`, `signIn` (the secret), `end`, `passwordSetAt` | 403 `wrong-password`, `proxy-setting`, 429 `wait`, 422 `bad-character`, `blank`, `too-long` | open, without a sign-in |
 | `GET /owner/sign-ins` | | 200: `items`: `id`, `app`, `begin`, `end`, `current` | | |
-| `DELETE /owner/sign-ins/{signIn}` | | 204, also when it is gone | | |
+| `DELETE /owner/sign-ins/{signIn}` | | 204 | 404 `unknown-sign-in`, also when it has ended | |
 | `POST /owner/proof` | `password` | 200: `end` | 403 `wrong-password`, 429 `wait` | |
 | `GET /owner/projects` | | 200: `items`: `id`, `name`, `public`, `kinds` | | |
 | `POST /owner/projects` | `id`, `name`, `kinds` | 201: the project, private | 409 `project-exists`, 422 `bad-character`, `blank`, `too-long`, `too-many`, `bad-identifier` | |
@@ -43,11 +43,11 @@ One shape, `application/problem+json`: `type` (`about:blank`), `title`, `status`
 | 400 `bad-request`, 404 `not-found`, 405 `method-not-allowed`, 406 `not-acceptable`, 415 `unsupported-content` | only for a visitor who got in, or for the sign-in. 400 also for content of more than 16,384 bytes | |
 | 404 `unknown-project`, 409 `project-exists`, 422 for the rest | what the core refuses; the code is the name of its reason in lower case with hyphens. With `field` (the name of the field as it was sent), `position` for `bad-character`, `limit` for `too-long` and `too-many` | |
 | 422 `bad-identifier` | an identifier or a kind of a wrong form in the content, with `field` | |
-| 422 `end-not-later`, 404 `unknown-key` | the end of a new key is not in the future (`field` is `end`); no such key in this project | |
+| 422 `end-not-later`, 404 `unknown-key`, 404 `unknown-sign-in` | the end of a new key is not in the future (`field` is `end`); no such key in this project; no working sign-in with this identifier | |
 | 500 `failed` | a mistake in Kiblet; the log has the cause, the answer has not | |
 | 503 `storage-failed` | the store or the access file failed | |
 
-In an address, an identifier of a wrong form is one that does not exist: `unknown-project`, `unknown-key`, 204 for a sign-in, the refusal at the agents' door. A password that breaks the length rule is `wrong-password` and counts as one. A field that is missing or `null`, or that cannot be read as its type: 400 `bad-request` (`earlier` may be missing or `null`). A number may be read as text, but not as a password or a sign-in. `end` is a text with an offset and a year up to 9999; anything else is 400 too. If the password was changed while it was checked: `wrong-password`. If the sign-in ended while a proof was checked: the refusal.
+In an address, an identifier of a wrong form is one that does not exist: `unknown-project`, `unknown-key`, `unknown-sign-in`, the refusal at the agents' door. A password that breaks the length rule is `wrong-password` and counts as one. A field that is missing or `null`, or that cannot be read as its type: 400 `bad-request` (`earlier` may be missing or `null`). A number may be read as text, but not as a password or a sign-in. `end` is a text with an offset and a year up to 9999; anything else is 400 too. If the password was changed while it was checked: `wrong-password`. If the sign-in ended while a proof was checked: the refusal.
 
 An `earlier` that Kiblet does not know changes nothing: the address counts, and the answer does not say so. An app keeps its last sign-in for this, also after its end. If `wait` comes with `earlier`, the app can try once without it.
 
