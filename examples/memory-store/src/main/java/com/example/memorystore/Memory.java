@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: EUPL-1.2
+package com.example.memorystore;
+
+import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.SourceKey;
+import dev.ocelle.kiblet.core.store.Entry;
+import dev.ocelle.kiblet.core.store.Mark;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
+
+/**
+ * Where this adapter keeps its data, in memory. Everything is gone when the process ends. Stores of one memory see the
+ * same data.
+ *
+ * <p>A real adapter has its database here.
+ */
+final class Memory {
+
+    /**
+     * The history in the order added, the records of each source, and the marks of each report, one for each project
+     * and one for the owner (no project). The values in the two maps never change; they are replaced.
+     */
+    record Data(List<Entry> entries, Map<SourceKey, Records> sources,
+            Map<EntryId, Map<Optional<ProjectId>, Mark>> marks) {
+
+        Records records(SourceKey source) {
+            return sources.getOrDefault(source, Records.NONE);
+        }
+
+        /** A second mark of the same asker changes nothing. */
+        void mark(EntryId report, Mark mark) {
+            var ofReport = new HashMap<>(marks.getOrDefault(report, Map.of()));
+            ofReport.putIfAbsent(mark.project(), mark);
+            marks.put(report, Map.copyOf(ofReport));
+        }
+
+        private Data copy() {
+            return new Data(new ArrayList<>(entries), new HashMap<>(sources), new HashMap<>(marks));
+        }
+    }
+
+    private final ReentrantLock lock = new ReentrantLock();
+    private Data data = new Data(new ArrayList<>(), new HashMap<>(), new HashMap<>());
+
+    /** Runs one call at a time. A call from inside a call is refused, as the port asks. */
+    <T> T oneAtATime(Supplier<T> call) {
+        if (lock.isHeldByCurrentThread()) {
+            throw new IllegalStateException("a call to the store from inside a call to the store");
+        }
+        lock.lock();
+        try {
+            return call.get();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Only inside {@link #oneAtATime}, and only to read. */
+    Data data() {
+        return data;
+    }
+
+    /** Only inside {@link #oneAtATime}. A copy to change. */
+    Data draft() {
+        return data.copy();
+    }
+
+    /** Only inside {@link #oneAtATime}. */
+    void keep(Data draft) {
+        data = draft;
+    }
+}

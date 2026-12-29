@@ -10,6 +10,6 @@ class MemoryRandomHistoriesTest extends RandomHistories {
 
     @Override
     protected Supplier<Store> newPlace() {
-        return () -> new ExampleStore(new History());
+        return () -> new ExampleStore(new Memory());
     }
 }

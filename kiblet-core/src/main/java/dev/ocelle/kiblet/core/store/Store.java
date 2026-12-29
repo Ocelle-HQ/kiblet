@@ -3,6 +3,7 @@ package dev.ocelle.kiblet.core.store;
 
 import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import java.util.function.Function;
 
 /**
@@ -10,6 +11,16 @@ import java.util.function.Function;
  * adapter's own tests. The store does not check who may do what; that is the core's work. The asker and, for
  * the owner, the identity of an entry come from the call, so an entry cannot name someone else.
  *
+ * <p>A source is a repository whose records Kiblet reads. What is kept about sources is beside the history:
+ * {@link SourceChanges} writes it, {@link ProjectView#reports()} and {@link OwnerView#sources()} read it, and
+ * {@link ProjectChanges#dealtWith}, {@link OwnerChanges#dealtWith} and {@link OwnerChanges#answer} add marks and
+ * answers. All sentences below hold for it too; its text comes back and its times are kept as {@link OwnerView}
+ * says.
+ *
+ * <p>Adapter: entries about records, states, answers and marks are kept in the same storage as the history.
+ *
+ * <p>Shared: nothing that a reading, a mark or an answer stores adds to {@link OwnerView#history()} or changes what
+ * {@code rules()} gives.
  * <p>Shared: a change is stored as a whole when its function returns, or not at all when it throws. What the
  * function threw reaches the caller unchanged.
  * <p>Shared: when {@code change} has returned, every later call sees the change, also after closing and opening
@@ -37,6 +48,12 @@ public interface Store extends AutoCloseable {
     <T> T change(ProjectId asker, Function<ProjectChanges, T> change);
 
     <T> T change(Owner asker, Function<OwnerChanges, T> change);
+
+    /**
+     * A reading of one source: a change like the two above, which sees and adds only what is kept about that source.
+     * A source needs no making first: its key is all there is, and it is another source if any part of it differs.
+     */
+    <T> T change(SourceKey reader, Function<SourceChanges, T> change);
 
     @Override
     void close();

@@ -10,7 +10,7 @@ class MemoryStoreTest extends StoreContract {
 
     @Override
     protected Supplier<Store> newPlace() {
-        var history = new History();
-        return () -> new ExampleStore(history);
+        var memory = new Memory();
+        return () -> new ExampleStore(memory);
     }
 }

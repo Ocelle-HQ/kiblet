@@ -40,6 +40,8 @@ class ServerTest {
     private Process start(Path output) throws IOException {
         var server = new ProcessBuilder(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                // Faster for a server that only starts and stops.
+                "-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC",
                 "-jar", System.getProperty("kiblet.server.jar"),
                 "--server.port=0",
                 "--kiblet.adapters=adapters",

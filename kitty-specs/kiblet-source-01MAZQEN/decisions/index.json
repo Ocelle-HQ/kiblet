@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-29T01:48:41.455785Z",
+      "decision_id": "01MAZQRGKFFKBJX84E4G3KZWZ2",
+      "final_answer": "Not accepted yet: keep watching it, ask nobody. Source: issue 5, section Decisions, 29 December 2026.",
+      "input_key": "active_but_proposed",
+      "mission_id": "01MAZQENJAJ521R18GA6XAQMTG",
+      "mission_slug": "kiblet-source-01MAZQEN",
+      "opened_by": "cli",
+      "options": [
+        "Not accepted yet: keep watching it, ask nobody (recommended)",
+        "A disagreement: a person decides"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "What happens with a record that is active while its text says Proposed?",
+      "rationale": null,
+      "resolved_at": "2026-12-29T01:54:40.764729Z",
+      "resolved_by": null,
+      "slot_key": "specify.reading.active-but-proposed",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAZQENJAJ521R18GA6XAQMTG",
+  "version": 1
+}

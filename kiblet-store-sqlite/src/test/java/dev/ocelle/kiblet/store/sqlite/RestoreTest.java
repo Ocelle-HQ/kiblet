@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.store.sqlite;
 
+import static dev.ocelle.kiblet.store.sqlite.HistoryGuardTest.ALICE;
+import static dev.ocelle.kiblet.store.sqlite.SourceRecordsTest.SOURCE;
+import static dev.ocelle.kiblet.store.sqlite.SourceRecordsTest.STATE;
+import static dev.ocelle.kiblet.store.sqlite.SourceRecordsTest.at;
+import static dev.ocelle.kiblet.store.sqlite.SourceRecordsTest.entry;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.store.ReportKind;
+import dev.ocelle.kiblet.core.store.Store;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -19,7 +26,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -70,6 +79,54 @@ class RestoreTest {
         }
         Backup.make(original, temp.resolve("tuesday.gz"));
         assertEquals(Optional.of(Instant.ofEpochMilli(7_001)), Restore.from(temp.resolve("tuesday.gz"), database));
+    }
+
+    /** After each change the time is that of the change, whatever later times stand in rows added earlier. */
+    @Test
+    void theTimeIsThatOfTheLastChangeOfAnyKind() {
+        var first = entry(1, 1, ReportKind.NEW, null);
+        var second = entry(2, 2, ReportKind.NEW, null);
+        assertEquals(1_001, timeAfter(store -> store.change(SOURCE, changes -> {
+            changes.noticed(at(9_000), first);
+            changes.noticed(at(1_001), second);
+            changes.state(at(9_000), STATE);
+            changes.state(at(1_000), STATE);
+            return null;
+        })));
+        assertEquals(1_002, timeAfter(store -> store.change(SOURCE, changes -> {
+            changes.state(at(1_002), STATE);
+            return null;
+        })));
+        assertEquals(1_003, timeAfter(store -> store.change(ALICE, changes -> {
+            changes.dealtWith(at(1_003), first.id());
+            changes.dealtWith(at(1_000), second.id());
+            return null;
+        })));
+        assertEquals(1_004, timeAfter(store -> store.change(ALICE, changes -> {
+            changes.add(at(1_004), HistoryGuardTest.proposed(8, 80, 1));
+            return null;
+        })));
+    }
+
+    private long timeAfter(Consumer<Store> change) {
+        try (var store = SqliteStore.open(original)) {
+            change.accept(store);
+        }
+        var name = UUID.randomUUID().toString();
+        Backup.make(original, temp.resolve(name + ".gz"));
+        return Restore.from(temp.resolve(name + ".gz"), temp.resolve(name + ".db")).orElseThrow().toEpochMilli();
+    }
+
+    @Test
+    void aBackupFromBeforeThereWereSourcesHasTheTimeOfItsHistory() throws Exception {
+        var older = temp.resolve("older.db");
+        var layout = LayoutTest.withoutSources();
+        try (var store = new SqliteStore(Database.open(older, new Files(), layout, UnaryOperator.identity()))) {
+            HistoryGuardTest.addAll(store, HistoryGuardTest.ACTS);
+        }
+        Backup.make(older, temp.resolve("older.gz"), new Files(), layout, UnaryOperator.identity());
+        assertEquals(Optional.of(Instant.EPOCH), Restore.from(temp.resolve("older.gz"), database));
+        assertEquals("1", LayoutTest.layoutOf(database).getFirst());
     }
 
     @Test

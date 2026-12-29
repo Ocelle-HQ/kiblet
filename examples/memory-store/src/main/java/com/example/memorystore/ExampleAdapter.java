@@ -23,6 +23,6 @@ public final class ExampleAdapter implements StoreAdapter {
     public Store open(Function<String, Optional<String>> settings) {
         LoggerFactory.getLogger(ExampleAdapter.class)
                 .warn("The adapter example-memory keeps its data in memory: everything is gone when the server ends.");
-        return new ExampleStore(new History());
+        return new ExampleStore(new Memory());
     }
 }

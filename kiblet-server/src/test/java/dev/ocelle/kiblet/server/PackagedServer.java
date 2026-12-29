@@ -72,6 +72,8 @@ final class PackagedServer {
             throws IOException {
         List<String> command = new ArrayList<>(List.of(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                // A start takes half the work this way, and the tests make many.
+                "-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC",
                 "-jar",
                 JAR.toString()));
         command.addAll(arguments);

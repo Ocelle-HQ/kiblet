@@ -6,7 +6,7 @@ Kiblet is a memory layer for coding agents. It keeps your team's rules, has a pe
 
 ## Status
 
-Kiblet is a small server. By default it keeps its data in one file. It can make and restore backups, and answers a health request. The rules and their approval exist in the program, but there is no way yet to use them from outside. There is no release.
+Kiblet is a small server. By default it keeps its data in one file. It can make and restore backups, and answers a health request. The rules and their approval exist in the program, but there is no way yet to use them from outside. It can follow the decision records in a git repository and says in its log what is new, changed or replaced; [Sources](docs/sources.md) explains how. There is no release.
 
 ## Build and test
 
@@ -54,15 +54,17 @@ If you set a separate management port, also set `management.server.address`. Wit
 
 ## For developers
 
-There are five modules:
+There are seven modules:
 
 - `kiblet-core` holds the rules of the product. It uses no Spring, no storage and no other I/O, and a test guards this.
 - `kiblet-store-tests` holds the tests that every storage of Kiblet must pass.
 - `kiblet-store-sqlite` keeps the data in SQLite.
+- `kiblet-source-tests` holds the tests that every way to fetch decision records must pass.
+- `kiblet-source-git` fetches decision records from a git repository, local or over HTTPS.
 - `kiblet-server` is the program you start.
 - `kiblet-checks` holds the checks on this repository. It is not part of the server.
 
-What a proposal or an answer is checked for, in which order, and what a project gets to see, is written down in [the contract "checks and replies"](kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md). Comments that name a table or a row mean this file.
+What a proposal or an answer is checked for, in which order, and what a project gets to see, is written down in [the contract "checks and replies"](kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md). Comments that name a table or a row mean this file. Comments about sources that speak of the contract or the data model mean [reading.md](kitty-specs/kiblet-source-01MAZQEN/contracts/reading.md) and [data-model.md](kitty-specs/kiblet-source-01MAZQEN/data-model.md) of that mission.
 
 Every Java file starts with the licence line you see in the others. Do not suppress warnings: solve them, or discuss the exception in your pull request. A new module also goes into `sonar-project.properties` and into the command below.
 
@@ -71,7 +73,7 @@ Kiblet can keep its data somewhere else than SQLite, with a storage adapter: `ki
 The versions of all dependencies are locked. After you change one, write the lock files again and commit them:
 
 ```bash
-./gradlew :kiblet-core:dependencies :kiblet-server:dependencies :kiblet-checks:dependencies :kiblet-store-tests:dependencies :kiblet-store-sqlite:dependencies --write-locks
+./gradlew :kiblet-core:dependencies :kiblet-server:dependencies :kiblet-checks:dependencies :kiblet-store-tests:dependencies :kiblet-store-sqlite:dependencies :kiblet-source-tests:dependencies :kiblet-source-git:dependencies --write-locks
 ```
 
 An update of the Spring Boot plugin by Dependabot starts red, because Dependabot does not update `buildscript-gradle.lockfile`. Run the command above on its branch.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.server;
 
+import dev.ocelle.kiblet.source.git.GitSources;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -8,6 +9,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class KibletServer {
 
     public static void main(String[] args) {
+        // First of all: a logger that the JDK uses earlier would be out of reach.
+        GitSources.keepKeyOutOfLogs();
         if (startsServer(args)) {
             startServer(args);
         } else {

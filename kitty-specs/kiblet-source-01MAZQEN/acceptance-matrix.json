@@ -1,0 +1,225 @@
+{
+  "mission_slug": "kiblet-source-01MAZQEN",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "FR-001 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "SourceSettingsTest; RecordsTest; SourceRunnerTest.aProjectThatDoesNotExistIsSaidOnce",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "FR-002 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "SourceContract.anotherBranchChangesNothing, theAnswerIsEmptyIfTheCallerKnowsTheNewestRevision (LocalSourceContractTest, HttpsSourceContractTest)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "FR-003 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "SourceContract; LocalSourceTest; HttpsSourceTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "FR-004 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "RecordReaderTest; ContractExamplesTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "FR-005 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "ReadingDeskTest; SourceStoriesTest; RandomReadingsTest; SourceRecordsCrashTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "FR-006 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "ReadingDeskTest; SourceStoriesTest; LinkFormTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "FR-007 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "CompareTest; SourceStoriesTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "FR-008 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "StandingsTest; ContractExamplesTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "FR-009 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "ReplacementsTest; SentencesTest; ContractExamplesTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "FR-010 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "SourceStoriesTest; ContractExamplesTest; RandomReadingsTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "FR-011 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "RecordsTest; ReadingDeskTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "FR-012 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "RecordsTest; OneCallTest.ofTwoAnswersToOneQuestionTheSecondIsToldTheFirst; RandomReadingsTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "FR-013 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "ReadingDeskTest; SourceStoriesTest; RandomReadingsTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "FR-014 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "SourceStoriesTest; SourceRecordsContract.nothingAboutASourceAddsToTheHistoryOrChangesARule",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "FR-015 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "RecordsTest; SourceRecordsContract",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "FR-016 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "RecordsTest; SourceRecordsContract",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "FR-017 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "RecordsTest; SourceRecordsContract",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "FR-018 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "RecordReaderTest.statusAndDecisionAreNeededOnceEach; SourceContract.aFileThatCannotBeReadIsGivenWithItsPathAndTheOthersAsUsual; SourceRunnerTest.aNewMessageIsSaidOnceWithTheTextFromOutsideEscaped",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-019",
+      "description": "FR-019 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "SourceContract.aRepositoryThatCannotBeReachedIsAFailureUntilItIsBack; SourceRunnerTest.aFailureIsSaidAtItsStartAndAtItsEndAndTheFolderIsReadAgain",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-020",
+      "description": "FR-020 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "SourceContract; LocalSourceTest; HttpsSourceTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-021",
+      "description": "FR-021 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "KeyTest; PackagedSourceTest.theKeyIsInNoLogDatabaseOrBackup; SourceSettingsTest.theStartNeverPrintsTheKey",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-022",
+      "description": "FR-022 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "SourceContract; BrokenSourcesTest.noticesASourceThatGivesAnotherBranch",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-023",
+      "description": "FR-023 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "docs/sources.md, followed literally with the built server; PackagedSourceTest.anOperatorConnectsARepository",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    },
+    {
+      "criterion_id": "FR-024",
+      "description": "FR-024 of spec.md",
+      "proof_type": "automated_test",
+      "evidence": "SourceRecordsTest.everyOlderRowStaysAfterAnswersMarksAndLaterReadings",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T15:08:06.524331+00:00"
+    }
+  ],
+  "negative_invariants": [],
+  "overall_verdict": "pass"
+}

@@ -8,16 +8,25 @@ import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
+import dev.ocelle.kiblet.core.store.KnownRecord;
+import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
 import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
+import dev.ocelle.kiblet.core.store.SourceChanges;
+import dev.ocelle.kiblet.core.store.SourceState;
 import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.core.store.VisibleReport;
 import dev.ocelle.kiblet.core.store.VisibleRule;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -61,6 +70,35 @@ final class BrokenStores {
     static Supplier<Store> runsTwoChangesAtOnce() {
         var place = new MemoryStore.Place(new NoLock());
         return () -> new MemoryStore(place);
+    }
+
+    static Supplier<Store> mixesTwoSources() {
+        return wrapped(MixesTwoSources::new);
+    }
+
+    static Supplier<Store> forgetsAMark() {
+        return wrapped(ForgetsAMark::new);
+    }
+
+    static Supplier<Store> keepsAnAnswerWithoutTheAnswer() {
+        return wrapped(KeepsAnAnswerWithoutTheAnswer::new);
+    }
+
+    static Supplier<Store> showsAnotherProjectsReport() {
+        return wrapped(ShowsAnotherProjectsReport::new);
+    }
+
+    static Supplier<Store> passesOverTheProjectOfASource() {
+        return wrapped(PassesOverTheProjectOfASource::new);
+    }
+
+    /** As a database adapter may do with a text that a column cannot hold. */
+    static Supplier<Store> cutsTexts(UnaryOperator<String> cut) {
+        return wrapped(store -> new CutsTexts(store, cut));
+    }
+
+    static Supplier<Store> givesTheTimeOfTheNewestEntry() {
+        return wrapped(GivesTheTimeOfTheNewestEntry::new);
     }
 
     private static Supplier<Store> wrapped(UnaryOperator<Store> mistake) {
@@ -116,6 +154,11 @@ final class BrokenStores {
         }
 
         @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            return store.change(reader, change);
+        }
+
+        @Override
         public void close() {
             store.close();
         }
@@ -156,6 +199,21 @@ final class BrokenStores {
             @Override
             public void add(Instant at, Act act) {
                 changes.add(at, act);
+            }
+
+            @Override
+            public List<KnownSource> sources() {
+                return view.sources();
+            }
+
+            @Override
+            public void dealtWith(Instant at, EntryId report) {
+                changes.dealtWith(at, report);
+            }
+
+            @Override
+            public void answer(Instant at, SourceKey source, Noticed now, boolean yes) {
+                changes.answer(at, source, now, yes);
             }
         }
     }
@@ -224,6 +282,16 @@ final class BrokenStores {
                 public void propose(Instant at, Identity by, Act.Proposed proposed) {
                     changes.propose(at, by, (Act.Proposed) mistake.apply(proposed));
                 }
+
+                @Override
+                public List<VisibleReport> reports() {
+                    return changes.reports();
+                }
+
+                @Override
+                public void dealtWith(Instant at, Identity by, EntryId report) {
+                    changes.dealtWith(at, by, report);
+                }
             }));
         }
 
@@ -248,6 +316,21 @@ final class BrokenStores {
                 @Override
                 public void add(Instant at, Act act) {
                     changes.add(at, mistake.apply(act));
+                }
+
+                @Override
+                public List<KnownSource> sources() {
+                    return changes.sources();
+                }
+
+                @Override
+                public void dealtWith(Instant at, EntryId report) {
+                    changes.dealtWith(at, report);
+                }
+
+                @Override
+                public void answer(Instant at, SourceKey source, Noticed now, boolean yes) {
+                    changes.answer(at, source, now, yes);
                 }
             }));
         }
@@ -274,6 +357,11 @@ final class BrokenStores {
                 public List<VisibleRule> rules() {
                     view.rules().forEach(rule -> shown.put(rule.id(), rule));
                     return List.copyOf(shown.values());
+                }
+
+                @Override
+                public List<VisibleReport> reports() {
+                    return view.reports();
                 }
             }));
         }
@@ -303,6 +391,11 @@ final class BrokenStores {
                 public List<VisibleRule> rules() {
                     return store.ask(asker, ProjectView::rules);
                 }
+
+                @Override
+                public List<VisibleReport> reports() {
+                    return store.ask(asker, ProjectView::reports);
+                }
             }));
         }
 
@@ -324,6 +417,11 @@ final class BrokenStores {
                 @Override
                 public List<Entry> history() {
                     return store.ask(asker, OwnerView::history);
+                }
+
+                @Override
+                public List<KnownSource> sources() {
+                    return store.ask(asker, OwnerView::sources);
                 }
             }));
         }
@@ -353,6 +451,285 @@ final class BrokenStores {
             } finally {
                 asking.set(false);
             }
+        }
+    }
+
+    /** Keeps the records it has shown, and shows them to every source that asks after. */
+    private static final class MixesTwoSources extends Wrapper {
+
+        private final Map<Map.Entry<SourceKey, Integer>, KnownRecord> shown = new LinkedHashMap<>();
+
+        MixesTwoSources(Store store) {
+            super(store);
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            return store.change(reader, changes -> change.apply(new SourceChanges() {
+                @Override
+                public KnownSource known() {
+                    var known = changes.known();
+                    known.records().forEach(
+                            record -> shown.put(Map.entry(reader, record.newest().number()), record));
+                    return new KnownSource(known.key(), known.state(), List.copyOf(shown.values()));
+                }
+
+                @Override
+                public void noticed(Instant at, Noticed entry) {
+                    changes.noticed(at, entry);
+                }
+
+                @Override
+                public void state(Instant at, SourceState state) {
+                    changes.state(at, state);
+                }
+            }));
+        }
+    }
+
+    /** Gives the time of the newest entry as that of the report and of the question, in a reading. */
+    private static final class GivesTheTimeOfTheNewestEntry extends Wrapper {
+
+        private final Map<EntryId, Instant> times = new LinkedHashMap<>();
+
+        GivesTheTimeOfTheNewestEntry(Store store) {
+            super(store);
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            return store.change(reader, changes -> change.apply(new SourceChanges() {
+                @Override
+                public KnownSource known() {
+                    var known = changes.known();
+                    return new KnownSource(known.key(), known.state(), known.records().stream().map(record -> {
+                        var newest = Optional.ofNullable(times.get(record.newest().id()));
+                        return new KnownRecord(record.newest(), record.reported(),
+                                record.reportedAt().map(at -> newest.orElse(at)),
+                                record.askedAt().map(at -> newest.orElse(at)), record.answers(), record.marks());
+                    }).toList());
+                }
+
+                @Override
+                public void noticed(Instant at, Noticed entry) {
+                    times.put(entry.id(), at);
+                    changes.noticed(at, entry);
+                }
+
+                @Override
+                public void state(Instant at, SourceState state) {
+                    changes.state(at, state);
+                }
+            }));
+        }
+    }
+
+    /** Takes the mark of a project and does not store it. */
+    private static final class ForgetsAMark extends Wrapper {
+
+        ForgetsAMark(Store store) {
+            super(store);
+        }
+
+        @Override
+        public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
+            return store.change(asker, changes -> change.apply(new ProjectChanges() {
+                @Override
+                public Optional<Project> project() {
+                    return changes.project();
+                }
+
+                @Override
+                public List<VisibleRule> rules() {
+                    return changes.rules();
+                }
+
+                @Override
+                public List<VisibleReport> reports() {
+                    return changes.reports();
+                }
+
+                @Override
+                public void propose(Instant at, Identity by, Act.Proposed proposed) {
+                    changes.propose(at, by, proposed);
+                }
+
+                @Override
+                public void dealtWith(Instant at, Identity by, EntryId report) {
+                    // Forgotten.
+                }
+            }));
+        }
+    }
+
+    /** Stores the entry of an answer, and shows no answer. */
+    private static final class KeepsAnAnswerWithoutTheAnswer extends Wrapper {
+
+        KeepsAnAnswerWithoutTheAnswer(Store store) {
+            super(store);
+        }
+
+        @Override
+        public <T> T ask(Owner asker, Function<OwnerView, T> question) {
+            return store.ask(asker, view -> question.apply(new OwnerView() {
+                @Override
+                public List<Project> projects() {
+                    return view.projects();
+                }
+
+                @Override
+                public List<Rule> rules() {
+                    return view.rules();
+                }
+
+                @Override
+                public List<Entry> history() {
+                    return view.history();
+                }
+
+                @Override
+                public List<KnownSource> sources() {
+                    return view.sources().stream().map(BrokenStores::withoutAnswers).toList();
+                }
+            }));
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            return store.change(reader, changes -> change.apply(new SourceChanges() {
+                @Override
+                public KnownSource known() {
+                    return withoutAnswers(changes.known());
+                }
+
+                @Override
+                public void noticed(Instant at, Noticed entry) {
+                    changes.noticed(at, entry);
+                }
+
+                @Override
+                public void state(Instant at, SourceState state) {
+                    changes.state(at, state);
+                }
+            }));
+        }
+    }
+
+    private static KnownSource withoutAnswers(KnownSource source) {
+        return new KnownSource(source.key(), source.state(), source.records().stream()
+                .map(record -> new KnownRecord(record.newest(), record.reported(), record.reportedAt(), record.askedAt(),
+                        Map.of(), record.marks()))
+                .toList());
+    }
+
+    /** Keeps the reports it has shown, and shows them to every project that asks after. */
+    private static final class ShowsAnotherProjectsReport extends Wrapper {
+
+        private final Set<VisibleReport> shown = new LinkedHashSet<>();
+
+        ShowsAnotherProjectsReport(Store store) {
+            super(store);
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            return store.ask(asker, view -> question.apply(new ProjectView() {
+                @Override
+                public Optional<Project> project() {
+                    return view.project();
+                }
+
+                @Override
+                public List<VisibleRule> rules() {
+                    return view.rules();
+                }
+
+                @Override
+                public List<VisibleReport> reports() {
+                    shown.addAll(view.reports());
+                    return List.copyOf(shown);
+                }
+            }));
+        }
+    }
+
+    /** Shows a project the reports of every source that differs from one of its own only in the project. */
+    private static final class PassesOverTheProjectOfASource extends Wrapper {
+
+        private final Map<SourceKey, VisibleReport> kept = new LinkedHashMap<>();
+
+        PassesOverTheProjectOfASource(Store store) {
+            super(store);
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            return store.change(reader, changes -> {
+                var result = change.apply(changes);
+                changes.known().records().forEach(record -> record.reported().ifPresent(reported ->
+                        kept.put(reader, new VisibleReport(reader, reported, record.newest(), false))));
+                return result;
+            });
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            return store.ask(asker, view -> question.apply(new ProjectView() {
+                @Override
+                public Optional<Project> project() {
+                    return view.project();
+                }
+
+                @Override
+                public List<VisibleRule> rules() {
+                    return view.rules();
+                }
+
+                @Override
+                public List<VisibleReport> reports() {
+                    var reports = new LinkedHashSet<>(view.reports());
+                    var own = reports.stream().map(report -> withoutProject(report.source())).toList();
+                    kept.values().stream().filter(report -> report.source().project().isPresent()
+                            && own.contains(withoutProject(report.source()))).forEach(reports::add);
+                    return List.copyOf(reports);
+                }
+            }));
+        }
+
+        private static SourceKey withoutProject(SourceKey key) {
+            return new SourceKey(key.name(), key.address(), key.branch(), key.folder(), Optional.empty());
+        }
+    }
+
+    private static final class CutsTexts extends Wrapper {
+
+        private final UnaryOperator<String> cut;
+
+        CutsTexts(Store store, UnaryOperator<String> cut) {
+            super(store);
+            this.cut = cut;
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            return store.change(reader, changes -> change.apply(new SourceChanges() {
+                @Override
+                public KnownSource known() {
+                    return changes.known();
+                }
+
+                @Override
+                public void noticed(Instant at, Noticed entry) {
+                    changes.noticed(at, new Noticed(entry.id(), entry.number(), entry.file(), entry.revision(),
+                            entry.text(), cut.apply(entry.standings()), entry.report(), entry.question()));
+                }
+
+                @Override
+                public void state(Instant at, SourceState state) {
+                    changes.state(at, new SourceState(state.revision(), state.readSince(), state.failure(),
+                            state.failingSince(), cut.apply(state.messages())));
+                }
+            }));
         }
     }
 

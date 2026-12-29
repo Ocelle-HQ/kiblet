@@ -13,10 +13,13 @@ import static dev.ocelle.kiblet.core.DeskFixture.whole;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.ocelle.kiblet.core.source.Failure;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
 import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
+import dev.ocelle.kiblet.core.store.SourceChanges;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
 import java.util.Optional;
@@ -55,6 +58,8 @@ class OneCallTest {
         assertCalls("1 asks, 0 changes", owner::history);
         assertCalls("1 asks, 0 changes", apple::project);
         assertCalls("1 asks, 0 changes", apple::rules);
+        assertCalls("1 asks, 0 changes", owner::sources);
+        assertCalls("1 asks, 0 changes", apple::reports);
     }
 
     @Test
@@ -78,11 +83,45 @@ class OneCallTest {
     }
 
     @Test
+    void everyChangeAboutASourceIsOneChange() {
+        var source = new SourceFixture(new Counting(new MemoryStore()));
+        source.put(1, "Accepted.", "We do.").put(2, "draft", "Accepted.", "We do.");
+
+        assertOneChange(source, source::readOnce);
+        assertOneChange(source, () -> source.kiblet.forSource(SourceFixture.TEAM).failed(Failure.OTHER));
+        var report = source.report(1);
+        var question = source.question(2);
+        assertOneChange(source, () -> source.apple.dealtWith(report));
+        assertOneChange(source, () -> source.owner.dealtWith(report));
+        assertOneChange(source, () -> source.owner.answer(question.id(), question.entry(), true));
+    }
+
+    private static void assertOneChange(SourceFixture source, Runnable call) {
+        var store = (Counting) source.store;
+        store.asks = 0;
+        store.changes = 0;
+        call.run();
+        assertEquals("0 asks, 1 changes", store.calls());
+    }
+
+    @Test
     void textIsCheckedBeforeTheStoreIsCalled() {
         assertCalls("0 asks, 0 changes", () -> assertThrows(Refused.class,
                 () -> owner.proposeRule(content(" ", IN_APPLE))));
         assertCalls("0 asks, 0 changes", () -> assertThrows(Refused.class,
                 () -> apple.proposeRule(content(" ", IN_APPLE))));
+    }
+
+    /** So a long reading of texts does not keep others waiting. That there is no folder shows when it is looked at. */
+    @Test
+    void aFolderIsUnderstoodBeforeTheStoreIsCalled() {
+        var store = new Counting(new MemoryStore());
+        var desk = new SourceFixture(store).kiblet.forSource(SourceFixture.TEAM);
+        store.changes = 0;
+
+        assertThrows(NullPointerException.class, () -> desk.read(null));
+
+        assertEquals("0 asks, 0 changes", store.calls());
     }
 
     private void assertCalls(String expected, Runnable call) {
@@ -99,6 +138,22 @@ class OneCallTest {
         assertComesSecond(() -> others.owner.yes(version),
                 new Reason.AlreadyAnswered(new Answer(true, ALICE, NOW), Optional.empty()),
                 () -> owner.yes(version));
+    }
+
+    @Test
+    void ofTwoAnswersToOneQuestionTheSecondIsToldTheFirst() {
+        var store = new Counting(new MemoryStore());
+        var source = new SourceFixture(store);
+        source.put(1, "draft", "Accepted.", "We do.").readOnce();
+        var question = source.question(1);
+        store.before = () -> {
+            store.before = () -> {};
+            source.owner.answer(question.id(), question.entry(), true);
+        };
+
+        assertEquals(new Reason.QuestionAnswered(new Answer(true, ALICE, NOW)),
+                assertThrows(Refused.class,
+                        () -> source.owner.answer(question.id(), question.entry(), false)).reason());
     }
 
     @Test
@@ -195,6 +250,13 @@ class OneCallTest {
             changes++;
             before.run();
             return inner.change(asker, change);
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            changes++;
+            before.run();
+            return inner.change(reader, change);
         }
 
         @Override

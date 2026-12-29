@@ -3,9 +3,13 @@ apply plugin: 'org.springframework.boot'
 dependencies {
     implementation project(':kiblet-core')
     implementation project(':kiblet-store-sqlite')
+    implementation project(':kiblet-source-git')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation project(':kiblet-source-tests')
+    // The tests make their own repositories with it.
+    testImplementation 'org.eclipse.jgit:org.eclipse.jgit:8.0.0.202612020050-r'
 }
 
 tasks.named('bootJar') {
@@ -21,7 +25,8 @@ tasks.named('test') {
     dependsOn 'bootJar'
     inputs.file(jar)
     // The tests also open the database in their own process.
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // Many short starts: the second compiler of Java costs more than it saves.
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '-XX:TieredStopAtLevel=1'
     // Only a class that asks for it runs its tests side by side: AdapterJarTest starts one server for each.
     systemProperty 'junit.jupiter.execution.parallel.enabled', 'true'
     systemProperty 'junit.jupiter.execution.parallel.config.strategy', 'fixed'

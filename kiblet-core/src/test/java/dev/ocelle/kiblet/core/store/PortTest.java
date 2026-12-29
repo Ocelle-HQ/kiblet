@@ -10,6 +10,7 @@ import static dev.ocelle.kiblet.core.State.WITHDRAWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.ocelle.kiblet.core.Answer;
 import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Project;
@@ -18,10 +19,16 @@ import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.Failure;
+import dev.ocelle.kiblet.core.source.QuestionId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +44,8 @@ class PortTest {
     private static final Content CONTENT =
             new Content("a", "b", null, new Reach.AllProjects(), Set.of(), Set.of(), List.of());
     private static final Identity PERSON = new Identity("Ada Example", Identity.Kind.PERSON);
+    private static final EntryId ENTRY = new EntryId(new UUID(0, 5));
+    private static final SourceKey SOURCE = new SourceKey("n", "a", "b", "f", Optional.empty());
 
     @Test
     void theEffectsFollowFromTheFields() {
@@ -91,6 +100,65 @@ class PortTest {
                 () -> new VisibleVersion(null, 1, CONTENT, WAITING, false, false),
                 () -> new VisibleVersion(ONE, 1, null, WAITING, false, false),
                 () -> new VisibleVersion(ONE, 1, CONTENT, null, false, false));
+
+        for (var i = 0; i < constructors.size(); i++) {
+            var constructor = constructors.get(i);
+            assertThrows(NullPointerException.class, constructor::run, "constructor " + i);
+        }
+    }
+
+    @Test
+    void whatIsKeptAboutSourcesIsCopied() {
+        var entry = new Noticed(ENTRY, 1, "f", "r", "t", "s", Optional.empty(), Optional.empty());
+        var answers = new HashMap<QuestionId, Answer>();
+        var marks = new ArrayList<Mark>();
+        var records = new ArrayList<KnownRecord>();
+        var never = Optional.<Instant>empty();
+        var record = new KnownRecord(entry, Optional.empty(), never, never, answers, marks);
+        var source = new KnownSource(SOURCE, Optional.empty(), records);
+
+        answers.put(new QuestionId(new UUID(0, 6)), new Answer(true, PERSON, Instant.EPOCH));
+        marks.add(new Mark(Optional.empty(), PERSON, Instant.EPOCH));
+        records.add(record);
+
+        assertEquals(Map.of(), record.answers());
+        assertEquals(List.of(), record.marks());
+        assertEquals(List.of(), source.records());
+    }
+
+    @Test
+    void nothingAboutSourcesMayBeMissing() {
+        var at = Instant.EPOCH;
+        var id = ENTRY;
+        var entry = new Noticed(id, 1, "f", "r", "t", "s", Optional.empty(), Optional.empty());
+        var none = Optional.<ProjectId>empty();
+        var no = Optional.<String>empty();
+        var never = Optional.<Instant>empty();
+        var fine = Optional.<Failure>empty();
+        List<Runnable> constructors = List.of(
+                () -> new Noticed(null, 1, "f", "r", "t", "s", Optional.empty(), Optional.empty()),
+                () -> new Noticed(id, 1, null, "r", "t", "s", Optional.empty(), Optional.empty()),
+                () -> new Noticed(id, 1, "f", null, "t", "s", Optional.empty(), Optional.empty()),
+                () -> new Noticed(id, 1, "f", "r", null, "s", Optional.empty(), Optional.empty()),
+                () -> new Noticed(id, 1, "f", "r", "t", null, Optional.empty(), Optional.empty()),
+                () -> new Noticed(id, 1, "f", "r", "t", "s", null, Optional.empty()),
+                () -> new Noticed(id, 1, "f", "r", "t", "s", Optional.empty(), null),
+                () -> new SourceState(null, never, fine, never, ""), () -> new SourceState(no, null, fine, never, ""),
+                () -> new SourceState(no, never, null, never, ""), () -> new SourceState(no, never, fine, null, ""),
+                () -> new SourceState(no, never, fine, never, null),
+                () -> new KnownSource(null, Optional.empty(), List.of()),
+                () -> new KnownSource(SOURCE, null, List.of()),
+                () -> new KnownSource(SOURCE, Optional.empty(), null),
+                () -> new KnownRecord(null, Optional.empty(), never, never, Map.of(), List.of()),
+                () -> new KnownRecord(entry, null, never, never, Map.of(), List.of()),
+                () -> new KnownRecord(entry, Optional.empty(), never, never, null, List.of()),
+                () -> new KnownRecord(entry, Optional.empty(), never, never, Map.of(), null),
+                () -> new KnownRecord(entry, Optional.empty(), null, never, Map.of(), List.of()),
+                () -> new KnownRecord(entry, Optional.empty(), never, null, Map.of(), List.of()),
+                () -> new VisibleReport(null, entry, entry, false),
+                () -> new VisibleReport(SOURCE, null, entry, false),
+                () -> new VisibleReport(SOURCE, entry, null, false),
+                () -> new Mark(null, PERSON, at), () -> new Mark(none, null, at), () -> new Mark(none, PERSON, null));
 
         for (var i = 0; i < constructors.size(); i++) {
             var constructor = constructors.get(i);

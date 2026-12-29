@@ -2,14 +2,23 @@
 package dev.ocelle.kiblet.store.tests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Owner;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
+import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.Mark;
+import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectView;
+import dev.ocelle.kiblet.core.store.ReportKind;
 import dev.ocelle.kiblet.core.store.Store;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
@@ -46,5 +55,67 @@ class MemoryStoreTest extends StoreContract {
             assertEquals(List.of(Samples.rule(2), Samples.rule(1)), seen.stream().map(r -> r.id()).toList());
             assertEquals(List.of(2, 1), seen.get(1).versions().stream().map(v -> v.number()).toList());
         }
+    }
+
+    @Test
+    void listsSourcesRecordsMarksAndReportsInReverse() {
+        var owner = new Owner(new Identity("Alice", Identity.Kind.PERSON));
+        var first = new SourceKey("first", "a", "b", "f", Optional.empty());
+        var second = new SourceKey("second", "a", "b", "f", Optional.empty());
+        try (var store = new MemoryStore()) {
+            for (var key : List.of(first, second)) {
+                store.change(key, changes -> {
+                    changes.noticed(Samples.at(1), entry(key.name() + 1, 1));
+                    changes.noticed(Samples.at(1), entry(key.name() + 2, 2));
+                    return null;
+                });
+            }
+            var marked = store.ask(owner, OwnerView::sources).getFirst().records().getFirst().newest().id();
+            store.change(Samples.APPLE, changes -> {
+                changes.dealtWith(Samples.at(2), Samples.ROBOT, marked);
+                return null;
+            });
+            store.change(owner, changes -> {
+                changes.dealtWith(Samples.at(3), marked);
+                return null;
+            });
+
+            var sources = store.ask(owner, OwnerView::sources);
+            var reports = store.ask(Samples.APPLE, ProjectView::reports);
+
+            assertEquals(List.of(second, first), sources.stream().map(KnownSource::key).toList());
+            var records = sources.getFirst().records();
+            assertEquals(List.of(2, 1), records.stream().map(record -> record.newest().number()).toList());
+            assertEquals(List.of(Optional.empty(), Optional.of(Samples.APPLE)),
+                    records.getFirst().marks().stream().map(Mark::project).toList());
+            assertEquals(List.of("second2", "second1", "first2", "first1"),
+                    reports.stream().map(report -> report.reported().file()).toList());
+        }
+    }
+
+    @Test
+    void refusesAnAnswerWithoutAQuestionAndAMarkOfAnUnknownEntry() {
+        var owner = new Owner(new Identity("Alice", Identity.Kind.PERSON));
+        var source = new SourceKey("first", "a", "b", "f", Optional.empty());
+        var entry = entry("a", 1);
+        try (var store = new MemoryStore()) {
+            assertThrows(IllegalArgumentException.class, () -> store.change(owner, changes -> {
+                changes.answer(Samples.at(1), source, entry, true);
+                return null;
+            }));
+            assertThrows(IllegalArgumentException.class, () -> store.change(owner, changes -> {
+                changes.dealtWith(Samples.at(1), entry.id());
+                return null;
+            }));
+            assertThrows(IllegalArgumentException.class, () -> store.change(Samples.APPLE, changes -> {
+                changes.dealtWith(Samples.at(1), Samples.ROBOT, entry.id());
+                return null;
+            }));
+        }
+    }
+
+    private static Noticed entry(String file, int number) {
+        return new Noticed(new EntryId(UUID.randomUUID()), number, file, "r", "t", "s",
+                Optional.of(ReportKind.NEW), Optional.empty());
     }
 }

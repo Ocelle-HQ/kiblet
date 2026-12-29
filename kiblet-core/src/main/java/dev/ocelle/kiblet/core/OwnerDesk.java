@@ -2,6 +2,8 @@
 package dev.ocelle.kiblet.core;
 
 import dev.ocelle.kiblet.core.ProposalRules.Known;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.QuestionId;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
@@ -44,12 +46,14 @@ public final class OwnerDesk {
     private final Store store;
     private final InstantSource clock;
     private final Supplier<UUID> ids;
+    private final Records records;
     private final Owner owner;
 
-    OwnerDesk(Store store, InstantSource clock, Supplier<UUID> ids, Owner owner) {
+    OwnerDesk(Store store, InstantSource clock, Supplier<UUID> ids, Records records, Owner owner) {
         this.store = store;
         this.clock = clock;
         this.ids = ids;
+        this.records = records;
         this.owner = owner;
     }
 
@@ -342,5 +346,46 @@ public final class OwnerDesk {
     private static Rule only(Rule rule, Predicate<Version> wanted) {
         return new Rule(rule.id(), rule.versions().stream().filter(wanted)
                 .sorted(Comparator.comparingInt(Version::number)).toList());
+    }
+
+    /**
+     * The configured sources in the order of the settings, also one that was never read: how its last readings went,
+     * the messages by path, the open questions and the waiting reports by the number of the record. A report is left
+     * out if the owner has dealt with it, or the one project that the source is for.
+     */
+    public List<SourceView> sources() {
+        return store.ask(owner, view -> records.sources(view.sources()));
+    }
+
+    /**
+     * Marks a report as dealt with, so that it waits for no project any more, also not for a later one. Doing it
+     * twice changes nothing. It adds nothing to the history.
+     *
+     * @throws Refused {@code UnknownReport} if it is not the last report of a record of a configured source, or if
+     *     other decisions count now than in it
+     */
+    public void dealtWith(EntryId report) {
+        store.change(owner, changes -> {
+            records.dealtWith(changes, now(), report);
+            return null;
+        });
+    }
+
+    /**
+     * Answers a question for good. Yes: what it is about counts, or, if there is no file, what counted in the last
+     * report counts again. No: it is left out. A report that follows from it is stored in the same change. No rule
+     * changes, and nothing is added to the history.
+     *
+     * @param seen the entry of the question that the person was shown; the answer counts only for that
+     * @throws Refused {@code QuestionAnswered} with the answer if the question ever got one, also if it is closed;
+     *     {@code UnknownQuestion} if no record of a configured source has it now, so also if another question took
+     *     its place before an answer; {@code RecordChanged} if the record has a newer entry than the one seen,
+     *     whatever changed
+     */
+    public void answer(QuestionId question, EntryId seen, boolean yes) {
+        store.change(owner, changes -> {
+            records.answer(changes, now(), ids, question, seen, yes);
+            return null;
+        });
     }
 }

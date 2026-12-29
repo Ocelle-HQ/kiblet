@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core;
 
+import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
@@ -28,7 +29,10 @@ import java.util.stream.Collectors;
  * never where. A rule that was first proposed for this project becomes unknown to it once a version was in force
  * and the project does not get the rule, which differs from a rule that still waits. And the time of a reply grows
  * with what the store reads for it. That includes rules for all projects that this project does not get, and every
- * version of a rule that has one for this project or for all projects. It does not include other rules.
+ * version of a rule that has one for this project or for all projects. It does not include other rules. In the same
+ * way it includes the last reports of sources for this project or for all projects, also those that it cannot list,
+ * and of no other source. A reply can also wait while the store does other work, such as the reading of a large
+ * source of another project. That shows that Kiblet is busy, not for whom.
  *
  * <p>The checks and replies are in the contract {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}. The
  * tables and rows that tests of this class name are in it.
@@ -48,13 +52,16 @@ public final class ProjectDesk {
     private final Store store;
     private final InstantSource clock;
     private final Supplier<UUID> ids;
+    private final Records records;
     private final ProjectId asker;
     private final Identity by;
 
-    ProjectDesk(Store store, InstantSource clock, Supplier<UUID> ids, ProjectId asker, Identity by) {
+    ProjectDesk(Store store, InstantSource clock, Supplier<UUID> ids, Records records, ProjectId asker,
+            Identity by) {
         this.store = store;
         this.clock = clock;
         this.ids = ids;
+        this.records = records;
         this.asker = asker;
         this.by = by;
     }
@@ -147,6 +154,34 @@ public final class ProjectDesk {
             ProposalRules.checkKinds(project, content);
             rules.replacedAsWhole(content, sight.kept(known));
             return rules.next(rule, new VersionId(ids.get()), content);
+        });
+    }
+
+    /**
+     * The reports that wait for this project, sorted by the order of the sources in the settings, then by the number
+     * of the record. They come from its own sources and from those for all projects; a public project gets only
+     * those of sources that the operator opened to public projects.
+     *
+     * <p>Of each record only the last report can wait. It waits until this project or the owner has dealt with it,
+     * and only while exactly those decisions count that counted in it.
+     *
+     * @throws Refused {@code UnknownProject}
+     */
+    public List<WaitingReport> reports() {
+        return store.ask(asker, view -> records.reports(existing(view), view.reports()));
+    }
+
+    /**
+     * Marks a report as dealt with, so that it no longer waits for this project. Doing it twice changes nothing. It
+     * adds nothing to the history.
+     *
+     * @throws Refused {@code UnknownProject}; {@code UnknownReport} if {@link #reports} would not give this report
+     *     even if nobody had dealt with it, whatever the cause
+     */
+    public void dealtWith(EntryId report) {
+        store.change(asker, changes -> {
+            records.dealtWith(existing(changes), changes, clock.instant().truncatedTo(ChronoUnit.MILLIS), by, report);
+            return null;
         });
     }
 

@@ -344,7 +344,12 @@ class BackupTest {
         var checks = List.of("PRAGMA integrity_check", "PRAGMA foreign_key_check");
         assertEquals(joined(settings.seen(), List.of("PRAGMA user_version", "VACUUM INTO ?"), settings.seen(), checks),
                 ofBackup.seen());
-        assertEquals(joined(settings.seen(), checks, List.of("SELECT at FROM history ORDER BY seq DESC LIMIT 1")),
+        assertEquals(joined(settings.seen(), checks, List.of(
+                "SELECT name FROM sqlite_schema WHERE name = 'record_entry'",
+                "SELECT at FROM history ORDER BY seq DESC LIMIT 1",
+                "SELECT at FROM source_state ORDER BY seq DESC LIMIT 1",
+                "SELECT at FROM record_entry ORDER BY seq DESC LIMIT 1",
+                "SELECT at FROM report_mark ORDER BY at DESC LIMIT 1")),
                 ofRestore.seen());
     }
 

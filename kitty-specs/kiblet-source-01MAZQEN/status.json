@@ -1,0 +1,267 @@
+{
+  "event_count": 77,
+  "last_event_id": "01MB156HC5GTMD4SGSDK6N3315",
+  "materialized_at": "2026-12-29T15:02:46.917074+00:00",
+  "mission_number": "",
+  "mission_slug": "kiblet-source-01MAZQEN",
+  "mission_type": "",
+  "summary": {
+    "approved": 7,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 0,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "user",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "lane": "approved",
+      "last_event_id": "01MB0H5XYYRK9207DSZWAC1ZC2",
+      "last_transition_at": "2026-12-29T09:12:55.518467+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "verify green, 644 tests",
+        "two blocking gaps in SourceRecordsContract",
+        "review 1 addressed; verify green, 647 tests",
+        "Approved after two reviews: port, values and shared tests complete"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-source-01MAZQEN/tasks/WP01-values-storage-port/review-cycle-2.md",
+        "reference": "review-cycle://kiblet-source-01MAZQEN/WP01-values-storage-port/review-cycle-2.md",
+        "reviewer": "reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 30286,
+      "shell_pid_created_at": "1798535420.64",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
+    },
+    "WP02": {
+      "actor": "user",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "lane": "approved",
+      "last_event_id": "01MB0KYTM3APAPRVV1H3Z5R3DP",
+      "last_transition_at": "2026-12-29T10:01:28.451075+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "verify green",
+        "four blocking findings",
+        "review 1 addressed; verify green",
+        "one regression, B5",
+        "B5 fixed",
+        "Approved after the second review; its last finding B5 was fixed as described there, diff and tests checked"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-source-01MAZQEN/tasks/WP02-reading-one-record/review-cycle-3.md",
+        "reference": "review-cycle://kiblet-source-01MAZQEN/WP02-reading-one-record/review-cycle-3.md",
+        "reviewer": "reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 9323,
+      "shell_pid_created_at": "1798538459.91",
+      "subtasks": {
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T035": "done"
+      }
+    },
+    "WP03": {
+      "actor": "user",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "lane": "approved",
+      "last_event_id": "01MB0QN7G8MKGZY3D9NVPVC7VZ",
+      "last_transition_at": "2026-12-29T11:06:08.264138+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "core green, 863 tests; real records as in the spec",
+        "three blocking findings",
+        "review 1 addressed; verify green",
+        "Approved after two reviews; no wrong counts in 560,000 random readings"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-source-01MAZQEN/tasks/WP03-how-decisions-stand/review-cycle-2.md",
+        "reference": "review-cycle://kiblet-source-01MAZQEN/WP03-how-decisions-stand/review-cycle-2.md",
+        "reviewer": "reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 26167,
+      "shell_pid_created_at": "1798541797.67",
+      "subtasks": {
+        "T010": "done",
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T015": "done"
+      }
+    },
+    "WP04": {
+      "actor": "user",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "lane": "approved",
+      "last_event_id": "01MB0YBEKW34ZE0AW5K6QBEH46",
+      "last_transition_at": "2026-12-29T13:03:07.900306+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "verify green, 1022 core tests",
+        "one blocking finding, ruled in data-model.md",
+        "review 1 addressed; verify green, 1037 core tests",
+        "Approved after two reviews; own model of the reviewer agrees in 30,000 sequences"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-source-01MAZQEN/tasks/WP04-reports-questions-answers/review-cycle-2.md",
+        "reference": "review-cycle://kiblet-source-01MAZQEN/WP04-reports-questions-answers/review-cycle-2.md",
+        "reviewer": "reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 17561,
+      "shell_pid_created_at": "1798548164.96",
+      "subtasks": {
+        "T014": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done"
+      }
+    },
+    "WP05": {
+      "actor": "user",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "lane": "approved",
+      "last_event_id": "01MB0JZ8D0D8Z0Z3D9F96TS62G",
+      "last_transition_at": "2026-12-29T09:44:13.984067+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "verify green",
+        "Approved: nothing stored changes or disappears; 53 planted mistakes red"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-source-01MAZQEN/tasks/WP05-records-in-sqlite/review-cycle-1.md",
+        "reference": "review-cycle://kiblet-source-01MAZQEN/WP05-records-in-sqlite/review-cycle-1.md",
+        "reviewer": "reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 25309,
+      "shell_pid_created_at": "1798536596.02",
+      "subtasks": {
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T024": "done"
+      }
+    },
+    "WP06": {
+      "actor": "user",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "lane": "approved",
+      "last_event_id": "01MB0PQJKMBGPNF7MCX2E4ZPEK",
+      "last_transition_at": "2026-12-29T10:49:56.596219+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "verify green",
+        "three blocking findings; hardenings of the security review",
+        "review 1 addressed; verify green",
+        "Approved after two reviews and a security review"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-source-01MAZQEN/tasks/WP06-git-adapter/review-cycle-2.md",
+        "reference": "review-cycle://kiblet-source-01MAZQEN/WP06-git-adapter/review-cycle-2.md",
+        "reviewer": "reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 21538,
+      "shell_pid_created_at": "1798540874.4",
+      "subtasks": {
+        "T025": "done",
+        "T026": "done",
+        "T027": "done",
+        "T028": "done",
+        "T029": "done"
+      }
+    },
+    "WP07": {
+      "actor": "user",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "lane": "approved",
+      "last_event_id": "01MB156HC5GTMD4SGSDK6N3315",
+      "last_transition_at": "2026-12-29T15:02:46.917074+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "review 1 addressed; T037; verify green",
+        "one small point left: a key in broken JSON settings",
+        "repairs after review 2 and after the review of the whole; verify green",
+        "Approved: WP07 after two reviews, the repairs after the review of the whole after one more"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-source-01MAZQEN/tasks/WP07-server-and-instructions/review-cycle-2.md",
+        "reference": "review-cycle://kiblet-source-01MAZQEN/WP07-server-and-instructions/review-cycle-2.md",
+        "reviewer": "reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 24032,
+      "shell_pid_created_at": "1798555723.09",
+      "subtasks": {
+        "T030": "done",
+        "T031": "done",
+        "T032": "done",
+        "T033": "done",
+        "T034": "done",
+        "T036": "done",
+        "T037": "done"
+      }
+    }
+  }
+}

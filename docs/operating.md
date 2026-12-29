@@ -4,7 +4,7 @@ This page tells you where Kiblet keeps its data, how to make a backup and bring 
 
 You need Java 25 and the file `kiblet-server.jar`. `./gradlew verify` builds it into `kiblet-server/build/libs/`. Run the commands on this page as the same user that runs the server: nobody else can read Kiblet's files.
 
-Kiblet has no way yet to add rules from outside the program. You can already run it, back it up and restore it.
+Kiblet has no way yet to add rules from outside the program. You can already run it, back it up and restore it. It can also follow your decision records: see [Sources](sources.md).
 
 ## Where the data is
 
@@ -54,6 +54,8 @@ ls moved
 java -jar kiblet-server.jar --kiblet.database=moved/kiblet.db
 ```
 
+With a source over HTTPS there is also a folder with Kiblet's own copies, `kiblet-sources` unless you set another. It needs no backup: Kiblet fetches the copies again.
+
 ## Backup
 
 **A plain copy of the database file is not a backup.** A copy made while the server runs can be broken, and you may not notice until you need it. Always use the `backup` command. It works while the server runs.
@@ -84,6 +86,7 @@ A restore brings a backup back. It works only where there is no database, so it 
 - Rules that you withdrew or replaced are in force again. If they were allowed in public projects, they are again.
 - A project that you made public is private again. It then gets all its rules and their sources, also those that you never allowed in public.
 - A project that you made private is public again.
+- What Kiblet noticed in your [sources](sources.md) since the backup is gone, with the answers to questions and the marks "dealt with". A restored Kiblet reports again what it had noticed after the backup.
 
 To restore into a new folder:
 
@@ -141,6 +144,8 @@ In the messages below, `<file>`, `<folder>` and `<number>` stand for what Kiblet
 | Kiblet says | What to do |
 |---|---|
 | A message about `kiblet.store`, `kiblet.adapters` or a storage adapter | See [Storage adapters](adapters.md#when-the-server-refuses). |
+| A message about a setting that starts with `kiblet.source`, or `Source <name>: ...` | See [Sources](sources.md#when-the-server-does-not-start). |
+| `<folder>/lock: another Kiblet uses this folder. Stop it, or set another folder with kiblet.source-copies.` | Do as it says. Two servers never share the folder for copies. |
 | `<file>: another Kiblet server or a restore is using this database. Stop that server, or wait for the restore.` | Do as it says, or use another database. |
 | `<file>: this is not a Kiblet database. It was left as it is.` | Check the name. If it is your database and it is broken, restore a backup. |
 | `<file>: this database has layout <number>, and this Kiblet knows only up to <number>. Use a newer Kiblet.` | Use the newer Kiblet. |

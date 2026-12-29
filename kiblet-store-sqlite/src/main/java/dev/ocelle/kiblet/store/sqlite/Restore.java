@@ -8,6 +8,9 @@ import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.zip.GZIPInputStream;
@@ -23,7 +26,9 @@ public final class Restore {
      * database is complete and on disk. Until then no server and no other restore can use that name. A backup with
      * an older layout stays as it is; the next start upgrades it.
      *
-     * @return the time of the last entry of the history in the order added, or nothing if there is no entry
+     * @return the time of the last change, or nothing if there is none: the latest time of the last entry of the
+     *     history, the last state of a source and the last entry about a record, each in the order added, and of the
+     *     marks
      * @throws DatabaseRefused if it did not succeed; nothing that existed was changed
      */
     public static Optional<Instant> from(Path backup, Path database) {
@@ -109,11 +114,26 @@ public final class Restore {
             if (damage.isPresent()) {
                 throw new DatabaseRefused(backup + ": this backup is damaged. " + damage.get());
             }
-            return first(connection, "SELECT at FROM history ORDER BY seq DESC LIMIT 1")
-                    .map(at -> Instant.ofEpochMilli(Long.parseLong(at)));
+            return lastChange(connection);
         } catch (SQLException e) {
             throw new DatabaseRefused(backup, e);
         }
+    }
+
+    private static Optional<Instant> lastChange(Connection connection) throws SQLException {
+        var queries = new ArrayList<>(List.of("SELECT at FROM history ORDER BY seq DESC LIMIT 1"));
+        // A backup with the first layout has only the history.
+        if (first(connection, "SELECT name FROM sqlite_schema WHERE name = 'record_entry'").isPresent()) {
+            queries.add("SELECT at FROM source_state ORDER BY seq DESC LIMIT 1");
+            queries.add("SELECT at FROM record_entry ORDER BY seq DESC LIMIT 1");
+            // Marks have no order.
+            queries.add("SELECT at FROM report_mark ORDER BY at DESC LIMIT 1");
+        }
+        var times = new ArrayList<Instant>();
+        for (var query : queries) {
+            first(connection, query).map(Long::parseLong).map(Instant::ofEpochMilli).ifPresent(times::add);
+        }
+        return times.stream().max(Comparator.naturalOrder());
     }
 
     /** The check of SQLite that fails, as a sentence, or nothing. For the content of a backup, before and after. */
