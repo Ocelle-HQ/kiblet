@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
-package dev.ocelle.kiblet.server;
+package dev.ocelle.kiblet.store.sqlite;
 
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 
 /** A file name that this computer cannot use. The message is finished, for the operator. */
-final class BadFileName extends RuntimeException {
+public final class BadFileName extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
@@ -15,7 +15,7 @@ final class BadFileName extends RuntimeException {
     }
 
     /** Like {@link Path#of}. */
-    static Path path(String name) {
+    public static Path path(String name) {
         try {
             return Path.of(name);
         } catch (InvalidPathException e) {

@@ -61,6 +61,16 @@ class StoreConfigurationTest {
         assertFalse(output.getAll().contains("\tat "), output.getAll());
     }
 
+    /** Such a value can be a secret with two unlucky characters in it. */
+    @Test
+    void aSettingWithABrokenPlaceholderIsNamedButNotShown(CapturedOutput output) {
+        assertThrows(RuntimeException.class, () -> start("made-up-${nothing}-secret"));
+
+        assertEndsWithReport(output, "The storage adapter 'sqlite' cannot open its store: The setting kiblet.database "
+                + "has a ${...} in its value that cannot be replaced.");
+        assertFalse(output.getAll().contains("made-up"), output.getAll());
+    }
+
     /** A taken port, for example, keeps the explanation of Spring Boot. */
     @Test
     void anotherFailureKeepsItsOwnExplanation() {

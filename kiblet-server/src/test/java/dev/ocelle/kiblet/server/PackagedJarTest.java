@@ -17,6 +17,7 @@ import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.server.PackagedServer.Ended;
 import dev.ocelle.kiblet.store.sqlite.SqliteStore;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -39,20 +40,16 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class PackagedJarTest {
 
-    private static final Duration START_LIMIT = Duration.ofSeconds(60);
     private static final Duration REQUEST_LIMIT = Duration.ofSeconds(5);
-    private static final Pattern STARTED = Pattern.compile("Tomcat started on port (\\d+)");
 
     @TempDir
     private Path temp;
@@ -116,7 +113,7 @@ class PackagedJarTest {
         URI uri = new URI("http", null, address.getHostAddress(), port, "/actuator/health", null, null);
         try (HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build()) {
             HttpRequest request = HttpRequest.newBuilder(uri).timeout(REQUEST_LIMIT).build();
-            long deadline = System.nanoTime() + START_LIMIT.toNanos();
+            long deadline = System.nanoTime() + PackagedServer.START_LIMIT.toNanos();
             HttpResponse<String> response = client.send(request, BodyHandlers.ofString());
             // Tomcat logs its port before the application is ready, and until then health is 503.
             while (response.statusCode() == 503 && System.nanoTime() < deadline) {
@@ -204,89 +201,17 @@ class PackagedJarTest {
     }
 
     /** With a database of its own. */
-    private void withServer(List<String> arguments, Check check) throws Exception {
+    private void withServer(List<String> arguments, PackagedServer.Check check) throws Exception {
         List<String> all = new ArrayList<>(arguments);
         all.add("--kiblet.database=" + temp.resolve("kiblet.db"));
         withServer(temp, all, check);
     }
 
-    /** Runs the jar in a folder, hands its port to the check, and always stops it. A failure shows its output. */
-    private void withServer(Path folder, List<String> arguments, Check check) throws Exception {
-        Path output = Files.createTempFile(temp, "server", ".log");
-        List<String> all = new ArrayList<>(List.of("--server.port=0"));
-        all.addAll(arguments);
-        Process server = start(folder, output, all);
-        try {
-            check.run(awaitPort(server, output));
-            assertFalse(read(output).contains("WARNING: "), "the Java runtime warns");
-        } catch (Exception | AssertionError failure) {
-            throw new AssertionError(failure.getMessage() + "\nServer output:\n" + read(output), failure);
-        } finally {
-            stop(server);
-        }
+    private void withServer(Path folder, List<String> arguments, PackagedServer.Check check) throws Exception {
+        new PackagedServer(temp).whileRunning(folder, Map.of(), arguments, check);
     }
 
-    /** Runs the jar until it ends by itself. */
     private Ended run(Path folder, String... arguments) throws Exception {
-        Path output = Files.createTempFile(temp, "run", ".log");
-        Process process = start(folder, output, List.of(arguments));
-        try {
-            assertTrue(process.waitFor(START_LIMIT.toSeconds(), TimeUnit.SECONDS), "did not end: " + read(output));
-            return new Ended(process.exitValue(), read(output));
-        } finally {
-            stop(process);
-        }
-    }
-
-    private static Process start(Path folder, Path output, List<String> arguments) throws IOException {
-        List<String> command = new ArrayList<>(List.of(
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-jar",
-                System.getProperty("kiblet.server.jar")));
-        command.addAll(arguments);
-        ProcessBuilder builder = new ProcessBuilder(command)
-                .directory(folder.toFile())
-                .redirectErrorStream(true)
-                .redirectOutput(output.toFile());
-        builder.environment().keySet().removeIf(name -> name.startsWith("SERVER_")
-                || name.startsWith("SPRING_")
-                || name.startsWith("MANAGEMENT_")
-                || name.startsWith("KIBLET_")
-                // Options from the machine, which Java announces in the output.
-                || name.endsWith("JAVA_OPTIONS")
-                || name.equals("JAVA_TOOL_OPTIONS"));
-        return builder.start();
-    }
-
-    private record Ended(int code, String output) {}
-
-    private static int awaitPort(Process server, Path output) throws IOException, InterruptedException {
-        long deadline = System.nanoTime() + START_LIMIT.toNanos();
-        while (true) {
-            // Asked before reading, so that the last lines of an ended process are not missed.
-            boolean running = server.isAlive();
-            Matcher started = STARTED.matcher(read(output));
-            if (started.find()) {
-                return Integer.parseInt(started.group(1));
-            }
-            assertTrue(running, "the server ended before it started");
-            assertTrue(System.nanoTime() < deadline, "the server did not start within " + START_LIMIT);
-            Thread.sleep(100);
-        }
-    }
-
-    private static String read(Path output) throws IOException {
-        return new String(Files.readAllBytes(output));
-    }
-
-    private static void stop(Process server) throws InterruptedException {
-        server.destroy();
-        if (!server.waitFor(10, TimeUnit.SECONDS)) {
-            server.destroyForcibly().waitFor();
-        }
-    }
-
-    private interface Check {
-        void run(int port) throws Exception;
+        return new PackagedServer(temp).run(folder, Map.of(), arguments);
     }
 }
