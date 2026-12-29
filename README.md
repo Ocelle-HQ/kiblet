@@ -6,7 +6,57 @@ Kiblet is a memory layer for coding agents. It keeps your team's rules, has a pe
 
 ## Status
 
-**Nothing is built yet.** This repository was started in December 2026. There is no release, and no code to try.
+Kiblet is a small server that starts and answers a health request. It has no features yet, and there is no release.
+
+## Build and test
+
+You need Java 25, git and a network connection.
+
+```bash
+./gradlew verify
+```
+
+This builds everything and runs every check. GitHub runs the same command on each pull request.
+
+## Start
+
+```bash
+java -jar kiblet-server/build/libs/kiblet-server.jar
+```
+
+Ask for its health from a second terminal:
+
+```bash
+curl http://127.0.0.1:8080/actuator/health
+```
+
+The answer contains `"status":"UP"`.
+
+## Settings
+
+The server listens on `127.0.0.1` and port 8080, so only your own computer can reach it. Put other values at the end of the start command:
+
+```bash
+java -jar kiblet-server/build/libs/kiblet-server.jar --server.address=127.0.0.1 --server.port=9090
+```
+
+**Warning:** there is no sign-in yet. With another address, everyone who can reach that address can use the server.
+
+If you set a separate management port, also set `management.server.address`. Without it, that port listens on every address.
+
+## For developers
+
+The versions of all dependencies are locked. After you change one, write the lock files again and commit them:
+
+```bash
+./gradlew :kiblet-core:dependencies :kiblet-server:dependencies :kiblet-checks:dependencies --write-locks
+```
+
+Some tests use random values. When one fails, its message shows a seed. Repeat the test with the same values:
+
+```bash
+./gradlew verify -Pseed=<number>
+```
 
 ## What we are building first
 
