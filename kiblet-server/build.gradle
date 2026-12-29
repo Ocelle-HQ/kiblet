@@ -2,12 +2,17 @@ apply plugin: 'org.springframework.boot'
 
 dependencies {
     implementation project(':kiblet-core')
+    implementation project(':kiblet-store-sqlite')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
 
-tasks.named('bootJar') { archiveFileName = 'kiblet-server.jar' }
+tasks.named('bootJar') {
+    archiveFileName = 'kiblet-server.jar'
+    // The SQLite driver loads a native library.
+    manifest { attributes 'Enable-Native-Access': 'ALL-UNNAMED' }
+}
 tasks.named('jar') { enabled = false }
 
 // One test starts the packaged jar as its own process.
@@ -15,5 +20,7 @@ tasks.named('test') {
     def jar = tasks.named('bootJar').flatMap { it.archiveFile }
     dependsOn 'bootJar'
     inputs.file(jar)
+    // The tests also open the database in their own process.
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
     systemProperty 'kiblet.server.jar', jar.get().asFile.absolutePath
 }

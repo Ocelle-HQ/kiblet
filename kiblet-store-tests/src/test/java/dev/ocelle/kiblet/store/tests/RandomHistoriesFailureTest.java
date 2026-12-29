@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.store.tests;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.ocelle.kiblet.core.store.Store;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+/** What someone reads whose store makes a mistake. */
+class RandomHistoriesFailureTest {
+
+    private static final Pattern SEED = Pattern.compile("repeat it with -Pseed=(-?\\d+)\n");
+
+    private final String given = System.getProperty("seed");
+
+    @AfterEach
+    void giveTheSeedBack() {
+        useSeed(given);
+    }
+
+    @Test
+    void aFailureNamesTheSeedThatRepeatsIt() {
+        useSeed(null);
+        var first = failure();
+        var seed = SEED.matcher(first);
+        assertTrue(seed.find(), first);
+
+        useSeed(seed.group(1));
+        // The sets of a content are printed in another order in another process, but not within one.
+        assertEquals(first, failure());
+        assertTrue(Pattern.compile("\nstep \\d+ of \\d+: \\w+\\[by=").matcher(first).find(), first);
+        assertTrue(first.contains(" ==> expected: <"), first);
+        assertTrue(first.contains("> but was: <"), first);
+    }
+
+    @Test
+    void aSeedThatIsGivenRunsOnlyItsOneHistory() {
+        useSeed("1");
+        var places = new int[1];
+        var histories = new RandomHistories() {
+            @Override
+            protected Supplier<Store> newPlace() {
+                places[0]++;
+                return MemoryStore::new;
+            }
+        };
+        histories.historiesWithFreshSeedsAgreeWithTheModel();
+        assertEquals(2, places[0], "one place with the steps of others, one without");
+    }
+
+    private static String failure() {
+        var histories = new RandomHistories() {
+            @Override
+            protected Supplier<Store> newPlace() {
+                return BrokenStores.losesAnEffect();
+            }
+        };
+        return assertThrows(AssertionError.class, histories::historiesWithFreshSeedsAgreeWithTheModel).getMessage();
+    }
+
+    private static void useSeed(String seed) {
+        if (seed == null) {
+            System.clearProperty("seed");
+        } else {
+            System.setProperty("seed", seed);
+        }
+    }
+}

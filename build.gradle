@@ -86,3 +86,9 @@ tasks.register('verify') {
     description = 'Builds, tests and checks every module.'
     dependsOn subprojects.collect { "${it.path}:check" }
 }
+
+tasks.register('weekly') {
+    group = 'verification'
+    description = 'Runs the long tests that verify leaves out.'
+    dependsOn ':kiblet-store-sqlite:weekly'
+}

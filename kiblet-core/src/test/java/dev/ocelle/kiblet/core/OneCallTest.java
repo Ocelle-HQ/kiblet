@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.core;
+
+import static dev.ocelle.kiblet.core.DeskFixture.ALICE;
+import static dev.ocelle.kiblet.core.DeskFixture.APPLE;
+import static dev.ocelle.kiblet.core.DeskFixture.EVERYWHERE;
+import static dev.ocelle.kiblet.core.DeskFixture.IN_APPLE;
+import static dev.ocelle.kiblet.core.DeskFixture.NOW;
+import static dev.ocelle.kiblet.core.DeskFixture.ROBOT;
+import static dev.ocelle.kiblet.core.DeskFixture.content;
+import static dev.ocelle.kiblet.core.DeskFixture.kinds;
+import static dev.ocelle.kiblet.core.DeskFixture.whole;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import dev.ocelle.kiblet.core.store.OwnerChanges;
+import dev.ocelle.kiblet.core.store.OwnerView;
+import dev.ocelle.kiblet.core.store.ProjectChanges;
+import dev.ocelle.kiblet.core.store.ProjectView;
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.store.tests.MemoryStore;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+
+/** Each call of a desk is one call of the store, so nothing can come between a check and what it allows. */
+class OneCallTest {
+
+    private final MemoryStore inner = new MemoryStore();
+    private final Counting store = new Counting(inner);
+
+    /** Works on the inner store: it prepares, and its changes land in between. */
+    private final DeskFixture others = new DeskFixture(inner);
+
+    private final Kiblet kiblet = new Kiblet(store, () -> NOW, UUID::randomUUID);
+    private final OwnerDesk owner = kiblet.forOwner(ALICE);
+    private final ProjectDesk apple = kiblet.forProject(APPLE, ROBOT);
+
+    @Test
+    void makingADeskCallsNoStore() {
+        assertEquals("0 asks, 0 changes", store.calls());
+    }
+
+    @Test
+    void everyQuestionIsOneAsk() {
+        var rule = others.inForce("a", IN_APPLE).rule();
+
+        assertCalls("1 asks, 0 changes", owner::projects);
+        assertCalls("1 asks, 0 changes", owner::rulesInForce);
+        assertCalls("1 asks, 0 changes", owner::waitingProposals);
+        assertCalls("1 asks, 0 changes", owner::rules);
+        assertCalls("1 asks, 0 changes", () -> owner.rule(rule));
+        assertCalls("1 asks, 0 changes", owner::history);
+        assertCalls("1 asks, 0 changes", apple::project);
+        assertCalls("1 asks, 0 changes", apple::rules);
+    }
+
+    @Test
+    void everyChangeIsOneChange() {
+        var cherry = new ProjectId("cherry");
+        var inForce = others.inForce("a", IN_APPLE);
+        var waiting = others.owner.proposeRule(content("b", IN_APPLE)).version();
+        var rejected = others.owner.proposeRule(content("c", IN_APPLE)).version();
+
+        assertCalls("0 asks, 1 changes", () -> owner.makeProject(cherry, "Cherry", Set.of()));
+        assertCalls("0 asks, 1 changes", () -> owner.changeProject(new Project(cherry, "Red", true, Set.of())));
+        assertCalls("0 asks, 1 changes", () -> owner.proposeRule(content("d", IN_APPLE)));
+        assertCalls("0 asks, 1 changes", () -> owner.proposeVersion(inForce.rule(), content("e", IN_APPLE)));
+        assertCalls("0 asks, 1 changes", () -> owner.yes(waiting));
+        assertCalls("0 asks, 1 changes", () -> owner.no(rejected));
+        assertCalls("0 asks, 1 changes", () -> owner.allowInPublic(inForce.version()));
+        assertCalls("0 asks, 1 changes", () -> owner.withdraw(inForce.version()));
+        assertCalls("0 asks, 1 changes", () -> apple.proposeRule(content("f", IN_APPLE)));
+        var own = others.apple.proposeRule(content("g", IN_APPLE)).rule();
+        assertCalls("0 asks, 1 changes", () -> apple.proposeVersion(own, content("h", IN_APPLE)));
+    }
+
+    @Test
+    void textIsCheckedBeforeTheStoreIsCalled() {
+        assertCalls("0 asks, 0 changes", () -> assertThrows(Refused.class,
+                () -> owner.proposeRule(content(" ", IN_APPLE))));
+        assertCalls("0 asks, 0 changes", () -> assertThrows(Refused.class,
+                () -> apple.proposeRule(content(" ", IN_APPLE))));
+    }
+
+    private void assertCalls(String expected, Runnable call) {
+        store.asks = 0;
+        store.changes = 0;
+        call.run();
+        assertEquals(expected, store.calls());
+    }
+
+    @Test
+    void ofTwoYesesToOneVersionTheSecondIsToldTheFirst() {
+        var version = others.owner.proposeRule(content("a", IN_APPLE)).version();
+
+        assertComesSecond(() -> others.owner.yes(version),
+                new Reason.AlreadyAnswered(new Answer(true, ALICE, NOW), Optional.empty()),
+                () -> owner.yes(version));
+    }
+
+    @Test
+    void aYesAfterANewProposalIsToldTheNewest() {
+        var first = others.owner.proposeRule(content("a", IN_APPLE));
+        // The ids of the fixture go up by one.
+        var second = new VersionId(new UUID(0, first.version().value().getLeastSignificantBits() + 1));
+
+        assertComesSecond(() -> others.owner.proposeVersion(first.rule(), content("b", IN_APPLE)),
+                new Reason.NotNewest(second), () -> owner.yes(first.version()));
+    }
+
+    @Test
+    void aYesToAReplacementAfterTheWithdrawalIsRefused() {
+        var old = others.inForce("old", IN_APPLE);
+        var next = others.owner.proposeRule(content("new", IN_APPLE, whole(old)));
+
+        assertComesSecond(() -> others.owner.withdraw(old.version()),
+                new Reason.NotInForce(old.version()), () -> owner.yes(next.version()));
+    }
+
+    @Test
+    void aWithdrawalAfterAYesToANewerVersionIsToldTheNewer() {
+        var first = others.inForce("a", IN_APPLE);
+        var second = others.owner.proposeVersion(first.rule(), content("b", IN_APPLE));
+
+        assertComesSecond(() -> others.owner.yes(second.version()),
+                new Reason.NotTheVersionInForce(Optional.of(second.version())),
+                () -> owner.withdraw(first.version()));
+    }
+
+    @Test
+    void aProjectLearnsThatTheRuleNowBelongsToTheOwner() {
+        var first = others.inForce("a", IN_APPLE);
+
+        assertComesSecond(() -> others.owner.proposeVersion(first.rule(), content("b", EVERYWHERE)),
+                new Reason.NewVersionsFromOwner(), () -> apple.proposeVersion(first.rule(), content("c", IN_APPLE)));
+    }
+
+    @Test
+    void ofTwoWhoMakeAProjectTheSecondIsRefused() {
+        var cherry = new ProjectId("cherry");
+
+        assertComesSecond(() -> others.owner.makeProject(cherry, "Cherry", kinds("build")),
+                new Reason.ProjectExists(cherry), () -> owner.makeProject(cherry, "Cherry", kinds("build")));
+    }
+
+    private void assertComesSecond(Runnable first, Reason expected, Runnable second) {
+        var entries = others.owner.history().size();
+        store.before = first;
+
+        assertEquals(expected, assertThrows(Refused.class, second::run).reason());
+
+        assertEquals(entries + 1, others.owner.history().size());
+    }
+
+    /** Counts calls, and can let one other change land just before it hands on a change. */
+    private static final class Counting implements Store {
+
+        private final Store inner;
+        private int asks;
+        private int changes;
+        private Runnable before = () -> {};
+
+        Counting(Store inner) {
+            this.inner = inner;
+        }
+
+        String calls() {
+            return asks + " asks, " + changes + " changes";
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            asks++;
+            return inner.ask(asker, question);
+        }
+
+        @Override
+        public <T> T ask(Owner asker, Function<OwnerView, T> question) {
+            asks++;
+            return inner.ask(asker, question);
+        }
+
+        @Override
+        public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
+            changes++;
+            before.run();
+            return inner.change(asker, change);
+        }
+
+        @Override
+        public <T> T change(Owner asker, Function<OwnerChanges, T> change) {
+            changes++;
+            before.run();
+            return inner.change(asker, change);
+        }
+
+        @Override
+        public void close() {
+            inner.close();
+        }
+    }
+}

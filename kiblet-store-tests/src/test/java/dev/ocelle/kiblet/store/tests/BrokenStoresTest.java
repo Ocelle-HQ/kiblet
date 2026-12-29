@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.store.tests;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
+
+import dev.ocelle.kiblet.core.store.Store;
+import java.util.Map;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+import org.junit.platform.engine.TestExecutionResult;
+import org.junit.platform.engine.support.descriptor.MethodSource;
+import org.junit.platform.testkit.engine.EngineTestKit;
+import org.junit.platform.testkit.engine.Event;
+
+/** The contract notices each broken store, and says what is wrong with it. */
+class BrokenStoresTest {
+
+    /** The broken store that the contract runs against. */
+    private static Supplier<Supplier<Store>> mistake;
+
+    /** Gradle leaves this class out; see build.gradle. */
+    static class AgainstABrokenStore extends StoreContract {
+
+        @Override
+        protected Supplier<Store> newPlace() {
+            return mistake.get();
+        }
+    }
+
+    @Test
+    void noticesAStoreThatForgetsTheHistory() {
+        assertFailures(BrokenStores::forgetsTheHistory, Map.ofEntries(
+                Map.entry("aChangeReadsWhatItHasAddedAndEachActBecomesOneEntry",
+                        "a change does not see the act it added"),
+                Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
+                        "history() has the wrong number"),
+                Map.entry("textThatTheCoreRefusesTodayComesBackAsGiven",
+                        "history() has the wrong number"),
+                Map.entry("aStoredChangeIsSeenByEveryLaterCallAlsoAfterOpeningAgain",
+                        "history() has the wrong number"),
+                Map.entry("anOwnerChangeThatThrowsAfterSeveralActsStoresNothing",
+                        "history() has the wrong number"),
+                Map.entry("aProjectChangeThatThrowsStoresNothing",
+                        "history() has the wrong number"),
+                Map.entry("twoChangesOfTheOwnerRunOneAfterTheOther",
+                        "both changes must be stored"),
+                Map.entry("aChangeOfAProjectAndOneOfTheOwnerRunOneAfterTheOther",
+                        "both changes must be stored")));
+    }
+
+    @Test
+    void noticesAStoreThatKeepsHalfAChange() {
+        assertFailures(BrokenStores::keepsHalfAChange, Map.ofEntries(
+                Map.entry("anOwnerChangeThatThrowsAfterSeveralActsStoresNothing",
+                        "history() has the wrong number"),
+                Map.entry("aProjectChangeThatThrowsStoresNothing",
+                        "history() has the wrong number")));
+    }
+
+    @Test
+    void noticesAStoreThatForgetsLinks() {
+        assertFailures(BrokenStores::forgetsLinks, Map.ofEntries(
+                Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
+                        "history() differs at entry 4")));
+    }
+
+    @Test
+    void noticesAStoreThatMixesProjects() {
+        assertFailures(BrokenStores::mixesProjects, Map.ofEntries(
+                Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
+                        "the view of project banana in a question has the wrong rules")));
+    }
+
+    @Test
+    void noticesAStoreThatLosesAnEffect() {
+        assertFailures(BrokenStores::losesAnEffect, Map.ofEntries(
+                Map.entry("aChangeOfTheOwnerSeesStatesAndAnswersAlsoOfItsOwnApproval",
+                        "rules() differs for rule"),
+                Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
+                        "history() differs at entry 14"),
+                Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
+                        "differs for rule")));
+    }
+
+    @Test
+    void noticesAStoreThatAnswersOneQuestionFromTwoMoments() {
+        assertFailures(BrokenStores::answersFromTwoMoments, Map.ofEntries(
+                Map.entry("everythingOneQuestionOfTheOwnerReadsIsFromOneMoment",
+                        "one question of the owner read from two moments"),
+                Map.entry("everythingOneQuestionOfAProjectReadsIsFromOneMoment",
+                        "one question of a project read from two moments")));
+    }
+
+    @Test
+    void noticesAStoreThatRunsTwoChangesAtOnce() {
+        assertFailures(BrokenStores::runsTwoChangesAtOnce, Map.ofEntries(
+                Map.entry("twoChangesOfTheOwnerRunOneAfterTheOther",
+                        "the second change ran its function before the first change was stored"),
+                Map.entry("aChangeOfAProjectAndOneOfTheOwnerRunOneAfterTheOther",
+                        "the second change ran its function before the first change was stored")));
+    }
+
+    /**
+     * Runs the contract against the store. Exactly the expected tests must fail, each with a message that holds
+     * the expected words.
+     */
+    private static void assertFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
+        mistake = store;
+        try {
+            var failures = EngineTestKit.engine("junit-jupiter")
+                    .selectors(selectClass(AgainstABrokenStore.class))
+                    .execute()
+                    .testEvents()
+                    .failed()
+                    .stream()
+                    .collect(Collectors.toMap(BrokenStoresTest::test, BrokenStoresTest::message));
+
+            assertEquals(expected.keySet(), failures.keySet(), () -> "other tests failed: " + failures);
+            expected.forEach((test, words) -> assertTrue(failures.get(test).contains(words),
+                    () -> test + " failed for another reason: " + failures.get(test)));
+        } finally {
+            mistake = null;
+        }
+    }
+
+    private static String test(Event event) {
+        var source = event.getTestDescriptor().getSource().orElseThrow();
+        return ((MethodSource) source).getMethodName();
+    }
+
+    private static String message(Event event) {
+        return event.getRequiredPayload(TestExecutionResult.class).getThrowable().orElseThrow().getMessage();
+    }
+}

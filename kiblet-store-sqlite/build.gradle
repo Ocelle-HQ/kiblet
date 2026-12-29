@@ -1,0 +1,40 @@
+dependencies {
+    implementation project(':kiblet-core')
+    // Named here, because the version list of Spring Boot has an older one.
+    implementation 'org.xerial:sqlite-jdbc:3.55.0.0'
+    testImplementation project(':kiblet-store-tests')
+}
+
+tasks.withType(Test).configureEach {
+    // The SQLite driver loads a native library.
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+tasks.named('test') {
+    useJUnitPlatform { excludeTags 'weekly' }
+}
+
+tasks.register('weekly', Test) {
+    group = 'verification'
+    description = 'Runs the tests tagged weekly.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'weekly' }
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}
+
+// The adapter reads this list, because a program cannot list a folder inside a jar.
+def listLayoutFiles = tasks.register('listLayoutFiles') {
+    def folder = 'dev/ocelle/kiblet/store/sqlite/layout'
+    def scripts = fileTree("src/main/resources/${folder}")
+    def target = project.layout.buildDirectory.dir('layout-list')
+    inputs.files(scripts)
+    outputs.dir(target)
+    doLast {
+        def list = target.get().file("${folder}/files.txt").asFile
+        list.parentFile.mkdirs()
+        list.text = scripts.files*.name.sort().join('\n') + '\n'
+    }
+}
+sourceSets.main.resources.srcDir(listLayoutFiles)
