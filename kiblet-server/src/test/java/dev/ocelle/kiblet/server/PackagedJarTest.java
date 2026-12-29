@@ -15,10 +15,17 @@ import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Rule;
+import dev.ocelle.kiblet.core.access.AgentKey;
+import dev.ocelle.kiblet.core.access.OwnerAccount;
+import dev.ocelle.kiblet.core.access.SignIn;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.server.PackagedServer.Ended;
+import dev.ocelle.kiblet.server.access.Secret;
+import dev.ocelle.kiblet.server.access.Secrets;
+import dev.ocelle.kiblet.store.sqlite.SqliteAccessStore;
 import dev.ocelle.kiblet.store.sqlite.SqliteStore;
+import dev.ocelle.kiblet.store.tests.Keys;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.Inet4Address;
@@ -33,14 +40,18 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.DriverManager;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.FutureTask;
@@ -49,16 +60,18 @@ import org.junit.jupiter.api.io.TempDir;
 
 class PackagedJarTest {
 
-    private static final Duration REQUEST_LIMIT = Duration.ofSeconds(5);
+    private static final Duration REQUEST_LIMIT = Duration.ofSeconds(30);
 
     @TempDir
     private Path temp;
 
+    /** With one processor only for the second part, which saves a start. */
     @Test
-    void byDefaultOnlyLoopbackAnswers() throws Exception {
+    void byDefaultOnlyLoopbackAnswersAndALockedAccessFileDoesNotHoldUpOthers() throws Exception {
         List<InetAddress> others = otherAddresses();
 
-        withServer(List.of(), port -> {
+        new PackagedServer(temp).whileRunning(temp, Map.of("JAVA_TOOL_OPTIONS", "-XX:ActiveProcessorCount=1"),
+                List.of("--kiblet.database=" + temp.resolve("kiblet.db")), port -> {
             assertHealthUp(InetAddress.getByName("127.0.0.1"), port);
             for (InetAddress other : others) {
                 assertThrows(
@@ -68,6 +81,8 @@ class PackagedJarTest {
             }
             // Still alive, so the refusals did not come from a server that had ended.
             assertHealthUp(InetAddress.getByName("127.0.0.1"), port);
+
+            aLockedAccessFileDoesNotHoldUpOthers(port);
         });
     }
 
@@ -80,6 +95,39 @@ class PackagedJarTest {
             connect(other, port);
             assertHealthUp(other, port);
         });
+    }
+
+    /**
+     * SQLite waits in native code, and a virtual thread that does so keeps its processor. Without the remedy in
+     * {@link KibletServer}, one such request would stop every other one on a computer with one processor.
+     */
+    private void aLockedAccessFileDoesNotHoldUpOthers(int port) throws Exception {
+        var waiting = new ArrayList<Socket>();
+        try (var other = DriverManager.getConnection("jdbc:sqlite:" + temp.resolve("kiblet-access.db"));
+                var lock = other.createStatement()) {
+            lock.execute("BEGIN EXCLUSIVE");
+            // Each waits 10 seconds, so without the remedy the stranger comes after its limit.
+            for (var i = 0; i < 5; i++) {
+                waiting.add(ask(port, "/agents/test", "Bearer kiblet_key_made-up"));
+            }
+            try (var stranger = ask(port, "/agents/test", "Bearer made-up")) {
+                assertEquals('H', stranger.getInputStream().read());
+            }
+            lock.execute("ROLLBACK");
+        } finally {
+            for (var socket : waiting) {
+                socket.close();
+            }
+        }
+    }
+
+    private static Socket ask(int port, String address, String authorization) throws IOException {
+        var socket = new Socket(Proxy.NO_PROXY);
+        socket.connect(new InetSocketAddress("127.0.0.1", port), (int) REQUEST_LIMIT.toMillis());
+        socket.setSoTimeout((int) REQUEST_LIMIT.toMillis());
+        socket.getOutputStream().write(("GET " + address + " HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: "
+                + authorization + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        return socket;
     }
 
     /** The machine's addresses besides loopback and link-local, IPv4 first. */
@@ -108,7 +156,7 @@ class PackagedJarTest {
         }
     }
 
-    private static void assertHealthUp(InetAddress address, int port)
+    static void assertHealthUp(InetAddress address, int port)
             throws IOException, InterruptedException, URISyntaxException {
         URI uri = new URI("http", null, address.getHostAddress(), port, "/actuator/health", null, null);
         try (HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build()) {
@@ -127,7 +175,8 @@ class PackagedJarTest {
 
     /**
      * The walk of an operator, from an empty folder: the default database, a second server, backup, restore. No
-     * program can add rules to a server yet, so for the second backup this test is the program that writes.
+     * program can add rules to a server yet, so for the second backup this test is the program that writes. That
+     * backup then brings no owner, sign-in or key to another folder.
      */
     @Test
     void anOperatorStartsBacksUpAndRestores() throws Exception {
@@ -152,6 +201,9 @@ class PackagedJarTest {
             assertEquals(List.of("Backup made: monday.kiblet.gz"), backup.output().lines().toList());
         });
 
+        Secret key = Secrets.newKey();
+        Secret signIn = Secrets.newSignIn();
+        addOwner(old.resolve("kiblet-access.db"), key, signIn);
         Known before = backUpDuringWrites(old, "tuesday.kiblet.gz");
 
         Ended restore = run(old, "restore", "tuesday.kiblet.gz", fresh.resolve("kiblet.db").toString());
@@ -159,7 +211,12 @@ class PackagedJarTest {
         assertTrue(restore.output().contains("The last change in it was made at "), restore.output());
         assertFalse(restore.output().contains("WARNING"), restore.output());
 
-        withServer(fresh, List.of(), port -> assertHealthUp(InetAddress.getByName("127.0.0.1"), port));
+        String log = new PackagedServer(temp).whileRunning(fresh, Map.of(), List.of(), port -> {
+            assertHealthUp(InetAddress.getByName("127.0.0.1"), port);
+            assertRefused(port, "/agents/demo-0", key);
+            assertRefused(port, "/owner/projects", signIn);
+        });
+        assertTrue(log.contains("there is no owner account yet"), log);
 
         Known after = ask(fresh.resolve("kiblet.db"));
         assertEquals(before.rules(), after.rules());
@@ -168,6 +225,24 @@ class PackagedJarTest {
         assertTrue(after.history().size() > 2, "no write before the backup");
         assertTrue(after.history().size() < before.history().size(), "no write after the backup");
         assertEquals(before.history().subList(0, after.history().size()), after.history());
+    }
+
+    private static void addOwner(Path file, Secret key, Secret signIn) {
+        Instant now = Instant.now();
+        Instant end = now.plus(Duration.ofDays(1));
+        SqliteAccessStore access = SqliteAccessStore.open(file);
+        assertTrue(access.makeOwner(new OwnerAccount("Robin Example", "made-up hash", now)));
+        assertTrue(access.addSignIn(new SignIn(UUID.randomUUID(), Secrets.fingerprint(signIn), "Test app", now, end,
+                Optional.empty()), "made-up hash"));
+        Keys.add(access, new AgentKey(UUID.randomUUID(), Secrets.fingerprint(key), new ProjectId("demo-0"), "Agent",
+                now, end, Optional.empty()));
+    }
+
+    private static void assertRefused(int port, String address, Secret secret) throws IOException {
+        try (Socket socket = ask(port, address, "Bearer " + secret.text())) {
+            assertEquals("HTTP/1.1 401 ", new String(socket.getInputStream().readNBytes(13),
+                    StandardCharsets.US_ASCII));
+        }
     }
 
     private record Known(List<Rule> rules, List<Entry> history) {}

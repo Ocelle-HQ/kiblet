@@ -109,6 +109,7 @@ class AdapterJarTest {
         assertFalse(output.contains(SECRET), output);
         assertEquals(List.of("opened with " + SECRET, "closed"), Files.readAllLines(place.marks));
         assertFalse(Files.exists(place.database));
+        assertTrue(Files.exists(place.accessFile), "with every adapter, the access file is in this folder");
     }
 
     @Test
@@ -162,6 +163,36 @@ class AdapterJarTest {
         assertEquals(List.of("opened with " + SECRET, "closed"), Files.readAllLines(place.marks));
     }
 
+    /** The memory is not used up here: the test only throws what Java would throw. */
+    @Test
+    void aThreadThatDiesWithoutMemoryEndsTheServerSoThatItIsStartedAgain() throws Exception {
+        var place = new Place();
+        new AdapterJar(temp).adapter(ACME, NAMED_ACME, """
+                Thread.ofPlatform().start(() -> { throw new OutOfMemoryError("made up"); });
+                """ + LEAVES_A_THREAD + AdapterJar.OPENS).writeTo(place.adapters.resolve("acme.jar"));
+
+        var ended = place.run(Map.of("KIBLET_ADAPTERS", "adapters", "KIBLET_STORE", "acme"), "--server.port=0");
+
+        assertEquals(1, ended.code(), ended.output());
+        assertTrue(ended.output().contains("Java has too little memory, and a thread of the server died."),
+                ended.output());
+    }
+
+    /** It serves one request, and the others go on. */
+    @Test
+    void aVirtualThreadThatDiesWithoutMemoryEndsNothingElse() throws Exception {
+        var place = new Place();
+        new AdapterJar(temp).adapter(ACME, NAMED_ACME, """
+                try {
+                    Thread.ofVirtual().start(() -> { throw new OutOfMemoryError("made up"); }).join();
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                """ + AdapterJar.OPENS).writeTo(place.adapters.resolve("acme.jar"));
+
+        assertUses("acme", place.starts(Map.of("KIBLET_ADAPTERS", "adapters", "KIBLET_STORE", "acme")));
+    }
+
     @Test
     void backupReadsNeitherSetting() throws Exception {
         var place = new Place();
@@ -189,6 +220,7 @@ class AdapterJarTest {
         private final Path folder = Files.createTempDirectory(temp, "server").toRealPath();
         private final Path adapters = Files.createDirectory(folder.resolve("adapters"));
         private final Path database = folder.resolve("kiblet.db");
+        private final Path accessFile = folder.resolve("kiblet-access.db");
         private final Path marks = folder.resolve("marks.txt");
 
         private Place() throws IOException {}
@@ -204,6 +236,7 @@ class AdapterJarTest {
             assertEquals(1, ended.code(), ended.output());
             assertFalse(ended.output().contains("\tat "), ended.output());
             assertFalse(Files.exists(database), "a rules database");
+            assertFalse(Files.exists(accessFile), "an access file");
             assertFalse(Files.exists(marks), "a store was opened");
             return ended.output().stripTrailing();
         }

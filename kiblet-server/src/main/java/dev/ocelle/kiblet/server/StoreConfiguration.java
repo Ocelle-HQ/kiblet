@@ -10,6 +10,7 @@ import dev.ocelle.kiblet.server.SourceRunner.Watched;
 import dev.ocelle.kiblet.server.SourceSettings.Configured;
 import dev.ocelle.kiblet.source.git.GitSources;
 import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,9 @@ import org.springframework.core.env.Environment;
  */
 @Configuration(proxyBeanMethods = false)
 class StoreConfiguration {
+
+    /** With the 5 seconds for requests and the 2 for readings, the server stops within 10. */
+    private static final Duration PATIENCE = Duration.ofSeconds(1);
 
     Store store;
     private final Kiblet kiblet;
@@ -77,7 +81,23 @@ class StoreConfiguration {
         try {
             runner.close();
         } finally {
+            closeStore();
+        }
+    }
+
+    /**
+     * A reading that still runs may hold the store for many seconds. Then the end of the process ends it: nothing of
+     * it is stored, and the next start reads the source again.
+     */
+    private void closeStore() {
+        if (runner.threads.isTerminated()) {
             store.close();
+            return;
+        }
+        try {
+            Thread.ofPlatform().daemon().name("close-store").start(store::close).join(PATIENCE);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 }

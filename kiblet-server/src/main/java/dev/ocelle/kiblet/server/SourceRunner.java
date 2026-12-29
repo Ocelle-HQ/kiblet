@@ -109,18 +109,24 @@ final class SourceRunner implements AutoCloseable {
                 }
             } catch (SourceFailed e) {
                 failed(e.failure(), e.getMessage());
-                boolean overALimit = e.failure() == Failure.TOO_MUCH || e.failure() == Failure.TOO_SLOW;
-                if (overALimit && source.every().compareTo(AFTER_A_LIMIT) < 0) {
-                    return AFTER_A_LIMIT;
+                if (e.failure() == Failure.TOO_MUCH || e.failure() == Failure.TOO_SLOW) {
+                    return afterALimit();
                 }
             } catch (StoreFailed e) {
                 // The source is not to blame, and the same revision is read again.
                 notStored(e);
+            } catch (OutOfMemoryError e) {
+                failed(Failure.TOO_MUCH, "Java does not have enough memory to compare this folder.");
+                return afterALimit();
             } catch (Throwable e) {
                 // Only the kind: the message of anything unexpected is not known to be free of a key.
                 failed(Failure.OTHER, e.getClass().getSimpleName());
             }
             return source.every();
+        }
+
+        private Duration afterALimit() {
+            return source.every().compareTo(AFTER_A_LIMIT) < 0 ? AFTER_A_LIMIT : source.every();
         }
 
         private void failed(Failure failure, String why) {

@@ -130,7 +130,7 @@ class PackagedSourceTest {
         // Not an assertion at each try: its message would hold the whole log every time.
         await().alias(line).atMost(Duration.ofSeconds(30)).until(() -> {
             try (var files = Files.list(logs)) {
-                for (var file : files.toList()) {
+                for (var file : files.filter(Files::isRegularFile).toList()) {
                     if (!new String(Files.readAllBytes(file), UTF_8).contains(line)) {
                         return false;
                     }

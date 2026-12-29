@@ -8,6 +8,7 @@ import static org.awaitility.Awaitility.await;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.server.SourceRunner.Watched;
 import dev.ocelle.kiblet.store.sqlite.SqliteStore;
@@ -21,8 +22,11 @@ import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -219,6 +223,35 @@ class SourceWiringTest {
         context.close();
 
         assertThat(stopping).containsExactly(true);
+    }
+
+    /** A full folder is compared for up to 20 seconds, and containers are killed after 10. */
+    @Test
+    void aReadingThatHoldsTheStoreDoesNotHoldUpTheEnd() throws Exception {
+        var context = start();
+        var configuration = context.getBean(StoreConfiguration.class);
+        var held = new CountDownLatch(1);
+        var goOn = new AtomicBoolean();
+        var reading = configuration.runner.threads.submit(() -> configuration.store.change(
+                new SourceKey("team", "/team", "main", ".", Optional.empty()), changes -> {
+                    held.countDown();
+                    // As a comparison, it does not look whether it is interrupted.
+                    var end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+                    while (!goOn.get() && System.nanoTime() < end) {
+                        Thread.onSpinWait();
+                    }
+                    return null;
+                }));
+        try {
+            held.await();
+            context.close();
+            assertThat(reading.isDone()).isFalse();
+        } finally {
+            goOn.set(true);
+        }
+        // Refused while the store is open.
+        await().atMost(Duration.ofSeconds(30)).ignoreExceptions()
+                .untilAsserted(() -> SqliteStore.open(temp.resolve("kiblet.db")).close());
     }
 
     @Test

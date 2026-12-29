@@ -261,6 +261,22 @@ class SourceRunnerTest {
         });
     }
 
+    /** The memory is not used up here: the test only throws what Java would throw. */
+    @Test
+    void tooLittleMemoryCountsAsOverALimit(CapturedOutput output) {
+        run(watched("team", known -> {
+            throw new OutOfMemoryError("made-up-secret");
+        }));
+
+        await().untilAsserted(() -> {
+            assertThat(lines(output, "team")).containsExactly("Source team: cannot be read: TOO_MUCH, "
+                    + "Java does not have enough memory to compare this folder.");
+            assertThat(runner.threads.getQueue()).singleElement().satisfies(next -> assertThat(
+                    ((Delayed) next).getDelay(TimeUnit.MINUTES)).isBetween(58L, 60L));
+        });
+        assertThat(view("team").failure()).contains(Failure.TOO_MUCH);
+    }
+
     @Test
     void aSourceThatHangsHoldsUpNoOther(CapturedOutput output) {
         write("0001.md", Repositories.record(1, "active", "Logs are plain text."));

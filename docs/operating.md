@@ -1,14 +1,16 @@
 # Running Kiblet
 
-This page tells you where Kiblet keeps its data, how to make a backup and bring it back, and what to do when Kiblet refuses something.
+This page tells you where Kiblet keeps its data, how to make a backup and bring it back, and what to do when Kiblet refuses something. [Who may use Kiblet](access.md) tells you how to sign in, give agents keys and put Kiblet behind a proxy.
 
 You need Java 25 and the file `kiblet-server.jar`. `./gradlew verify` builds it into `kiblet-server/build/libs/`. Run the commands on this page as the same user that runs the server: nobody else can read Kiblet's files.
 
-Kiblet has no way yet to add rules from outside the program. You can already run it, back it up and restore it. It can also follow your decision records: see [Sources](sources.md).
+Kiblet has no way yet to add rules from outside the program. You can already run it, sign in, make projects and keys, back it up and restore it. It can also follow your decision records: see [Sources](sources.md).
 
 ## Where the data is
 
-Without a storage adapter, all data is in one file, the database. With a [storage adapter](adapters.md), the data is elsewhere: `backup` and `restore` are for SQLite only, and a change of `kiblet.store` moves no data.
+Without a storage adapter, the rules and projects are in one file, the database. With a [storage adapter](adapters.md), they are elsewhere: `backup` and `restore` are for SQLite only, and a change of `kiblet.store` moves no data.
+
+The owner account, the sign-ins and the keys of agents are in a second file, the **access file**, with every adapter. It is not in a backup.
 
 By default the database is `kiblet.db` in the folder where you start the server:
 
@@ -34,16 +36,21 @@ Beside the database you may see other files:
 - `kiblet.db.lock` keeps a second server out. Leave it there.
 - `kiblet.db-journal` appears while a change is stored. After a crash it can stay. It is part of the database: never delete it, and keep it with `kiblet.db`.
 - `kiblet.db.new` and `kiblet.db.new-journal` can stay after a first start or a restore that was cut off. Kiblet removes them itself.
+- `kiblet-access.db` is the access file. Its name is the name of the database without `.db`, with `-access.db` added, unless the setting `kiblet.access-file` names another. It has files of its own beside it, such as `kiblet-access.db.lock` and `kiblet-access.db-journal`; treat them like those of the database.
+
+**Never give two servers the same access file**, and never delete or move it while the server runs.
 
 ### Move the database
 
 1. Stop the server.
-2. Move the database into a new folder, with every file whose name starts with `kiblet.db`. `kiblet.db-journal` must go with it when it is there. Do not rename the files.
+2. Move the database and the access file into a new folder, with every file whose name starts with `kiblet.db` or `kiblet-access.db`. A `-journal` file must go with its file when it is there. Do not rename the files.
 
 ```bash
 mkdir moved &&
-mv data/kiblet.db* moved/
+mv data/kiblet.db* data/kiblet-access.db* moved/
 ```
+
+If you have no access file yet, leave that part out. If the setting `kiblet.access-file` names it, it stays where the setting says.
 
 If `mkdir` says that the folder exists, choose another name in both lines: a folder that is already there could hold a database, and `mv` would replace it.
 
@@ -70,6 +77,7 @@ The first name is the database, the second the new backup. When the command says
 Know this about backups:
 
 - **A backup is not encrypted.** Whoever can read the file can read all your rules, private projects included.
+- A backup holds **no owner account, sign-in or key**. On a new computer you make them again, as described in [Who may use Kiblet](access.md#first-start). A copy of the whole folder or computer does hold them, see [Backups and copies](access.md#backups-and-copies).
 - Each backup carries a checksum. It finds damage, for example from a bad disk or a transfer that broke off. It does **not** find a change that someone made on purpose. Keep backups where only trusted people can write.
 - The backup folder needs hard links. Many USB sticks and some network drives have none. Make the backup on a local disk, then copy the finished file there.
 - A backup on the same disk as the database is lost together with it. Copy backups to another place.
@@ -88,6 +96,8 @@ A restore brings a backup back. It works only where there is no database, so it 
 - A project that you made private is public again.
 - What Kiblet noticed in your [sources](sources.md) since the backup is gone, with the answers to questions and the marks "dealt with". A restored Kiblet reports again what it had noticed after the backup.
 
+A restore does not change the access file: the password, the sign-ins and the keys stay as they are now. **After a restore, look through the [keys](access.md#a-key) of each project.** Never put back an old access file.
+
 To restore into a new folder:
 
 ```bash
@@ -100,8 +110,10 @@ The first name is the backup, the second the database to make. The command tells
 When it says `Restored`, start the server with that database:
 
 ```bash
-java -jar kiblet-server.jar --kiblet.database=restored/kiblet.db
+java -jar kiblet-server.jar --kiblet.database=restored/kiblet.db --kiblet.access-file=kiblet-access.db
 ```
+
+The second setting names the access file that you used so far. Without it the server looks beside the restored database, finds none, and starts with no owner account and no keys. Give the commands `make-owner` and `new-password` the same two settings.
 
 To restore over the database you use now:
 
@@ -113,7 +125,7 @@ mkdir old-1 &&
 mv kiblet.db* old-1/
 ```
 
-This moves every file whose name starts with `kiblet.db`: the database and the files that belong beside it. **Use a new folder for every restore**, or the files of an older one would be replaced. If `mkdir` says that the folder exists, nothing was moved: take the next number, `old-2`, in both lines.
+This moves every file whose name starts with `kiblet.db`: the database and the files that belong beside it. The access file stays where it is. **Use a new folder for every restore**, or the files of an older one would be replaced. If `mkdir` says that the folder exists, nothing was moved: take the next number, `old-2`, in both lines.
 
 3. Restore:
 
@@ -133,13 +145,27 @@ A restore unpacks the whole database first. It needs that much free space for a 
 - Power cut: Kiblet asks the disk to store every change before it answers. Our tests can kill the program, but no test of ours can prove what a disk does when the power goes. Some disks report that data is stored before it is. On macOS, one step of SQLite does not ask the disk to empty its cache, so a power cut just after an answer can still undo that one change. Kiblet was not tried on macOS.
 - A full disk: a change usually fails at the very end. Then Kiblet cannot tell whether it was stored, and refuses everything until you restart it. Free some space, restart the server, and look whether the change is there.
 
+## Is Kiblet well?
+
+```bash
+curl http://127.0.0.1:8080/actuator/health
+```
+
+The answer is `{"status":"UP"}`, or `503` with `{"status":"DOWN"}`. `UP` means that the database (or the storage of your adapter) and the access file answered a short question. Kiblet asks them at most once in 10 seconds. If they take more than 3 seconds, for example while a large [source](sources.md) is compared, you get the last answer; after a minute it is `DOWN`. The log says why it is `DOWN`, in a line that starts with `Health is DOWN:`.
+
+**Health does not find all damage, and it is no replacement for backups.**
+
+A request can also answer `503` with `"code":"storage-failed"`: the database or the access file failed, and the log has the cause. If it does not go away, start the server again.
+
 ## When Kiblet refuses
 
-A refusal names the file and says what is wrong. A command prints one line and ends with exit code 1. A server does not start, and the message is the last thing it prints. Wrong use of a command prints the three ways to call Kiblet, with exit code 2.
+A refusal names the file or the setting and says what is wrong. A command prints one line and ends with exit code 1. A server does not start, and the message is the last thing it prints. Wrong use of a command prints the five ways to call Kiblet, with exit code 2.
 
 In the messages below, `<file>`, `<folder>` and `<number>` stand for what Kiblet prints.
 
 ### At a server start, a backup or a restore
+
+A message about a database can also be about the access file: look at the name it starts with.
 
 | Kiblet says | What to do |
 |---|---|
@@ -158,6 +184,31 @@ In the messages below, `<file>`, `<folder>` and `<number>` stand for what Kiblet
 | `<file>: there is no folder <folder>. Make it first.` | Make the folder. If it is there and its name has letters with accents, set a UTF-8 character set, for example `LC_ALL=C.UTF-8`. |
 | `<file>: something else made this file just now. It was left as it is.` | Another program is writing in that folder. Look at the file, then try again. |
 | `<file>: this computer cannot use this file name. If it has letters with accents, set a UTF-8 character set, for example LC_ALL=C.UTF-8.` | Do as it says, or use a name with plain letters only. |
+| `<file>: this is not a Kiblet access file. It was left as it is.` | Check `kiblet.access-file`. It must not name the database or another file. |
+| `<file>: this file was in use for 10 seconds. ...` | Try again. If it stays, `kiblet.access-file` names the database of a running server: name another file. |
+
+### Settings that stop a server start
+
+| Kiblet says | What to do |
+|---|---|
+| `kiblet.origins: '<value>' is not the origin of a web page ...` | Write it as the message shows, see [Web pages as apps](access.md#web-pages-as-apps). |
+| `kiblet.proxies: '<value>' is not the address of a proxy, ...` | Give an address or a network such as `192.0.2.0/24`. A network with `/0` is refused. |
+| `The settings server.tomcat.remoteip.* and server.forward-headers-strategy cannot be used with Kiblet. ...` | Remove them and name your proxies in `kiblet.proxies`. |
+| `Kiblet cannot be started with server.http2.enabled. ...` | Remove the setting. The proxy can speak HTTP/2. |
+| `... has a ${...} in its value that cannot be replaced.` | Kiblet reads `${...}` as the name of another setting. Set that one, or give the value without it. |
+
+### At `make-owner` and `new-password`
+
+| Kiblet says | What to do |
+|---|---|
+| `The password is asked on a terminal, and there is none here. ...` | Run it in a terminal. In a container use `docker exec -it`. |
+| `<file>: there is an owner account already. new-password sets a new password.` | Use `new-password`. |
+| `<file>: there is no owner account here. ...` | Check the settings and the folder. If they are right, use `make-owner`. |
+| `<file>: this file belongs to the account <name>. Run the command under that one.` | Run it under that account. |
+| `The password needs at least 15 characters and at most 72 bytes.` | Choose such a password. |
+| `The two passwords are not the same. ...` | Type the same one twice. |
+| `The name is longer than 100 characters.`, `The name has a character that cannot be used: ...`, `The name has nothing in it that can be seen.` | Type another name. |
+| `Not every letter that was typed could be read. ...` | Set a UTF-8 character set, for example `LC_ALL=C.UTF-8`. |
 
 ### At a backup
 

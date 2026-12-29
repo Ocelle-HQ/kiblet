@@ -34,7 +34,7 @@ A second source is `kiblet.sources[1]`, and so on.
 | `kiblet.sources[0].address` | `https://host/path`, or the full path of a repository on this computer. No user, key, `?` or `#` in it. | needed |
 | `kiblet.sources[0].branch` | The branch to read. Kiblet reads no other branch and no pull request. | needed |
 | `kiblet.sources[0].folder` | The folder in the repository, with `/`. `.` is the whole repository. | needed |
-| `kiblet.sources[0].project` | The project that gets the reports, or `all`. It may not exist yet. | needed |
+| `kiblet.sources[0].project` | The project that gets the reports, or `all`. It may not exist yet; [Who may use Kiblet](access.md#sign-in-make-a-project-and-a-key) shows how to make one. | needed |
 | `kiblet.sources[0].public-projects` | `true`: public projects get the reports too. This also holds for older ones. | `false` |
 | `kiblet.sources[0].key` | The key that reads the repository. Only with `https`. | no key |
 | `kiblet.sources[0].key-file` | A file with the key, instead of `key`. It is read at every reading, so a new key needs no restart. | no file |
@@ -171,7 +171,7 @@ While a source cannot be read, nothing that is known of it changes, and the othe
 | `REFUSED` | The host wants a key, or does not accept yours. |
 | `MOVED` | The host sends Kiblet elsewhere, which it does not follow. Set the new address. |
 | `NO_BRANCH`, `NO_FOLDER` | Check the branch and the folder. |
-| `TOO_MUCH` | The repository or the folder is over a limit, see below. Kiblet tries again after one hour, or after `every` if that is longer, and at each start. |
+| `TOO_MUCH` | The repository or the folder is over a limit, or needs more memory than Java has, see below. Kiblet tries again after one hour, or after `every` if that is longer, and at each start. |
 | `TOO_SLOW` | The reading took longer than `kiblet.source-fetch.time`. Kiblet tries again as after `TOO_MUCH`. |
 | `OTHER` | Anything else. With `KeyFileNotReadable` in the line, the file of `key-file` is not there or cannot be read. |
 
@@ -182,9 +182,10 @@ While a source cannot be read, nothing that is known of it changes, and the othe
 - Repositories with SHA-256 are not read. Another repository that is linked in is not read. A symbolic link is not followed.
 - A folder may hold 2,000 `.md` files of 256 KiB each and 32 MiB together. A larger file gets a message. More files, more text, or a path over 4,096 bytes stop the whole reading.
 - Over HTTPS one fetch may bring 1,000,000 objects (files, folders and commits), none larger than 100 MB. This counts for the whole repository, also outside the folder.
-- A full folder needs memory: one of 31 MiB passed with 1 GiB (`java -Xmx1g -jar kiblet-server.jar`).
-- At the start and after each commit on the branch, Kiblet compares all records with what it knows, and other requests wait. With 100 records that took under a second, with a full folder in which everything had changed 20 seconds on a busy machine. There is no fixed upper limit.
-- A repository on this computer is only read: Kiblet sees what is committed. If files in it are pipes, or it is on a network folder that does not answer, its reading can hang for ever. Kiblet reads up to four sources at a time, so up to three such sources stop no other. While a source hangs, the server takes up to ten seconds to stop. `docker stop` ends it by force after ten seconds, so give it more time, for example `docker stop -t 30`.
+- A reading needs memory of Java (the heap, by default a quarter of the memory of the computer). Small folders do not matter: four with 1.6 MB each passed with 64 MB. A folder with 2,000 files and about 30 MB passed the first time with 256 MB, and with 320 MB when every file had changed. Four of them at once passed with 1 GB, not with 768 MB. Kiblet leaves half of the heap to the readings when it has a source, and the other half to connections. So give it 1 GB for one full folder (`java -Xmx1g -jar kiblet-server.jar`) and 2 GB for four.
+- With too little memory, a reading ends with `TOO_MUCH`, or it takes minutes while other requests wait. If many visitors connect at the same time, and seldom without them, the server itself can run out of memory. Then it ends with a message, and systemd or Docker starts it again if you set it up as in [Access](access.md#first-start).
+- At the start and after each commit on the branch, Kiblet compares all records with what it knows, and other requests wait. With 100 records that took under a second, with a full folder in which everything had changed 20 seconds on a busy machine. There is no fixed upper limit. If you stop the server meanwhile, nothing of it is stored, and the next start does it again.
+- A repository on this computer is only read: Kiblet sees what is committed. If files in it are pipes, or it is on a network folder that does not answer, its reading can hang for ever. Kiblet reads up to four sources at a time, so up to three such sources stop no other. While a source hangs or a large folder is compared, the server takes up to nine seconds to stop. `docker stop` ends it by force after ten, so on a slow computer give it more time, for example `docker stop -t 30`.
 - While git packs such a repository, one reading may fail, and the next is right.
 
 ## The folder for copies

@@ -130,7 +130,7 @@ For a package of your own, change the folders, the `package` line of every copie
 - The class is public and has a public constructor without parameters.
 - The name has 1 to 63 characters, only `a-z`, `0-9` and hyphens, with a letter or digit first and last. It is always the same. `sqlite` is taken.
 - The constructor and `name()` do nothing else: no file, no connection, no thread. An adapter does nothing before it is opened. Kiblet calls both for every adapter it finds, also for one that is not chosen.
-- `open` is called once, and only for the chosen adapter. It returns a store that is ready, or throws. Kiblet closes the store when it ends.
+- `open` is called once, and only for the chosen adapter. It returns a store that is ready, or throws. Kiblet closes the store when it ends. If a source is still read then, the process waits only a second for `close`.
 - `open` and the store's `close` must come to an end, also when the network does not answer: give connections a time limit. While one of them hangs, the server does not react to a normal stop, and the operator has to kill it.
 
 ### The store
@@ -309,7 +309,7 @@ To upgrade an adapter, stop the server, **empty the folder first** (`rm adapters
 
 `kiblet.store` covers the rules, their history, what Kiblet noticed in the records of sources with the answers and marks, and whatever else Kiblet keeps through the storage port. **A change of it moves no data:** the server then shows what is in the other storage. Your old data stays where it was.
 
-Data outside the storage port, such as an owner's account later on, stays in a file of its own with every adapter and is not in a backup.
+The owner account, the sign-ins and the keys of agents are not kept through the storage port. With every adapter they are in the access file, a file of its own that is not in a backup. It is beside the file that `kiblet.database` names (by default `kiblet-access.db` in the folder where you start the server), also when an adapter does not use that database. So that folder must exist and be writable, or `kiblet.access-file` must name another place. See [Who may use Kiblet](access.md#the-access-file).
 
 **`backup` and `restore` are for SQLite only** ([Running Kiblet](operating.md#backup)). They read neither of the two settings. With another adapter, use the backup tools of your storage. A `kiblet.db` left from before is not what the server uses.
 
