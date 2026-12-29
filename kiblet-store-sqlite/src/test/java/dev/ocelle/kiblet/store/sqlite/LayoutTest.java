@@ -43,6 +43,11 @@ class LayoutTest {
                 ? resource("layout/" + file) : resource("/layouts/" + file.substring(5)));
     }
 
+    /** The layout before there were sources. */
+    static Layout withoutSources() {
+        return new Layout(realFiles().subList(0, 1), file -> resource("layout/" + file));
+    }
+
     private static List<String> realFiles() {
         return resource("layout/files.txt").lines().toList();
     }

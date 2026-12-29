@@ -28,6 +28,12 @@ public interface OwnerView {
     List<Rule> rules();
 
     /**
+     * Shared: every source that has an entry or a state, each as {@link SourceChanges#known()} gives it, in no promised
+     * order; the core sorts.
+     */
+    List<KnownSource> sources();
+
+    /**
      * Shared: every entry once, complete, in the order added.
      */
     List<Entry> history();

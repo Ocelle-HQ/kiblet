@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core;
 
+import dev.ocelle.kiblet.core.source.Source;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Store;
 import java.time.InstantSource;
+import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -16,16 +20,42 @@ public final class Kiblet {
     private final Store store;
     private final InstantSource clock;
     private final Supplier<UUID> ids;
+    private final Records records;
 
     /**
+     * Without sources.
+     *
      * @param clock gives the time of each entry; it is cut to milliseconds
      * @param ids gives identifiers that were never used before and cannot be guessed. One is taken for each new
      *     version; for a new rule one is taken for the rule first. A refused proposal takes none.
      */
     public Kiblet(Store store, InstantSource clock, Supplier<UUID> ids) {
+        this(store, clock, ids, List.of());
+    }
+
+    /**
+     * As the other one, with the sources that are configured now. Reports and questions of any other source are not
+     * shown. An identifier is taken for each entry about a record, and one for each new question.
+     *
+     * @throws IllegalArgumentException if two sources have the same key
+     */
+    public Kiblet(Store store, InstantSource clock, Supplier<UUID> ids, Collection<Source> sources) {
         this.store = Objects.requireNonNull(store, "store");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.ids = Objects.requireNonNull(ids, "ids");
+        this.records = new Records(sources);
+    }
+
+    /**
+     * The desk where the readings of a source come in.
+     *
+     * @throws Refused {@code UnknownSource} if the source is not configured
+     */
+    public ReadingDesk forSource(SourceKey source) {
+        if (!records.has(source)) {
+            throw new Refused(new Reason.UnknownSource(source));
+        }
+        return new ReadingDesk(store, clock, ids, source);
     }
 
     /**
@@ -38,7 +68,7 @@ public final class Kiblet {
      */
     public ProjectDesk forProject(ProjectId project, Identity by) {
         TextRules.check(by);
-        return new ProjectDesk(store, clock, ids, project, by);
+        return new ProjectDesk(store, clock, ids, records, project, by);
     }
 
     /**
@@ -50,6 +80,6 @@ public final class Kiblet {
     public OwnerDesk forOwner(Identity by) {
         var owner = new Owner(by);
         TextRules.check(by);
-        return new OwnerDesk(store, clock, ids, owner);
+        return new OwnerDesk(store, clock, ids, records, owner);
     }
 }

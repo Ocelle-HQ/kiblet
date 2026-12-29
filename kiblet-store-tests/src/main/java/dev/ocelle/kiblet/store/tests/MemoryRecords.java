@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.store.tests;
+
+import dev.ocelle.kiblet.core.Answer;
+import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.QuestionId;
+import dev.ocelle.kiblet.core.source.SourceKey;
+import dev.ocelle.kiblet.core.store.KnownRecord;
+import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.Mark;
+import dev.ocelle.kiblet.core.store.Noticed;
+import dev.ocelle.kiblet.core.store.SourceState;
+import dev.ocelle.kiblet.core.store.VisibleReport;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/** What {@link MemoryStore} keeps about sources, in the order stored, and the views of it. */
+final class MemoryRecords {
+
+    sealed interface Kept {}
+
+    /** An entry; with an answer if the owner's answer made it. */
+    record Entered(SourceKey source, Instant at, Noticed entry, Optional<Answer> answer) implements Kept {}
+
+    record Stated(SourceKey source, SourceState state) implements Kept {}
+
+    record Marked(EntryId report, Mark mark) implements Kept {}
+
+    private MemoryRecords() {}
+
+    static List<KnownSource> sources(List<Kept> kept) {
+        var keys = new LinkedHashSet<SourceKey>();
+        for (var item : kept) {
+            if (item instanceof Entered entered) {
+                keys.add(entered.source());
+            } else if (item instanceof Stated stated) {
+                keys.add(stated.source());
+            }
+        }
+        return keys.stream().map(key -> known(kept, key)).toList().reversed();
+    }
+
+    static KnownSource known(List<Kept> kept, SourceKey key) {
+        Optional<SourceState> state = Optional.empty();
+        var newest = new LinkedHashMap<Integer, Noticed>();
+        var reported = new HashMap<Integer, Entered>();
+        var asked = new HashMap<QuestionId, Instant>();
+        var answers = new HashMap<Integer, Map<QuestionId, Answer>>();
+        for (var item : kept) {
+            if (item instanceof Stated stated && stated.source().equals(key)) {
+                state = Optional.of(stated.state());
+            } else if (item instanceof Entered entered && entered.source().equals(key)) {
+                var entry = entered.entry();
+                newest.put(entry.number(), entry);
+                if (entry.report().isPresent()) {
+                    reported.put(entry.number(), entered);
+                }
+                entry.question().ifPresent(question -> asked.putIfAbsent(question, entered.at()));
+                entered.answer().ifPresent(answer -> answers
+                        .computeIfAbsent(entry.number(), number -> new HashMap<>())
+                        .put(entry.question().orElseThrow(), answer));
+            }
+        }
+        var records = newest.entrySet().stream()
+                .map(record -> {
+                    var last = Optional.ofNullable(reported.get(record.getKey()));
+                    var report = last.map(Entered::entry);
+                    return new KnownRecord(record.getValue(), report, last.map(Entered::at),
+                            record.getValue().question().map(asked::get),
+                            answers.getOrDefault(record.getKey(), Map.of()),
+                            report.map(entry -> marks(kept, entry.id())).orElse(List.of()));
+                })
+                .toList();
+        return new KnownSource(key, state, records.reversed());
+    }
+
+    static List<VisibleReport> reports(List<Kept> kept, ProjectId asker) {
+        var reports = new ArrayList<VisibleReport>();
+        for (var source : sources(kept)) {
+            if (source.key().project().map(asker::equals).orElse(true)) {
+                for (var record : source.records()) {
+                    record.reported().ifPresent(reported -> reports.add(new VisibleReport(source.key(), reported,
+                            record.newest(), record.marks().stream()
+                                    .anyMatch(mark -> mark.project().map(asker::equals).orElse(true)))));
+                }
+            }
+        }
+        return reports;
+    }
+
+    /** A second mark of the same asker changes nothing. */
+    static void mark(List<Kept> kept, EntryId report, Mark mark) {
+        if (kept.stream().noneMatch(item -> item instanceof Entered entered && entered.entry().id().equals(report))) {
+            throw new IllegalArgumentException("there is no such entry to mark");
+        }
+        if (marks(kept, report).stream().noneMatch(other -> other.project().equals(mark.project()))) {
+            kept.add(new Marked(report, mark));
+        }
+    }
+
+    private static List<Mark> marks(List<Kept> kept, EntryId report) {
+        var marks = new ArrayList<Mark>();
+        for (var item : kept) {
+            if (item instanceof Marked marked && marked.report().equals(report)) {
+                marks.add(marked.mark());
+            }
+        }
+        return marks.reversed();
+    }
+}

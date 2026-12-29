@@ -22,7 +22,7 @@ The example below is named `acme`. It takes its store from [`examples/memory-sto
 mkdir -p acme-store/src/main/java/com/example/memorystore
 mkdir -p acme-store/src/main/resources/META-INF/services
 mkdir -p acme-store/src/test/java/com/example/memorystore
-cp kiblet/examples/memory-store/src/main/java/com/example/memorystore/{History,RuleBook,Projects,OwnerSide,ProjectSide,ExampleStore}.java \
+cp kiblet/examples/memory-store/src/main/java/com/example/memorystore/{Memory,Records,RuleBook,Projects,OwnerSide,ProjectSide,SourceSide,ExampleStore}.java \
   acme-store/src/main/java/com/example/memorystore/
 ```
 
@@ -112,7 +112,7 @@ public final class AcmeAdapter implements StoreAdapter {
     public Store open(Function<String, Optional<String>> settings) {
         LoggerFactory.getLogger(AcmeAdapter.class)
                 .warn("The adapter acme keeps its data in memory: everything is gone when the server ends.");
-        return new ExampleStore(new History());
+        return new ExampleStore(new Memory());
     }
 }
 ```
@@ -135,13 +135,13 @@ For a package of your own, change the folders, the `package` line of every copie
 
 ### The store
 
-`Store` is Kiblet's storage port: the interface between Kiblet and whatever keeps the data. Its history is a list of entries. A call to `ask` reads through a view, and a call to `change` reads and adds entries. A view for the owner shows everything, a view for a project only what that project may see. The store does not check who may do what; Kiblet does that.
+`Store` is Kiblet's storage port: the interface between Kiblet and whatever keeps the data. Its history is a list of entries. A call to `ask` reads through a view, and a call to `change` reads and adds entries. Beside the history it keeps what Kiblet has noticed in the records of its sources ([`Records`](../examples/memory-store/src/main/java/com/example/memorystore/Records.java) in the example): a `change` with the key of a source reads and adds only that, and the owner and the projects add answers and marks. A view for the owner shows everything, a view for a project only what that project may see. The store does not check who may do what; Kiblet does that.
 
-The comments of `Store`, `OwnerView` and `ProjectView` are the contract. An editor that loads your build shows them, from the source jars in the kit. Without one:
+The comments of `Store` and of the views and records that it names are the contract. An editor that loads your build shows them, from the source jars in the kit. Without one:
 
 ```bash
 unzip -p kiblet/build/adapter-kit/libraries/dev/ocelle/kiblet/kiblet-core/*/*-sources.jar \
-  'dev/ocelle/kiblet/core/store/*'
+  'dev/ocelle/kiblet/core/store/*' 'dev/ocelle/kiblet/core/source/*'
 ```
 
 The example's `ExampleStore` shows the smallest way to keep them, apart from what memory cannot do.
@@ -161,7 +161,7 @@ The operator can give it as an argument (`--acme.url=...`), in the environment (
 
 ### The shared tests
 
-Two classes test a store. Extend both. Each asks you for `newPlace()`: a new, empty place to keep data, given as a supplier. Each `get()` opens a store at that same place, so a second one finds the data of the first. `StoreContract` closes the first store before it opens the next, so an `open` that refuses a second server passes. The random histories call `newPlace()` from several threads and use the places side by side, so two places share nothing.
+Three classes test a store. Extend all three. Each asks you for `newPlace()`: a new, empty place to keep data, given as a supplier. Each `get()` opens a store at that same place, so a second one finds the data of the first. `StoreContract` and `SourceRecordsContract` close the first store before it opens the next, so an `open` that refuses a second server passes. The random histories call `newPlace()` from several threads and use the places side by side, so two places share nothing.
 
 `acme-store/src/test/java/com/example/memorystore/AcmeStoreTest.java`:
 
@@ -176,8 +176,27 @@ class AcmeStoreTest extends StoreContract {
 
     @Override
     protected Supplier<Store> newPlace() {
-        var history = new History();
-        return () -> new ExampleStore(history);
+        var memory = new Memory();
+        return () -> new ExampleStore(memory);
+    }
+}
+```
+
+`acme-store/src/test/java/com/example/memorystore/AcmeSourceRecordsTest.java`, for what a store keeps about sources:
+
+```java
+package com.example.memorystore;
+
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.store.tests.SourceRecordsContract;
+import java.util.function.Supplier;
+
+class AcmeSourceRecordsTest extends SourceRecordsContract {
+
+    @Override
+    protected Supplier<Store> newPlace() {
+        var memory = new Memory();
+        return () -> new ExampleStore(memory);
     }
 }
 ```
@@ -195,12 +214,12 @@ class AcmeRandomHistoriesTest extends RandomHistories {
 
     @Override
     protected Supplier<Store> newPlace() {
-        return () -> new ExampleStore(new History());
+        return () -> new ExampleStore(new Memory());
     }
 }
 ```
 
-The random histories open each place only once, so they do not find a store that forgets its data when it is opened again. `StoreContract` does. When a random history fails, it prints a seed; add `-Pseed=<number>` to repeat it.
+The random histories open each place only once, so they do not find a store that forgets its data when it is opened again. `StoreContract` does. They do not touch sources. When a random history fails, it prints a seed; add `-Pseed=<number>` to repeat it.
 
 What the port promises, and who checks it:
 
@@ -214,6 +233,15 @@ What the port promises, and who checks it:
 | A view is what the entries so far give, as `OwnerView` describes it. The history holds every entry once, complete, in the order added. | shared tests |
 | Text comes back exactly as given, except an unpaired surrogate (a broken character), and times to the millisecond. The store returns what it has stored, even if Kiblet's rules for new text would refuse it today. | shared tests |
 | A project sees exactly the rules that have a version for it or for all projects, and of each only those versions. The three yes-or-no facts of a rule are about the whole rule, as `ProjectView` says. | shared tests |
+| A reading sees and stores only what is kept about its own source. Sources whose keys differ in any part share nothing. | shared tests |
+| Of each record the owner and a reading see the last entry added, the last one with a report, every answer it ever got and the marks of that report; of each source the last state. | shared tests |
+| They also see the time of the entry with the report, and the time at which the question of the last entry was first asked. | shared tests |
+| A project sees the last report of each record of its own sources and of those for all projects. A report is dealt with if this project or the owner marked it; no other project's mark shows. | shared tests |
+| An answer is stored together with its entry. A second mark of the same asker changes nothing. | shared tests |
+| Nothing kept about sources adds to the history or changes a rule. | shared tests |
+| Every entry about a record is kept, also an older one that no view gives any more. | **you** |
+| A question of a project does not read what cannot concern it, so it takes no longer because other projects have more. | **you** |
+| Entries about records, states, answers and marks are kept in the same storage as the history, the one that `kiblet.store` names. | **you** |
 | When `change` has returned, the change survives a killed process and a power cut. A store that cannot promise this says so. | **you** |
 | If storage fails, the caller gets `StoreFailed` and nothing was stored, even if the function caught the failure and went on; every later use of the view in that call throws `StoreFailed` too. Only if the store cannot tell, `outcomeUnknown()` is true; then it refuses every later call with `StoreFailed` until it is opened again. | **you** |
 | If two servers can reach the same storage, `open` refuses the second, or the port's promises hold across both. | **you** |
@@ -279,7 +307,7 @@ To upgrade an adapter, stop the server, **empty the folder first** (`rm adapters
 
 ### What the setting covers
 
-`kiblet.store` covers the rules, their history, and whatever else Kiblet keeps through the storage port. **A change of it moves no data:** the server then shows what is in the other storage. Your old data stays where it was.
+`kiblet.store` covers the rules, their history, what Kiblet noticed in the records of sources with the answers and marks, and whatever else Kiblet keeps through the storage port. **A change of it moves no data:** the server then shows what is in the other storage. Your old data stays where it was.
 
 Data outside the storage port, such as an owner's account later on, stays in a file of its own with every adapter and is not in a backup.
 

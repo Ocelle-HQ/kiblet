@@ -51,6 +51,7 @@ final class AdapterJar {
                     return question.apply(new ProjectView() {
                         public Optional<Project> project() { return Optional.empty(); }
                         public List<VisibleRule> rules() { return List.of(); }
+                        public List<VisibleReport> reports() { return List.of(); }
                     });
                 }
 
@@ -59,6 +60,7 @@ final class AdapterJar {
                         public List<Project> projects() { return List.of(); }
                         public List<Rule> rules() { return List.of(); }
                         public List<Entry> history() { return List.of(); }
+                        public List<KnownSource> sources() { return List.of(); }
                     });
                 }
 
@@ -67,6 +69,10 @@ final class AdapterJar {
                 }
 
                 public <T> T change(Owner asker, Function<OwnerChanges, T> change) {
+                    throw new UnsupportedOperationException();
+                }
+
+                public <T> T change(dev.ocelle.kiblet.core.source.SourceKey reader, Function<SourceChanges, T> change) {
                     throw new UnsupportedOperationException();
                 }
 

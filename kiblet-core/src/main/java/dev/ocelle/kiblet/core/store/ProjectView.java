@@ -21,4 +21,12 @@ public interface ProjectView {
      * versions left out. Rules and versions come in no promised order; the core sorts.
      */
     List<VisibleRule> rules();
+
+    /**
+     * Shared: each record that has a report, only of sources with the asker's project or with none. In no promised
+     * order; the core sorts.
+     * <p>Adapter: as for rules, it does not read what cannot concern the asker, so that the time of a reply does not
+     * show how much others have.
+     */
+    List<VisibleReport> reports();
 }

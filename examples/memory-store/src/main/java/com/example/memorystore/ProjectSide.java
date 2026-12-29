@@ -7,26 +7,32 @@ import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.Version;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
+import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
+import dev.ocelle.kiblet.core.store.VisibleReport;
 import dev.ocelle.kiblet.core.store.VisibleRule;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
-/** What one project reads and proposes, during one call. */
-record ProjectSide(List<Entry> entries, ProjectId asker) implements ProjectChanges {
+/** What one project reads, proposes and marks, during one call. */
+record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges {
 
     @Override
     public Optional<Project> project() {
-        return Projects.in(entries).stream().filter(project -> project.id().equals(asker)).findFirst();
+        return Projects.in(data.entries()).stream().filter(project -> project.id().equals(asker)).findFirst();
     }
 
     @Override
     public List<VisibleRule> rules() {
-        var book = new RuleBook(entries);
+        var book = new RuleBook(data.entries());
         return book.rules().stream()
                 .filter(rule -> rule.versions().stream().anyMatch(this::isForAsker))
                 .map(rule -> visible(rule, book.wasEverInForce(rule)))
@@ -36,7 +42,37 @@ record ProjectSide(List<Entry> entries, ProjectId asker) implements ProjectChang
     /** The entry names the project that called. */
     @Override
     public void propose(Instant at, Identity by, Act.Proposed proposed) {
-        entries.add(new Entry(at, by, Optional.of(asker), proposed));
+        data.entries().add(new Entry(at, by, Optional.of(asker), proposed));
+    }
+
+    /**
+     * The sources of other projects are left out before their records are read, so that the time of a reply does not
+     * show how much others have. A database asks only for the rows of the asker.
+     */
+    @Override
+    public List<VisibleReport> reports() {
+        return data.sources().entrySet().stream()
+                .filter(source -> source.getKey().project().map(asker::equals).orElse(true))
+                .flatMap(source -> reports(source.getKey(), source.getValue()))
+                .toList();
+    }
+
+    @Override
+    public void dealtWith(Instant at, Identity by, EntryId report) {
+        data.mark(report, new Mark(Optional.of(asker), by, at));
+    }
+
+    private Stream<VisibleReport> reports(SourceKey source, Records records) {
+        var newest = records.newest();
+        return records.reported().entrySet().stream()
+                .map(reported -> new VisibleReport(source, reported.getValue(), newest.get(reported.getKey()),
+                        isDealtWith(reported.getValue().id())));
+    }
+
+    /** A mark of the asker or of the owner. No other project's mark is looked at. */
+    private boolean isDealtWith(EntryId report) {
+        var marks = data.marks().getOrDefault(report, Map.of());
+        return marks.containsKey(Optional.of(asker)) || marks.containsKey(Optional.empty());
     }
 
     /** Only the versions for the asker are shown. The three facts are about the whole rule. */

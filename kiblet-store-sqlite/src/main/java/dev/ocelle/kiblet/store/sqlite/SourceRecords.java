@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.store.sqlite;
+
+import static dev.ocelle.kiblet.store.sqlite.SqliteStore.at;
+import static dev.ocelle.kiblet.store.sqlite.SqliteStore.insert;
+import static dev.ocelle.kiblet.store.sqlite.SqliteStore.read;
+import static dev.ocelle.kiblet.store.sqlite.SqliteStore.who;
+
+import dev.ocelle.kiblet.core.Answer;
+import dev.ocelle.kiblet.core.Identity;
+import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.Failure;
+import dev.ocelle.kiblet.core.source.QuestionId;
+import dev.ocelle.kiblet.core.source.SourceKey;
+import dev.ocelle.kiblet.core.store.KnownRecord;
+import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.Mark;
+import dev.ocelle.kiblet.core.store.Noticed;
+import dev.ocelle.kiblet.core.store.ReportKind;
+import dev.ocelle.kiblet.core.store.SourceChanges;
+import dev.ocelle.kiblet.core.store.SourceState;
+import dev.ocelle.kiblet.core.store.VisibleReport;
+import dev.ocelle.kiblet.store.sqlite.SqliteStore.Transaction;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/** What {@link SqliteStore} keeps about sources: writes and reads it inside the transaction of a call. */
+final class SourceRecords {
+
+    /** In the column {@code project}: a source for all projects, or a mark of the owner. */
+    private static final String NO_PROJECT = "";
+
+    /** For each record of a source its last entry and its last one with a report, in the order added. */
+    private static final String NEWEST_AND_REPORTED = """
+             FROM record_entry WHERE seq IN (
+                SELECT max(seq) FROM record_entry WHERE source = ?1 GROUP BY number
+                UNION ALL
+                SELECT max(seq) FROM record_entry WHERE source = ?1 AND report IS NOT NULL GROUP BY number)
+            ORDER BY seq""";
+
+    private SourceRecords() {}
+
+    record ForReader(Transaction transaction, SourceKey reader) implements SourceChanges {
+
+        @Override
+        public KnownSource known() {
+            return transaction.run(on -> {
+                var seq = find(on, reader);
+                return seq.isPresent() ? readSource(on, seq.get(), reader)
+                        : new KnownSource(reader, Optional.empty(), List.of());
+            });
+        }
+
+        @Override
+        public void noticed(Instant at, Noticed entry) {
+            add(transaction, at, reader, entry, null, null);
+        }
+
+        @Override
+        public void state(Instant at, SourceState state) {
+            transaction.run(on -> {
+                insert(on, "source_state (source, at, revision, read_since, failure, failing_since, messages)",
+                        findOrAdd(on, reader), at.toEpochMilli(), state.revision().orElse(null),
+                        state.readSince().map(Instant::toEpochMilli).orElse(null),
+                        state.failure().map(Failure::name).orElse(null),
+                        state.failingSince().map(Instant::toEpochMilli).orElse(null), state.messages());
+                return null;
+            });
+        }
+    }
+
+    // Writing
+
+    static void answer(Transaction transaction, SourceKey source, Noticed now, Answer answer) {
+        if (now.question().isEmpty()) {
+            throw new IllegalArgumentException("an answer needs an entry with a question");
+        }
+        add(transaction, answer.at(), source, now, answer.yes(), answer.by().name());
+    }
+
+    private static void add(Transaction transaction, Instant at, SourceKey source, Noticed entry, Boolean yes,
+            String answeredBy) {
+        transaction.run(on -> {
+            insert(on, "record_entry (id, source, number, at, file, revision, text, standings, report, question,"
+                            + " is_yes, answered_by)",
+                    entry.id().value().toString(), findOrAdd(on, source), entry.number(), at.toEpochMilli(),
+                    entry.file(), entry.revision(), entry.text(), entry.standings(),
+                    entry.report().map(ReportKind::name).orElse(null),
+                    entry.question().map(question -> question.value().toString()).orElse(null), yes, answeredBy);
+            return null;
+        });
+    }
+
+    /** A second mark of the same asker changes nothing. */
+    static void mark(Transaction transaction, EntryId report, Mark mark) {
+        transaction.run(on -> {
+            var entry = report.value().toString();
+            var project = text(mark.project());
+            if (read(on, "SELECT 1 FROM report_mark WHERE entry = ? AND project = ?", row -> true, entry, project)
+                    .isEmpty()) {
+                insert(on, "report_mark (entry, project, at, who, who_kind)", entry, project,
+                        mark.at().toEpochMilli(), mark.by().name(), mark.by().kind().name());
+            }
+            return null;
+        });
+    }
+
+    private static long findOrAdd(Connection on, SourceKey key) throws SQLException {
+        var found = find(on, key);
+        if (found.isPresent()) {
+            return found.get();
+        }
+        insert(on, "source (project, name, address, branch, folder)", text(key.project()), key.name(), key.address(),
+                key.branch(), key.folder());
+        return find(on, key).orElseThrow();
+    }
+
+    private static Optional<Long> find(Connection on, SourceKey key) throws SQLException {
+        return read(on, "SELECT seq FROM source WHERE project = ? AND name = ? AND address = ? AND branch = ?"
+                        + " AND folder = ?", row -> row.getLong("seq"),
+                text(key.project()), key.name(), key.address(), key.branch(), key.folder()).stream().findFirst();
+    }
+
+    private static String text(Optional<ProjectId> project) {
+        return project.map(ProjectId::value).orElse(NO_PROJECT);
+    }
+
+    // Reading. A few queries for each source; there are only a few sources.
+
+    static List<KnownSource> sources(Transaction transaction) {
+        return transaction.run(on -> {
+            var sources = new ArrayList<KnownSource>();
+            for (var source : readKeys(on, "").entrySet()) {
+                sources.add(readSource(on, source.getKey(), source.getValue()));
+            }
+            return sources;
+        });
+    }
+
+    /** Reads only what may concern the asker, so that the time of a reply does not show what others have. */
+    static List<VisibleReport> reports(Transaction transaction, ProjectId asker) {
+        return transaction.run(on -> {
+            var reports = new ArrayList<VisibleReport>();
+            for (var source : readKeys(on, " WHERE project IN (?, ?)", NO_PROJECT, asker.value()).entrySet()) {
+                var dealtWith = new HashSet<EntryId>();
+                for (var project : List.of(NO_PROJECT, asker.value())) {
+                    dealtWith.addAll(readMarks(on, " AND project = ?2", source.getKey(), project).keySet());
+                }
+                for (var latest : readLatest(on, source.getKey())) {
+                    latest.reported().ifPresent(reported -> reports.add(new VisibleReport(source.getValue(), reported,
+                            latest.newest(), dealtWith.contains(reported.id()))));
+                }
+            }
+            return reports;
+        });
+    }
+
+    private static Map<Long, SourceKey> readKeys(Connection on, String which, Object... values) throws SQLException {
+        var keys = new LinkedHashMap<Long, SourceKey>();
+        read(on, "SELECT * FROM source" + which, row -> keys.put(row.getLong("seq"),
+                new SourceKey(row.getString("name"), row.getString("address"), row.getString("branch"),
+                        row.getString("folder"), project(row))), values);
+        return keys;
+    }
+
+    private static KnownSource readSource(Connection on, long source, SourceKey key) throws SQLException {
+        var state = read(on, "SELECT * FROM source_state WHERE source = ? ORDER BY seq DESC LIMIT 1",
+                row -> new SourceState(Optional.ofNullable(row.getString("revision")), time(row, "read_since"),
+                        Optional.ofNullable(row.getString("failure")).map(Failure::valueOf),
+                        time(row, "failing_since"), row.getString("messages")), source);
+        var answers = new HashMap<Integer, Map<QuestionId, Answer>>();
+        var asked = new HashMap<QuestionId, Instant>();
+        read(on, "SELECT number, question, is_yes, answered_by, at FROM record_entry"
+                        + " WHERE source = ? AND question IS NOT NULL ORDER BY seq", row -> {
+                    var question = question(row).orElseThrow();
+                    asked.putIfAbsent(question, at(row, ""));
+                    var by = row.getString("answered_by");
+                    if (by != null) {
+                        answers.computeIfAbsent(row.getInt("number"), number -> new HashMap<>()).put(question,
+                                new Answer(row.getBoolean("is_yes"), new Identity(by, Identity.Kind.PERSON),
+                                        at(row, "")));
+                    }
+                    return null;
+                }, source);
+        var marks = readMarks(on, "", source);
+        var records = readLatest(on, source).stream()
+                .map(latest -> new KnownRecord(latest.newest(), latest.reported(), latest.reportedAt(),
+                        latest.newest().question().map(asked::get),
+                        answers.getOrDefault(latest.newest().number(), Map.of()),
+                        latest.reported().map(reported -> marks.get(reported.id())).orElse(List.of())))
+                .toList();
+        return new KnownSource(key, state.stream().findFirst(), records);
+    }
+
+    private record Latest(Noticed newest, Optional<Noticed> reported, Optional<Instant> reportedAt) {}
+
+    private record Timed(Noticed entry, Instant at) {}
+
+    private static List<Latest> readLatest(Connection on, long source) throws SQLException {
+        var latest = new LinkedHashMap<Integer, Latest>();
+        for (var timed : read(on, "SELECT *" + NEWEST_AND_REPORTED,
+                row -> new Timed(entry(row), at(row, "")), source)) {
+            var entry = timed.entry();
+            if (entry.report().isPresent()) {
+                latest.put(entry.number(), new Latest(entry, Optional.of(entry), Optional.of(timed.at())));
+            } else {
+                var before = Optional.ofNullable(latest.get(entry.number()));
+                latest.put(entry.number(), new Latest(entry, before.flatMap(Latest::reported),
+                        before.flatMap(Latest::reportedAt)));
+            }
+        }
+        return List.copyOf(latest.values());
+    }
+
+    /** The marks of the entries that {@link #readLatest} gives. */
+    private static Map<EntryId, List<Mark>> readMarks(Connection on, String which, Object... values)
+            throws SQLException {
+        var marks = new HashMap<EntryId, List<Mark>>();
+        read(on, "SELECT * FROM report_mark WHERE entry IN (SELECT id" + NEWEST_AND_REPORTED + ")" + which,
+                row -> marks.computeIfAbsent(new EntryId(UUID.fromString(row.getString("entry"))),
+                        entry -> new ArrayList<>()).add(new Mark(project(row), who(row, ""), at(row, ""))), values);
+        return marks;
+    }
+
+    private static Noticed entry(ResultSet row) throws SQLException {
+        return new Noticed(new EntryId(UUID.fromString(row.getString("id"))), row.getInt("number"),
+                row.getString("file"), row.getString("revision"), row.getString("text"), row.getString("standings"),
+                Optional.ofNullable(row.getString("report")).map(ReportKind::valueOf), question(row));
+    }
+
+    private static Optional<QuestionId> question(ResultSet row) throws SQLException {
+        return Optional.ofNullable(row.getString("question")).map(UUID::fromString).map(QuestionId::new);
+    }
+
+    private static Optional<ProjectId> project(ResultSet row) throws SQLException {
+        return Optional.of(row.getString("project")).filter(project -> !project.equals(NO_PROJECT))
+                .map(ProjectId::new);
+    }
+
+    private static Optional<Instant> time(ResultSet row, String column) throws SQLException {
+        var millis = row.getLong(column);
+        return row.wasNull() ? Optional.empty() : Optional.of(Instant.ofEpochMilli(millis));
+    }
+}

@@ -73,6 +73,10 @@ public abstract class RandomHistories {
     private static final long FIXED_SEED = 1;
     private static final int FIXED_HISTORIES = 60;
 
+    /** Refusals about records of sources. No history of rules can reach them. */
+    private static final Set<String> NOT_BY_RULES = Set.of("refused UnknownReport", "refused UnknownSource",
+            "refused UnknownQuestion", "refused RecordChanged", "refused QuestionAnswered");
+
     private static final Identity READER = new Identity("Reader", Identity.Kind.PERSON);
     private static final ProjectId NOWHERE = new ProjectId("nowhere");
     private static final List<ProjectId> PROJECTS =
@@ -119,7 +123,8 @@ public abstract class RandomHistories {
                         named("refused ", Reason.class.getPermittedSubclasses()),
                         Stream.of(State.values()).map(state -> "state " + state),
                         FIELDS.keySet().stream().map(field -> "only " + field))
-                .flatMap(names -> names).filter(name -> !counts.containsKey(name)).toList();
+                .flatMap(names -> names)
+                .filter(name -> !NOT_BY_RULES.contains(name) && !counts.containsKey(name)).toList();
         assertEquals(List.of(), missing, "never happened");
     }
 

@@ -17,15 +17,22 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Effect;
 import dev.ocelle.kiblet.core.store.Entry;
+import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.Mark;
+import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
 import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
+import dev.ocelle.kiblet.core.store.SourceChanges;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.core.store.StoreFailed;
+import dev.ocelle.kiblet.core.store.VisibleReport;
 import dev.ocelle.kiblet.core.store.VisibleRule;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.io.IOException;
@@ -94,6 +101,11 @@ public final class SqliteStore implements Store {
     @Override
     public <T> T change(Owner asker, Function<OwnerChanges, T> change) {
         return call(true, transaction -> change.apply(new ForOwner(transaction, asker.person())));
+    }
+
+    @Override
+    public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+        return call(true, transaction -> change.apply(new SourceRecords.ForReader(transaction, reader)));
     }
 
     @Override
@@ -198,7 +210,7 @@ public final class SqliteStore implements Store {
         return failed;
     }
 
-    private interface Work<T> {
+    interface Work<T> {
         T on(Connection connection) throws SQLException;
     }
 
@@ -207,7 +219,7 @@ public final class SqliteStore implements Store {
      * Only for the thread that made it: a statement of another one could run after the end of the transaction,
      * and would then be stored alone.
      */
-    private static final class Transaction {
+    static final class Transaction {
 
         private final Connection connection;
         private final Thread thread = Thread.currentThread();
@@ -218,7 +230,7 @@ public final class SqliteStore implements Store {
             this.connection = connection;
         }
 
-        private <T> T run(Work<T> work) {
+        <T> T run(Work<T> work) {
             if (Thread.currentThread() != thread || over) {
                 throw new IllegalStateException("a view is used after its call or on another thread");
             }
@@ -267,6 +279,16 @@ public final class SqliteStore implements Store {
             write(transaction, new Entry(at, by, Optional.of(asker), proposed));
         }
 
+        @Override
+        public List<VisibleReport> reports() {
+            return SourceRecords.reports(transaction, asker);
+        }
+
+        @Override
+        public void dealtWith(Instant at, Identity by, EntryId report) {
+            SourceRecords.mark(transaction, report, new Mark(Optional.of(asker), by, at));
+        }
+
         private boolean appliesToAsker(StoredVersion stored) {
             return switch (stored.version().content().reach()) {
                 case Reach.AllProjects() -> true;
@@ -307,6 +329,21 @@ public final class SqliteStore implements Store {
         @Override
         public void add(Instant at, Act act) {
             write(transaction, new Entry(at, owner, Optional.empty(), act));
+        }
+
+        @Override
+        public List<KnownSource> sources() {
+            return SourceRecords.sources(transaction);
+        }
+
+        @Override
+        public void dealtWith(Instant at, EntryId report) {
+            SourceRecords.mark(transaction, report, new Mark(Optional.empty(), owner, at));
+        }
+
+        @Override
+        public void answer(Instant at, SourceKey source, Noticed now, boolean yes) {
+            SourceRecords.answer(transaction, source, now, new Answer(yes, owner, at));
         }
     }
 
@@ -402,7 +439,7 @@ public final class SqliteStore implements Store {
         insert(on, "answer (version, seq, is_yes)", text(version), seq, yes);
     }
 
-    private static void insert(Connection on, String tableAndColumns, Object... values) throws SQLException {
+    static void insert(Connection on, String tableAndColumns, Object... values) throws SQLException {
         var marks = "?, ".repeat(values.length - 1) + "?";
         try (var statement = on.prepareStatement("INSERT INTO " + tableAndColumns + " VALUES (" + marks + ")")) {
             for (var i = 0; i < values.length; i++) {
@@ -434,7 +471,7 @@ public final class SqliteStore implements Store {
 
     private record StoredVersion(long seq, RuleId rule, Version version, boolean everInForce) {}
 
-    private interface Column<T> {
+    interface Column<T> {
         T of(ResultSet row) throws SQLException;
     }
 
@@ -570,11 +607,11 @@ public final class SqliteStore implements Store {
         return new VersionId(UUID.fromString(id));
     }
 
-    private static Identity who(ResultSet row, String prefix) throws SQLException {
+    static Identity who(ResultSet row, String prefix) throws SQLException {
         return new Identity(row.getString(prefix + "who"), Identity.Kind.valueOf(row.getString(prefix + "who_kind")));
     }
 
-    private static Instant at(ResultSet row, String prefix) throws SQLException {
+    static Instant at(ResultSet row, String prefix) throws SQLException {
         return Instant.ofEpochMilli(row.getLong(prefix + "at"));
     }
 
@@ -582,7 +619,7 @@ public final class SqliteStore implements Store {
         return Optional.ofNullable(row.getString("asker_project")).map(ProjectId::new);
     }
 
-    private static <T> List<T> read(Connection on, String sql, Column<T> column, Object... values)
+    static <T> List<T> read(Connection on, String sql, Column<T> column, Object... values)
             throws SQLException {
         try (var statement = on.prepareStatement(sql)) {
             for (var i = 0; i < values.length; i++) {

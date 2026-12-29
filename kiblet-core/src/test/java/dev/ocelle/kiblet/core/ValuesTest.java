@@ -150,7 +150,9 @@ class ValuesTest {
                 () -> new Reason.ReachNotCovered(null), () -> new Reason.NotTheVersionInForce(null),
                 () -> new Reason.AlreadyAnswered(null, Optional.empty()),
                 () -> new Reason.AlreadyAnswered(new Answer(true, PERSON, AT), null),
-                () -> new Reason.NotNewest(null));
+                () -> new Reason.NotNewest(null), () -> new Reason.UnknownReport(null),
+                () -> new Reason.UnknownSource(null), () -> new Reason.UnknownQuestion(null),
+                () -> new Reason.QuestionAnswered(null));
     }
 
     /** Table 5 of the contract: a refusal goes to a project too, so a new part needs a look first. */
@@ -166,7 +168,9 @@ class ValuesTest {
                 "ProjectExists(project)", "UnknownKinds(kinds)", "UnknownRule(rule)", "UnknownVersion(version)",
                 "ReachNotAllowed()", "NewVersionsFromOwner()", "Unchanged()", "OwnRule()", "NotInForce(version)",
                 "ReachNotCovered(version)", "NotTheVersionInForce(inForce)", "AlreadyAnswered(answer,newest)",
-                "NotNewest(newest)", "RuleWithdrawn()", "RuleReplaced()", "AlreadyAllowed()"), reasons);
+                "NotNewest(newest)", "RuleWithdrawn()", "RuleReplaced()", "AlreadyAllowed()", "UnknownReport(report)",
+                "UnknownSource(source)", "UnknownQuestion(question)", "RecordChanged()",
+                "QuestionAnswered(answer)"), reasons);
         assertEquals("[TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, PROJECT_NAME, IDENTITY_NAME]",
                 Arrays.toString(Reason.Field.values()));
     }

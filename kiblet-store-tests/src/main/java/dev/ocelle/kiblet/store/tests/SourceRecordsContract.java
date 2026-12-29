@@ -1,0 +1,808 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.store.tests;
+
+import static dev.ocelle.kiblet.store.tests.Samples.ALICE;
+import static dev.ocelle.kiblet.store.tests.Samples.APPLE;
+import static dev.ocelle.kiblet.store.tests.Samples.BANANA;
+import static dev.ocelle.kiblet.store.tests.Samples.BORIS;
+import static dev.ocelle.kiblet.store.tests.Samples.IN_APPLE;
+import static dev.ocelle.kiblet.store.tests.Samples.ROBOT;
+import static dev.ocelle.kiblet.store.tests.Samples.at;
+import static dev.ocelle.kiblet.store.tests.StoreContract.LONG_SECONDS;
+import static dev.ocelle.kiblet.store.tests.StoreContract.SHORT_MILLIS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import dev.ocelle.kiblet.core.Answer;
+import dev.ocelle.kiblet.core.Owner;
+import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.Failure;
+import dev.ocelle.kiblet.core.source.QuestionId;
+import dev.ocelle.kiblet.core.source.SourceKey;
+import dev.ocelle.kiblet.core.store.Act;
+import dev.ocelle.kiblet.core.store.KnownRecord;
+import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.Mark;
+import dev.ocelle.kiblet.core.store.Noticed;
+import dev.ocelle.kiblet.core.store.OwnerChanges;
+import dev.ocelle.kiblet.core.store.OwnerView;
+import dev.ocelle.kiblet.core.store.ProjectChanges;
+import dev.ocelle.kiblet.core.store.ProjectView;
+import dev.ocelle.kiblet.core.store.ReportKind;
+import dev.ocelle.kiblet.core.store.SourceChanges;
+import dev.ocelle.kiblet.core.store.SourceState;
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.core.store.VisibleReport;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/**
+ * What every {@link Store} must do with the records of sources. To test an adapter, extend this class and say how
+ * to open a store, as for {@link StoreContract}.
+ *
+ * <p>It tests the sentences of the port that are marked "shared" for sources, and for the reader of a source and
+ * the new methods those of {@link Store} about changes, moments, text, times and calls.
+ *
+ * <p>As the core does, the tests here mark only entries with a report that the asker may see, answer a question
+ * once, and give every entry an identifier of its own.
+ */
+@Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+public abstract class SourceRecordsContract {
+
+    private static final SourceKey FOR_ALL = source("shared", Optional.empty());
+    private static final SourceKey OF_APPLE = source("apple-records", Optional.of(APPLE));
+    private static final SourceKey OF_BANANA = source("banana-records", Optional.of(BANANA));
+
+    /** Line breaks, quotes and characters outside the first plane; not the form of the core. */
+    private static final String AWKWARD = " line\nline\r\n\t'single' \"double\" `back` \\ % _ ; -- \uD83D\uDE00\u200D\n";
+
+    private Supplier<Store> place;
+    private Store store;
+
+    /**
+     * A new, empty place. Each {@code get()} opens the store at that place, so a second {@code get()} after the
+     * first store was closed finds the same data.
+     */
+    protected abstract Supplier<Store> newPlace();
+
+    @BeforeEach
+    void openAnEmptyStore() {
+        place = newPlace();
+        store = place.get();
+    }
+
+    @AfterEach
+    void closeTheStore() {
+        store.close();
+    }
+
+    @Test
+    void aSourceThatHasNothingYetIsKnownAsEmptyAndNotListed() {
+        assertEquals(new KnownSource(FOR_ALL, Optional.empty(), List.of()), known(FOR_ALL),
+                "known() of a source with nothing is not empty");
+        assertSources("a reading that stored nothing made a source");
+        assertEquals(List.of(), store.ask(APPLE, ProjectView::reports), "there is no report yet");
+    }
+
+    @Test
+    void everyEntryComesBackAsStoredAlsoAfterOpeningAgain() {
+        var start = AWKWARD;
+        var longest = start + "x".repeat(256 * 1024 - start.getBytes(StandardCharsets.UTF_8).length);
+        var reported = new Noticed(id(1), 1, "docs/a \"b\".md", "rev 1", longest, AWKWARD,
+                Optional.of(ReportKind.NEW), Optional.of(question(1)));
+        var newer = new Noticed(id(2), 1, "docs/moved.md", "rev 2", "", "", Optional.empty(), Optional.empty());
+        var changed = entry(3, 2, Optional.of(ReportKind.CHANGED));
+        var gone = entry(4, 3, Optional.of(ReportKind.NO_LONGER_COUNTS));
+        var silent = entry(5, 4, Optional.empty());
+
+        var returned = store.change(FOR_ALL, changes -> {
+            List.of(reported, newer, changed, gone, silent).forEach(entry -> changes.noticed(at(1), entry));
+            return "read";
+        });
+
+        assertEquals("read", returned, "change must return what its function returned");
+        var records = List.of(record(newer, Optional.of(reported)), record(changed, Optional.of(changed)),
+                record(gone, Optional.of(gone)), record(silent, Optional.empty()));
+        for (var opened = 0; opened < 2; opened++) {
+            assertEquals(new KnownSource(FOR_ALL, Optional.empty(), records), known(FOR_ALL),
+                    "known() differs from what was stored");
+            assertSources("sources() differs from what was stored",
+                    new KnownSource(FOR_ALL, Optional.empty(), records));
+            assertReports(APPLE, new VisibleReport(FOR_ALL, reported, newer, false),
+                    new VisibleReport(FOR_ALL, changed, changed, false),
+                    new VisibleReport(FOR_ALL, gone, gone, false));
+            reopen();
+        }
+    }
+
+    @Test
+    void theLastEntryAddedIsTheNewestWhateverItsTimeAndId() {
+        var first = entry(9, 1, Optional.of(ReportKind.NEW));
+        var second = entry(2, 1, Optional.of(ReportKind.CHANGED));
+        var third = entry(1, 1, Optional.empty());
+
+        read(FOR_ALL, at(9), first);
+        read(FOR_ALL, at(2), second);
+        read(FOR_ALL, at(1), third);
+
+        assertEquals(List.of(record(third, Optional.of(second))), known(FOR_ALL).records(),
+                "newest and reported must be the last ones added");
+    }
+
+    @Test
+    void aReportHasTheTimeOfItsEntryAndAQuestionTheTimeItWasFirstAsked() {
+        read(FOR_ALL, at(1), asking(1, 1, 1, Optional.of(ReportKind.NEW)));
+        assertTimes(Optional.of(at(1)), Optional.of(at(1)));
+
+        read(FOR_ALL, at(2), asking(2, 1, 1, Optional.empty()));
+        assertTimes(Optional.of(at(1)), Optional.of(at(1)));
+
+        read(FOR_ALL, at(3), asking(3, 1, 2, Optional.of(ReportKind.CHANGED)));
+        assertTimes(Optional.of(at(3)), Optional.of(at(3)));
+
+        read(FOR_ALL, at(4), entry(4, 1, Optional.empty()));
+        assertTimes(Optional.of(at(3)), Optional.empty());
+
+        // An old question that comes back has its old time.
+        read(FOR_ALL, at(5), asking(5, 1, 1, Optional.empty()));
+        reopen();
+        assertTimes(Optional.of(at(3)), Optional.of(at(1)));
+    }
+
+    @Test
+    void theEntryOfAnAnswerHasTheTimeOfTheAnswerAndItsQuestionKeepsItsOwn() {
+        read(FOR_ALL, at(1), asking(1, 1, 1, Optional.empty()));
+        assertTimes(Optional.empty(), Optional.of(at(1)));
+
+        byOwner(changes -> changes.answer(at(2), FOR_ALL, asking(2, 1, 1, Optional.of(ReportKind.NEW)), true));
+
+        assertTimes(Optional.of(at(2)), Optional.of(at(1)));
+    }
+
+    /** The times of the one record of {@link #FOR_ALL}, as the owner and a reading see them. */
+    private void assertTimes(Optional<Instant> reported, Optional<Instant> asked) {
+        var seenByTheOwner = store.ask(new Owner(ALICE), OwnerView::sources).getFirst().records().getFirst();
+        var seenByAReading = store.change(FOR_ALL, SourceChanges::known).records().getFirst();
+        for (var record : List.of(seenByAReading, seenByTheOwner)) {
+            assertEquals(reported, record.reportedAt(), "the time of the report");
+            assertEquals(asked, record.askedAt(), "the time of the question");
+        }
+    }
+
+    @Test
+    void theStateIsTheLastOneStored() {
+        var good = new SourceState(Optional.of("rev 1"), Optional.of(at(5)), Optional.empty(), Optional.empty(),
+                AWKWARD);
+        var failed = new SourceState(Optional.of("rev 1"), Optional.of(at(5)), Optional.of(Failure.TOO_SLOW),
+                Optional.of(at(6)), "");
+        var never = new SourceState(Optional.empty(), Optional.empty(), Optional.of(Failure.NO_BRANCH),
+                Optional.of(at(1)), "");
+
+        for (var state : List.of(good, failed, never)) {
+            store.change(FOR_ALL, changes -> {
+                // The clock of the last one has gone back.
+                changes.state(state.failingSince().orElse(at(7)), state);
+                return null;
+            });
+            reopen();
+
+            assertEquals(Optional.of(state), known(FOR_ALL).state(), "the state differs from the last one stored");
+            assertSources("a source with only a state must be listed",
+                    new KnownSource(FOR_ALL, Optional.of(state), List.of()));
+        }
+    }
+
+    @Test
+    void sourcesThatDifferInOnePartOfTheKeyShareNothing() {
+        var keys = List.of(new SourceKey("n", "a", "b", "f", Optional.empty()),
+                new SourceKey("other", "a", "b", "f", Optional.empty()),
+                new SourceKey("n", "other", "b", "f", Optional.empty()),
+                new SourceKey("n", "a", "other", "f", Optional.empty()),
+                new SourceKey("n", "a", "b", "other", Optional.empty()),
+                new SourceKey("n", "a", "b", "F", Optional.empty()),
+                new SourceKey("n", "a", "b", "f 'x' \"y\"", Optional.empty()),
+                new SourceKey("n", "a", "b", "f", Optional.of(APPLE)),
+                new SourceKey("n", "a", "b", "f", Optional.of(BANANA)));
+        var expected = new KnownSource[keys.size()];
+        for (var i = 0; i < keys.size(); i++) {
+            var key = keys.get(i);
+            // All have record 1.
+            var entry = entry(i + 1, 1, Optional.of(ReportKind.NEW));
+            var state = state("rev " + i);
+            expected[i] = new KnownSource(key, Optional.of(state), List.of(record(entry, Optional.of(entry))));
+            var seen = store.change(key, changes -> {
+                var before = changes.known();
+                changes.noticed(at(1), entry);
+                changes.state(at(1), state);
+                return before;
+            });
+
+            assertEquals(new KnownSource(key, Optional.empty(), List.of()), seen,
+                    "a reader sees what another source has");
+        }
+
+        for (var source : expected) {
+            assertEquals(source, known(source.key()), "a reader does not see exactly its own source");
+        }
+        assertSources("sources() mixes sources", expected);
+    }
+
+    @Test
+    void aProjectSeesTheReportsOfItsSourcesAndOfThoseForAll() {
+        var all = entry(1, 1, Optional.of(ReportKind.NEW));
+        var apple = entry(2, 1, Optional.of(ReportKind.NEW));
+        var banana = entry(3, 1, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), all);
+        read(OF_APPLE, at(1), apple);
+        read(OF_BANANA, at(1), banana);
+        read(OF_APPLE, at(2), entry(4, 2, Optional.empty()));
+        var forAll = new VisibleReport(FOR_ALL, all, all, false);
+
+        assertReports(APPLE, forAll, new VisibleReport(OF_APPLE, apple, apple, false));
+        assertReports(BANANA, forAll, new VisibleReport(OF_BANANA, banana, banana, false));
+        assertReports(new ProjectId("cherry"), forAll);
+    }
+
+    @Test
+    void dealtWithIsTrueForAMarkOfTheAskerOrOfTheOwner() {
+        var first = entry(1, 1, Optional.of(ReportKind.NEW));
+        var second = entry(2, 2, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), first);
+        read(FOR_ALL, at(1), second);
+
+        store.change(APPLE, changes -> {
+            changes.dealtWith(at(2), ROBOT, first.id());
+            assertEquals(Set.of(new VisibleReport(FOR_ALL, first, first, true),
+                    new VisibleReport(FOR_ALL, second, second, false)), new HashSet<>(changes.reports()),
+                    "a change of a project does not see its mark");
+            return null;
+        });
+        reopen();
+
+        assertReports(APPLE, new VisibleReport(FOR_ALL, first, first, true),
+                new VisibleReport(FOR_ALL, second, second, false));
+        assertReports(BANANA, new VisibleReport(FOR_ALL, first, first, false),
+                new VisibleReport(FOR_ALL, second, second, false));
+
+        byOwner(changes -> changes.dealtWith(at(3), second.id()));
+        byOwner(changes -> changes.dealtWith(at(4), first.id()));
+        reopen();
+
+        assertReports(BANANA, new VisibleReport(FOR_ALL, first, first, true),
+                new VisibleReport(FOR_ALL, second, second, true));
+        assertEquals(List.of(
+                record(first, Optional.of(first), Map.of(),
+                        new Mark(Optional.empty(), ALICE, at(4)), new Mark(Optional.of(APPLE), ROBOT, at(2))),
+                record(second, Optional.of(second), Map.of(), new Mark(Optional.empty(), ALICE, at(3)))),
+                known(FOR_ALL).records(), "the owner must see every mark, with its asker and time");
+    }
+
+    @Test
+    void theMarksAreThoseOfTheLastReport() {
+        var first = entry(1, 1, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), first);
+        store.change(APPLE, changes -> {
+            changes.dealtWith(at(2), ROBOT, first.id());
+            return null;
+        });
+        var silent = entry(2, 1, Optional.empty());
+        read(FOR_ALL, at(3), silent);
+
+        assertReports(APPLE, new VisibleReport(FOR_ALL, first, silent, true));
+
+        var next = entry(3, 1, Optional.of(ReportKind.CHANGED));
+        read(FOR_ALL, at(4), next);
+
+        assertReports(APPLE, new VisibleReport(FOR_ALL, next, next, false));
+        assertEquals(List.of(record(next, Optional.of(next))), known(FOR_ALL).records(),
+                "a new report has no marks");
+    }
+
+    @Test
+    void aSecondMarkOfTheSameAskerChangesNothing() {
+        var entry = entry(1, 1, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), entry);
+
+        for (var minute = 2; minute <= 4; minute += 2) {
+            var time = at(minute);
+            var by = minute == 2 ? ROBOT : BORIS;
+            store.change(APPLE, changes -> {
+                changes.dealtWith(time, by, entry.id());
+                changes.dealtWith(time.plusSeconds(60), by, entry.id());
+                return null;
+            });
+            var owner = minute == 2 ? ALICE : BORIS;
+            store.change(new Owner(owner), changes -> {
+                changes.dealtWith(time, entry.id());
+                changes.dealtWith(time.plusSeconds(60), entry.id());
+                return null;
+            });
+        }
+        reopen();
+
+        assertEquals(List.of(record(entry, Optional.of(entry), Map.of(),
+                new Mark(Optional.empty(), ALICE, at(2)), new Mark(Optional.of(APPLE), ROBOT, at(2)))),
+                known(FOR_ALL).records(), "a second mark of an asker must change nothing");
+    }
+
+    @Test
+    void anAnswerStoresTheEntryAndWithItTheAnswer() {
+        var asked = asking(1, 1, 1, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), asked);
+        // A later entry with the same question, and then the answer.
+        read(FOR_ALL, at(2), asking(2, 1, 1, Optional.empty()));
+        var yes = asking(3, 1, 1, Optional.of(ReportKind.CHANGED));
+        var first = new Answer(true, ALICE, at(3));
+
+        store.change(new Owner(ALICE), changes -> {
+            changes.answer(at(3), FOR_ALL, yes, true);
+            assertEquals(List.of(record(yes, Optional.of(yes), Map.of(question(1), first))),
+                    records(changes.sources().getFirst()), "a change does not see its own answer");
+            return null;
+        });
+        reopen();
+
+        assertEquals(List.of(record(yes, Optional.of(yes), Map.of(question(1), first))), known(FOR_ALL).records(),
+                "an answer must store its entry and the answer");
+
+        // Every answer that a record ever got stays, whatever follows.
+        var after = asking(4, 1, 2, Optional.empty());
+        read(FOR_ALL, at(4), after);
+        var no = asking(5, 1, 2, Optional.empty());
+        store.change(new Owner(BORIS), changes -> {
+            changes.answer(at(5), FOR_ALL, no, false);
+            return null;
+        });
+        var last = entry(6, 1, Optional.empty());
+        read(FOR_ALL, at(6), last);
+        reopen();
+
+        var expected = record(last, Optional.of(yes),
+                Map.of(question(1), first, question(2), new Answer(false, BORIS, at(5))));
+        assertEquals(List.of(expected), known(FOR_ALL).records(), "an answer must stay");
+        assertSources("sources() must have the answers",
+                new KnownSource(FOR_ALL, Optional.empty(), List.of(expected)));
+    }
+
+    @Test
+    void anAnswerIsOnlyAtItsOwnRecordAndSource() {
+        var other = entry(1, 1, Optional.of(ReportKind.NEW));
+        var one = asking(2, 1, 1, Optional.empty());
+        var two = asking(3, 2, 2, Optional.empty());
+        read(FOR_ALL, at(1), other);
+        read(OF_APPLE, at(1), one);
+        read(OF_APPLE, at(1), two);
+        var yesOne = asking(4, 1, 1, Optional.of(ReportKind.NEW));
+        var noTwo = asking(5, 2, 2, Optional.of(ReportKind.NEW));
+
+        byOwner(changes -> changes.answer(at(2), OF_APPLE, yesOne, true));
+        byOwner(changes -> changes.answer(at(3), OF_APPLE, noTwo, false));
+        reopen();
+
+        assertSources("an answer is not only at its own record and source",
+                new KnownSource(FOR_ALL, Optional.empty(), List.of(record(other, Optional.of(other)))),
+                new KnownSource(OF_APPLE, Optional.empty(), List.of(
+                        record(yesOne, Optional.of(yesOne),
+                                Map.of(question(1), new Answer(true, ALICE, at(2)))),
+                        record(noTwo, Optional.of(noTwo),
+                                Map.of(question(2), new Answer(false, ALICE, at(3)))))));
+        assertReports(APPLE, new VisibleReport(FOR_ALL, other, other, false),
+                new VisibleReport(OF_APPLE, yesOne, yesOne, false),
+                new VisibleReport(OF_APPLE, noTwo, noTwo, false));
+    }
+
+    @Test
+    void everyAskerHasAMarkOfItsOwn() {
+        var first = entry(1, 1, Optional.of(ReportKind.NEW));
+        var second = entry(2, 2, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), first);
+        read(FOR_ALL, at(1), second);
+
+        for (var project : List.of(APPLE, BANANA)) {
+            store.change(project, changes -> {
+                changes.dealtWith(at(2), ROBOT, first.id());
+                return null;
+            });
+        }
+
+        assertReports(APPLE, new VisibleReport(FOR_ALL, first, first, true),
+                new VisibleReport(FOR_ALL, second, second, false));
+        assertReports(BANANA, new VisibleReport(FOR_ALL, first, first, true),
+                new VisibleReport(FOR_ALL, second, second, false));
+
+        byOwner(changes -> {
+            changes.dealtWith(at(3), second.id());
+            assertEquals(1, records(changes.sources().getFirst()).getLast().marks().size(),
+                    "a change of the owner does not see its mark");
+        });
+        store.change(APPLE, changes -> {
+            changes.dealtWith(at(4), ROBOT, second.id());
+            return null;
+        });
+        reopen();
+
+        assertEquals(List.of(
+                record(first, Optional.of(first), Map.of(), new Mark(Optional.of(APPLE), ROBOT, at(2)),
+                        new Mark(Optional.of(BANANA), ROBOT, at(2))),
+                record(second, Optional.of(second), Map.of(), new Mark(Optional.empty(), ALICE, at(3)),
+                        new Mark(Optional.of(APPLE), ROBOT, at(4)))),
+                known(FOR_ALL).records(), "every asker must have a mark of its own");
+    }
+
+    @Test
+    void nothingAboutASourceAddsToTheHistoryOrChangesARule() {
+        byOwner(changes -> {
+            changes.add(at(1), new Act.ProjectMade(
+                    Samples.project(APPLE, "Apple", false)));
+            changes.add(at(2), Samples.proposed(1, 11, 1, Samples.content("one", IN_APPLE)));
+        });
+        var history = store.ask(new Owner(ALICE), OwnerView::history);
+        var rules = store.ask(new Owner(ALICE), OwnerView::rules);
+        var seen = store.ask(APPLE, ProjectView::rules);
+        var asked = asking(1, 1, 1, Optional.of(ReportKind.NEW));
+
+        read(FOR_ALL, at(3), asked);
+        store.change(FOR_ALL, changes -> {
+            changes.state(at(3), state("rev 1"));
+            return null;
+        });
+        byOwner(changes -> {
+            changes.answer(at(4), FOR_ALL, asking(2, 1, 1, Optional.of(ReportKind.CHANGED)), true);
+            changes.dealtWith(at(5), id(2));
+        });
+        store.change(APPLE, changes -> {
+            changes.dealtWith(at(6), ROBOT, id(2));
+            return null;
+        });
+
+        assertEquals(history, store.ask(new Owner(ALICE), OwnerView::history), "history() has changed");
+        assertEquals(rules, store.ask(new Owner(ALICE), OwnerView::rules), "rules() has changed");
+        assertEquals(seen, store.ask(APPLE, ProjectView::rules), "rules() of a project has changed");
+    }
+
+    @Test
+    void aReadingThatThrowsStoresNothing() {
+        var thrown = new Error("thrown by the function");
+        var entry = entry(1, 1, Optional.of(ReportKind.NEW));
+
+        var caught = assertThrows(Error.class, () -> store.change(FOR_ALL, changes -> {
+            changes.noticed(at(1), entry);
+            changes.state(at(1), state("rev 1"));
+            throw thrown;
+        }));
+
+        assertSame(thrown, caught, "what the function threw must reach the caller unchanged");
+        assertSources("a reading that threw has stored something");
+        read(FOR_ALL, at(2), entry);
+        reopen();
+        assertEquals(new KnownSource(FOR_ALL, Optional.empty(), List.of(record(entry, Optional.of(entry)))),
+                known(FOR_ALL), "the next reading must be stored");
+    }
+
+    @Test
+    void anAnswerOrAMarkOfAChangeThatThrowsIsNotKept() {
+        var asked = asking(1, 1, 1, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), asked);
+        var thrown = new IllegalArgumentException("thrown by the function");
+
+        assertSame(thrown, assertThrows(IllegalArgumentException.class, () -> byOwner(changes -> {
+            changes.dealtWith(at(2), asked.id());
+            changes.answer(at(2), FOR_ALL, asking(2, 1, 1, Optional.of(ReportKind.CHANGED)), true);
+            throw thrown;
+        })));
+        assertSame(thrown, assertThrows(IllegalArgumentException.class, () -> store.change(APPLE, changes -> {
+            changes.dealtWith(at(2), ROBOT, asked.id());
+            throw thrown;
+        })));
+
+        assertEquals(List.of(record(asked, Optional.of(asked))), known(FOR_ALL).records(),
+                "a change that threw has stored an answer or a mark");
+    }
+
+    @Test
+    void aRuleEntryAndAMarkAreStoredTogetherOrNotAtAll() {
+        var entry = entry(1, 1, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), entry);
+        byOwner(changes -> changes.add(at(1),
+                new Act.ProjectMade(Samples.project(APPLE, "Apple", false))));
+        var ofApple = Samples.proposed(1, 11, 1, Samples.content("one", IN_APPLE));
+        var ofOwner = Samples.proposed(2, 21, 1, Samples.content("two", IN_APPLE));
+        Consumer<ProjectChanges> byTheProject = changes -> {
+            changes.propose(at(2), ROBOT, ofApple);
+            changes.dealtWith(at(2), ROBOT, entry.id());
+        };
+        Consumer<OwnerChanges> byTheOwner = changes -> {
+            changes.add(at(3), ofOwner);
+            changes.dealtWith(at(3), entry.id());
+        };
+        var thrown = new IllegalStateException("thrown by the function");
+
+        assertThrows(IllegalStateException.class, () -> store.change(APPLE, changes -> {
+            byTheProject.accept(changes);
+            throw thrown;
+        }));
+        assertThrows(IllegalStateException.class, () -> byOwner(changes -> {
+            byTheOwner.accept(changes);
+            throw thrown;
+        }));
+        assertRulesAndMarks(0, 0);
+
+        store.change(APPLE, changes -> {
+            byTheProject.accept(changes);
+            return null;
+        });
+        byOwner(byTheOwner);
+        reopen();
+        assertRulesAndMarks(2, 2);
+    }
+
+    @Test
+    void aReadingSeesWhatItHasAddedAndRunsOnce() {
+        var first = entry(1, 1, Optional.of(ReportKind.NEW));
+        var second = entry(2, 1, Optional.empty());
+        read(FOR_ALL, at(1), first);
+        var runs = new AtomicInteger();
+
+        store.change(FOR_ALL, changes -> {
+            runs.incrementAndGet();
+            assertEquals(List.of(record(first, Optional.of(first))), records(changes.known()),
+                    "a reading does not see the state it builds on");
+            changes.noticed(at(2), second);
+            changes.state(at(2), state("rev 1"));
+            assertEquals(List.of(record(second, Optional.of(first))), records(changes.known()),
+                    "a reading does not see the entry it added");
+            assertEquals(Optional.of(state("rev 1")), changes.known().state(),
+                    "a reading does not see the state it added");
+            return null;
+        });
+
+        assertEquals(1, runs.get(), "the function of a reading must run exactly once");
+    }
+
+    @Test
+    void twoReadingsRunOneAfterTheOther() {
+        var first = entry(1, 1, Optional.of(ReportKind.NEW));
+        var second = entry(2, 2, Optional.of(ReportKind.NEW));
+
+        oneAfterTheOther(
+                inside -> store.change(FOR_ALL, changes -> {
+                    changes.noticed(at(1), first);
+                    inside.run();
+                    return null;
+                }),
+                () -> store.change(FOR_ALL, changes -> {
+                    var seen = changes.known().records().size();
+                    changes.noticed(at(2), second);
+                    return seen;
+                }));
+    }
+
+    @Test
+    void aReadingAndAChangeOfTheOwnerOrAProjectRunOneAfterTheOther() {
+        var entry = entry(1, 1, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), entry);
+
+        oneAfterTheOther(
+                inside -> store.change(new Owner(ALICE), changes -> {
+                    changes.dealtWith(at(2), entry.id());
+                    inside.run();
+                    return null;
+                }),
+                () -> store.change(FOR_ALL, changes -> changes.known().records().getFirst().marks().size()));
+        oneAfterTheOther(
+                inside -> store.change(FOR_ALL, changes -> {
+                    changes.noticed(at(3), entry(2, 2, Optional.of(ReportKind.NEW)));
+                    inside.run();
+                    return null;
+                }),
+                () -> store.change(APPLE, changes -> changes.reports().size() - 1));
+    }
+
+    @Test
+    void everythingOneQuestionReadsAboutSourcesIsFromOneMoment() {
+        var first = entry(1, 1, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), first);
+        Runnable reading = () -> read(FOR_ALL, at(2), entry(2, 2, Optional.of(ReportKind.NEW)));
+
+        var ofOwner = store.ask(new Owner(ALICE), view -> {
+            var before = view.sources();
+            var other = meanwhile(reading);
+            assertEquals(before, view.sources(), "one question of the owner read from two moments");
+            return other;
+        });
+        StoreContract.resultOf(ofOwner);
+        var ofProject = store.ask(APPLE, view -> {
+            var before = view.reports();
+            var other = meanwhile(() -> read(FOR_ALL, at(3), entry(3, 3, Optional.of(ReportKind.NEW))));
+            assertEquals(before, view.reports(), "one question of a project read from two moments");
+            return other;
+        });
+        StoreContract.resultOf(ofProject);
+    }
+
+    @Test
+    void aCallFromInsideACallOfAReaderIsRefused() {
+        List<Function<Runnable, Object>> calls = List.of(
+                inside -> store.ask(APPLE, view -> run(inside)),
+                inside -> store.ask(new Owner(ALICE), view -> run(inside)),
+                inside -> store.change(APPLE, changes -> run(inside)),
+                inside -> store.change(new Owner(ALICE), changes -> run(inside)),
+                inside -> store.change(FOR_ALL, changes -> run(inside)));
+        var reader = calls.getLast();
+
+        for (var other : calls) {
+            other.apply(() -> assertThrows(IllegalStateException.class, () -> reader.apply(() -> {}),
+                    "a reading from inside a call must throw IllegalStateException"));
+            reader.apply(() -> assertThrows(IllegalStateException.class, () -> other.apply(() -> {}),
+                    "a call from inside a reading must throw IllegalStateException"));
+        }
+    }
+
+    @Test
+    void aReadingAfterClosingIsRefused() {
+        store.close();
+
+        assertThrows(IllegalStateException.class, () -> store.change(FOR_ALL, changes -> null),
+                "a call after closing must throw IllegalStateException");
+    }
+
+    private static Object run(Runnable inside) {
+        inside.run();
+        return null;
+    }
+
+    /** Starts the change on another thread and gives a store that does not hold it back time to store it. */
+    private static Future<Object> meanwhile(Runnable change) {
+        var other = StoreContract.onAnotherThread(() -> run(change));
+        StoreContract.waitAShortTimeFor(other);
+        return other;
+    }
+
+    /**
+     * The first change waits inside its function while the second starts. The second returns how much it sees of
+     * what the first stored, which must be 1.
+     */
+    private static void oneAfterTheOther(Consumer<Runnable> first, Supplier<Integer> second) {
+        var starts = new CountDownLatch(1);
+        var runs = new CountDownLatch(1);
+        var other = new FutureTask<>(() -> {
+            starts.countDown();
+            var seen = second.get();
+            runs.countDown();
+            return seen;
+        });
+
+        first.accept(() -> {
+            StoreContract.start(other);
+            StoreContract.await(starts, TimeUnit.SECONDS.toMillis(LONG_SECONDS));
+            StoreContract.await(runs, SHORT_MILLIS);
+        });
+        StoreContract.resultOf(other);
+
+        assertEquals(1, other.resultNow(), "the second change ran its function before the first was stored");
+    }
+
+    private void reopen() {
+        store.close();
+        store = place.get();
+    }
+
+    private void read(SourceKey source, Instant at, Noticed entry) {
+        store.change(source, changes -> {
+            changes.noticed(at, entry);
+            return null;
+        });
+    }
+
+    private void byOwner(Consumer<OwnerChanges> change) {
+        store.change(new Owner(ALICE), changes -> {
+            change.accept(changes);
+            return null;
+        });
+    }
+
+    private KnownSource known(SourceKey key) {
+        return sorted(store.change(key, SourceChanges::known));
+    }
+
+    private void assertSources(String message, KnownSource... expected) {
+        var sources = store.ask(new Owner(ALICE), OwnerView::sources);
+        assertEquals(expected.length, sources.size(), message);
+        assertEquals(Set.of(expected),
+                sources.stream().map(SourceRecordsContract::sorted).collect(Collectors.toSet()), message);
+    }
+
+    /** A project sees the same in a question and in a change. */
+    private void assertReports(ProjectId project, VisibleReport... expected) {
+        for (var reports : List.of(store.ask(project, ProjectView::reports),
+                store.change(project, ProjectChanges::reports))) {
+            var message = "reports() of project " + project.value() + " differs";
+            assertEquals(expected.length, reports.size(), message);
+            assertEquals(Set.of(expected), new HashSet<>(reports), message);
+        }
+    }
+
+    private void assertRulesAndMarks(int rules, int marks) {
+        assertEquals(rules, store.ask(new Owner(ALICE), OwnerView::rules).size(), "the number of rules");
+        assertEquals(marks, known(FOR_ALL).records().getFirst().marks().size(), "the number of marks");
+    }
+
+    /** Records by number and marks by project, the owner's first, as {@link #record} wants them. */
+    private static KnownSource sorted(KnownSource source) {
+        return new KnownSource(source.key(), source.state(), records(source));
+    }
+
+    private static List<KnownRecord> records(KnownSource source) {
+        return source.records().stream()
+                .sorted(Comparator.comparingInt(record -> record.newest().number()))
+                .map(record -> new KnownRecord(record.newest(), record.reported(), some(record.reportedAt()),
+                        some(record.askedAt()), record.answers(), record.marks().stream()
+                                .sorted(Comparator.comparing(mark -> mark.project().map(ProjectId::value).orElse("")))
+                                .toList()))
+                .toList();
+    }
+
+    private static KnownRecord record(Noticed newest, Optional<Noticed> reported) {
+        return record(newest, reported, Map.of());
+    }
+
+    private static KnownRecord record(Noticed newest, Optional<Noticed> reported, Map<QuestionId, Answer> answers,
+            Mark... marks) {
+        return new KnownRecord(newest, reported, some(reported.map(entry -> Instant.EPOCH)),
+                some(newest.question().map(question -> Instant.EPOCH)), answers, List.of(marks));
+    }
+
+    /** Only whether a time is there. The tests of the times compare the times themselves. */
+    private static Optional<Instant> some(Optional<Instant> time) {
+        return time.map(at -> Instant.EPOCH);
+    }
+
+    private static SourceKey source(String name, Optional<ProjectId> project) {
+        return new SourceKey(name, "https://example.org/" + name + ".git", "main", "docs", project);
+    }
+
+    private static SourceState state(String revision) {
+        return new SourceState(Optional.of(revision), Optional.of(at(1)), Optional.empty(), Optional.empty(), "");
+    }
+
+    private static EntryId id(int number) {
+        return new EntryId(new UUID(3, number));
+    }
+
+    private static QuestionId question(int number) {
+        return new QuestionId(new UUID(4, number));
+    }
+
+    private static Noticed entry(int id, int number, Optional<ReportKind> report) {
+        return new Noticed(id(id), number, "docs/adr-" + number + ".md", "rev " + id, "text " + id + AWKWARD,
+                "standings " + id, report, Optional.empty());
+    }
+
+    private static Noticed asking(int id, int number, int question, Optional<ReportKind> report) {
+        var entry = entry(id, number, report);
+        return new Noticed(entry.id(), number, entry.file(), entry.revision(), entry.text(), entry.standings(),
+                report, Optional.of(question(question)));
+    }
+}

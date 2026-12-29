@@ -3,6 +3,9 @@ package dev.ocelle.kiblet.core;
 
 import static java.util.Objects.requireNonNull;
 
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.QuestionId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import java.util.Optional;
 import java.util.Set;
 
@@ -119,4 +122,30 @@ public sealed interface Reason {
     record RuleReplaced() implements Reason {}
 
     record AlreadyAllowed() implements Reason {}
+
+    record UnknownReport(EntryId report) implements Reason {
+        public UnknownReport {
+            requireNonNull(report);
+        }
+    }
+
+    record UnknownSource(SourceKey source) implements Reason {
+        public UnknownSource {
+            requireNonNull(source);
+        }
+    }
+
+    record UnknownQuestion(QuestionId question) implements Reason {
+        public UnknownQuestion {
+            requireNonNull(question);
+        }
+    }
+
+    record RecordChanged() implements Reason {}
+
+    record QuestionAnswered(Answer answer) implements Reason {
+        public QuestionAnswered {
+            requireNonNull(answer);
+        }
+    }
 }

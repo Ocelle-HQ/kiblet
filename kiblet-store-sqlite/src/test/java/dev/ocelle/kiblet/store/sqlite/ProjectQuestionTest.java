@@ -14,14 +14,21 @@ import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectView;
+import dev.ocelle.kiblet.core.store.ReportKind;
+import dev.ocelle.kiblet.core.store.SourceChanges;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -42,6 +49,8 @@ class ProjectQuestionTest {
 
     private Connection raw;
     private SqliteStore store;
+    private final Map<SourceKey, List<EntryId>> reports = new HashMap<>();
+    private int nextEntry = 1;
 
     /** One rule of another project is there from the start: SQLite needs a step more when it meets a next row. */
     @BeforeEach
@@ -68,6 +77,57 @@ class ProjectQuestionTest {
         assertEquals(steps, steps(() -> store.ask(APPLE, ProjectView::rules)), "steps for the rules");
         assertEquals(ownSteps, steps(() -> store.ask(APPLE, ProjectView::project)), "steps for the project");
         assertNotEquals(ownerSteps, steps(() -> store.ask(ALICE, OwnerView::rules)), "the steps are not counted");
+    }
+
+    @Test
+    void theRecordsReportsAndMarksOfOthersAreNotRead() throws SQLException {
+        var shared = source(Optional.empty());
+        var ofApple = source(Optional.of(APPLE));
+        for (var source : List.of(shared, ofApple, source(Optional.of(new ProjectId("banana-2"))))) {
+            addRecords(source);
+        }
+        // First, because the own marks of apple are read too.
+        var toMark = steps(() -> mark(APPLE, reports.get(shared).get(0)));
+        var toReports = steps(() -> assertEquals(6, store.ask(APPLE, ProjectView::reports).size()));
+        var toKnown = steps(() -> store.change(ofApple, SourceChanges::known));
+        var ofTheOwner = steps(() -> store.ask(ALICE, OwnerView::sources));
+
+        IntStream.range(3, 53).forEach(number -> {
+            var banana = new ProjectId("banana-" + number);
+            var source = source(Optional.of(banana));
+            addRecords(source);
+            mark(banana, reports.get(source).getFirst());
+            reports.get(shared).forEach(report -> mark(banana, report));
+        });
+
+        assertEquals(toReports, steps(() -> store.ask(APPLE, ProjectView::reports)), "steps for the reports");
+        assertEquals(toKnown, steps(() -> store.change(ofApple, SourceChanges::known)), "steps for a reading");
+        assertEquals(toMark, steps(() -> mark(APPLE, reports.get(shared).get(1))), "steps for a mark");
+        assertNotEquals(ofTheOwner, steps(() -> store.ask(ALICE, OwnerView::sources)), "the steps are not counted");
+    }
+
+    private static SourceKey source(Optional<ProjectId> project) {
+        return new SourceKey("records", "https://example.org/records.git", "main", "docs", project);
+    }
+
+    /** Three records with a report, and a state. */
+    private void addRecords(SourceKey source) {
+        store.change(source, changes -> {
+            for (var number = 1; number <= 3; number++) {
+                var entry = SourceRecordsTest.entry(nextEntry++, number, ReportKind.NEW, null);
+                changes.noticed(Instant.EPOCH, entry);
+                reports.computeIfAbsent(source, key -> new ArrayList<>()).add(entry.id());
+            }
+            changes.state(Instant.EPOCH, SourceRecordsTest.STATE);
+            return null;
+        });
+    }
+
+    private void mark(ProjectId project, EntryId report) {
+        store.change(project, changes -> {
+            changes.dealtWith(Instant.EPOCH, ALICE.person(), report);
+            return null;
+        });
     }
 
     /** With a row in every table that a rule can have. */

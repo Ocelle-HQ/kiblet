@@ -10,5 +10,7 @@ dependencies {
     testImplementation 'org.junit.platform:junit-platform-testkit'
 }
 
-// The contract against a broken store fails on purpose. BrokenStoresTest runs it.
-tasks.named('test') { exclude '**/BrokenStoresTest$AgainstABrokenStore.class' }
+// The contracts against a broken store fail on purpose. BrokenStoresTest runs them.
+tasks.named('test') {
+    exclude '**/BrokenStoresTest$AgainstABrokenStore.class', '**/BrokenStoresTest$AgainstABrokenSourceStore.class'
+}

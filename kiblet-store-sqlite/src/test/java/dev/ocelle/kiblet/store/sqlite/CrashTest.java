@@ -39,15 +39,14 @@ class CrashTest {
     @TempDir
     Path temp;
 
-    private record Kill(String when, int number) {}
+    record Kill(String when, int number) {}
 
     /** Before each statement that writes, so also after the one before it, then before and after the commit. */
     @ParameterizedTest
     @ValueSource(ints = {Changes.APPROVAL, Changes.REPLACEMENT})
     void aKillAtAnyWriteOrAroundTheCommitLeavesTheOldStateOrTheNewOne(int change) throws Exception {
         var all = statementsOf(change);
-        var kills = kills(all);
-        kills.removeIf(kill -> !isInThePullRequestRun(kill, all));
+        var kills = killsInThePullRequestRun(all);
         assertTrue(kills.size() >= 5, kills::toString);
         assertOldOrNew(change, all, kills);
     }
@@ -60,6 +59,12 @@ class CrashTest {
         var kills = kills(all);
         kills.removeIf(kill -> isInThePullRequestRun(kill, all));
         assertOldOrNew(change, all, kills);
+    }
+
+    static List<Kill> killsInThePullRequestRun(List<String> all) {
+        var kills = kills(all);
+        kills.removeIf(kill -> !isInThePullRequestRun(kill, all));
+        return kills;
     }
 
     private static List<Kill> kills(List<String> all) {

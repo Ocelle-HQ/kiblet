@@ -69,7 +69,8 @@ import org.junit.jupiter.api.Timeout;
  * What every {@link Store} must do. To test an adapter, extend this class and say how to open a store.
  *
  * <p>It tests the sentences of the port that are marked "shared" in {@link Store}, {@link OwnerView} and
- * {@link ProjectView}. An adapter's own tests prove the others: what survives a killed process or a power cut,
+ * {@link ProjectView}, except those about sources, which {@link SourceRecordsContract} tests. An adapter's own tests
+ * prove the others: what survives a killed process or a power cut,
  * and what happens when storage fails.
  *
  * <p>In every history written here, as in every history that the core makes, an entry names only projects, rules
@@ -84,9 +85,9 @@ public abstract class StoreContract {
      * How long a call waits for a call on another thread that a correct store may hold back. A correct store
      * always passes, however slow the machine is.
      */
-    private static final long SHORT_MILLIS = 200;
+    static final long SHORT_MILLIS = 200;
 
-    private static final long LONG_SECONDS = 10;
+    static final long LONG_SECONDS = 10;
 
     private Supplier<Store> place;
     private Store store;
@@ -610,19 +611,19 @@ public abstract class StoreContract {
         return view.projects().size() + view.rules().size();
     }
 
-    private static void start(Runnable task) {
+    static void start(Runnable task) {
         var thread = new Thread(task);
         thread.setDaemon(true);
         thread.start();
     }
 
-    private static <T> Future<T> onAnotherThread(Callable<T> call) {
+    static <T> Future<T> onAnotherThread(Callable<T> call) {
         var task = new FutureTask<>(call);
         start(task);
         return task;
     }
 
-    private static void await(CountDownLatch latch, long millis) {
+    static void await(CountDownLatch latch, long millis) {
         try {
             latch.await(millis, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
@@ -632,7 +633,7 @@ public abstract class StoreContract {
     }
 
     /** A store may hold the other call back, so running out of time is fine. */
-    private static void waitAShortTimeFor(Future<?> other) {
+    static void waitAShortTimeFor(Future<?> other) {
         try {
             other.get(SHORT_MILLIS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException | ExecutionException e) {
@@ -643,7 +644,7 @@ public abstract class StoreContract {
         }
     }
 
-    private static void resultOf(Future<?> other) {
+    static void resultOf(Future<?> other) {
         try {
             other.get(LONG_SECONDS, TimeUnit.SECONDS);
         } catch (ExecutionException e) {

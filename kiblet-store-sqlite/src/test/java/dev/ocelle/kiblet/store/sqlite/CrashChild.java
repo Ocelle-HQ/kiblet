@@ -127,19 +127,23 @@ final class CrashChild {
         for (var i = 0; i < Integer.parseInt(arguments[1]); i++) {
             changes.next();
         }
+        haltAt(statements, arguments[2], Integer.parseInt(arguments[3]));
+        changes.next();
+    }
+
+    /** Counts from here. {@code when} is "before" or "after". */
+    static void haltAt(Statements statements, String when, int target) {
         statements.restart();
-        var target = Integer.parseInt(arguments[3]);
         Statements.Step step = (number, sql) -> {
             if (number == target) {
                 System.out.println("halted at " + sql);
             }
             Statements.halt(target).at(number, sql);
         };
-        if (arguments[2].equals("before")) {
+        if (when.equals("before")) {
             statements.before(step);
         } else {
             statements.after(step);
         }
-        changes.next();
     }
 }

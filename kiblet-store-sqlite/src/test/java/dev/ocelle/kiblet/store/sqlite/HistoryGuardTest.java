@@ -36,7 +36,13 @@ class HistoryGuardTest {
 
     static final Owner ALICE = new Owner(new Identity("Alice", Identity.Kind.PERSON));
 
-    /** Every kind of act. Together they fill every table, so a new table needs its act here. */
+    /** Every other column seq refers to history. */
+    private static final Set<String> NUMBER_THEMSELVES = Set.of("history", "source", "source_state", "record_entry");
+
+    /**
+     * Every kind of act. Together with {@link SourceRecordsTest#CHANGES} they fill every table, so a new table needs
+     * its act or change there.
+     */
     static final List<Act> ACTS = List.of(
             new Act.ProjectMade(project("Apple")),
             new Act.ProjectChanged(project("Green apple")),
@@ -87,6 +93,7 @@ class HistoryGuardTest {
         var database = temp.resolve("kiblet.db");
         try (var store = SqliteStore.open(database)) {
             addAll(store, ACTS);
+            SourceRecordsTest.CHANGES.forEach(change -> change.accept(store));
         }
 
         try (var foreign = LayoutTest.foreign(database)) {
@@ -103,7 +110,8 @@ class HistoryGuardTest {
     private static void assertGuarded(Connection foreign, String table) throws SQLException {
         var columns = strings(foreign, "SELECT name FROM pragma_table_info('" + table + "')");
         var rows = rows(foreign, "SELECT * FROM " + table);
-        assertFalse(rows.isEmpty(), table + " has no row, so its triggers are not tested: add an act that fills it");
+        assertFalse(rows.isEmpty(),
+                table + " has no row, so its triggers are not tested: add an act or a change that fills it");
 
         assertEquals(List.of("1"), strings(foreign, "SELECT strict FROM pragma_table_list('" + table + "')"),
                 table + " is not STRICT");
@@ -116,8 +124,14 @@ class HistoryGuardTest {
 
         var references = strings(foreign, "SELECT \"from\" || ' ' || \"table\" || ' ' || \"to\""
                 + " FROM pragma_foreign_key_list('" + table + "')");
-        if (columns.contains("seq") && !table.equals("history")) {
+        if (columns.contains("seq") && !NUMBER_THEMSELVES.contains(table)) {
             assertTrue(references.contains("seq history seq"), table + ".seq does not refer to history");
+        }
+        if (columns.contains("source")) {
+            assertTrue(references.contains("source source seq"), table + ".source does not refer to source");
+        }
+        if (columns.contains("entry")) {
+            assertTrue(references.contains("entry record_entry id"), table + ".entry does not refer to record_entry");
         }
         if (columns.contains("version")) {
             assertTrue(references.contains("version version id"), table + ".version does not refer to version");

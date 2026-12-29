@@ -30,6 +30,15 @@ class BrokenStoresTest {
         }
     }
 
+    /** Gradle leaves this class out; see build.gradle. */
+    static class AgainstABrokenSourceStore extends SourceRecordsContract {
+
+        @Override
+        protected Supplier<Store> newPlace() {
+            return mistake.get();
+        }
+    }
+
     @Test
     void noticesAStoreThatForgetsTheHistory() {
         assertFailures(BrokenStores::forgetsTheHistory, Map.ofEntries(
@@ -103,15 +112,73 @@ class BrokenStoresTest {
                         "the second change ran its function before the first change was stored")));
     }
 
+    @Test
+    void noticesAStoreThatMixesTwoSources() {
+        assertSourceFailures(BrokenStores::mixesTwoSources, Map.ofEntries(
+                Map.entry("sourcesThatDifferInOnePartOfTheKeyShareNothing",
+                        "a reader does not see exactly its own source")));
+    }
+
+    @Test
+    void noticesAStoreThatForgetsAMark() {
+        assertSourceFailures(BrokenStores::forgetsAMark, Map.ofEntries(
+                Map.entry("everyAskerHasAMarkOfItsOwn",
+                        "reports() of project apple differs"),
+                Map.entry("aRuleEntryAndAMarkAreStoredTogetherOrNotAtAll",
+                        "the number of marks"),
+                Map.entry("dealtWithIsTrueForAMarkOfTheAskerOrOfTheOwner",
+                        "a change of a project does not see its mark"),
+                Map.entry("theMarksAreThoseOfTheLastReport",
+                        "reports() of project apple differs"),
+                Map.entry("aSecondMarkOfTheSameAskerChangesNothing",
+                        "a second mark of an asker must change nothing")));
+    }
+
+    @Test
+    void noticesAStoreThatKeepsAnAnswerWithoutTheAnswer() {
+        assertSourceFailures(BrokenStores::keepsAnAnswerWithoutTheAnswer, Map.ofEntries(
+                Map.entry("anAnswerIsOnlyAtItsOwnRecordAndSource",
+                        "an answer is not only at its own record and source"),
+                Map.entry("anAnswerStoresTheEntryAndWithItTheAnswer",
+                        "an answer must store its entry and the answer")));
+    }
+
+    @Test
+    void noticesAStoreThatShowsAnotherProjectsReport() {
+        assertSourceFailures(BrokenStores::showsAnotherProjectsReport, Map.ofEntries(
+                Map.entry("aProjectSeesTheReportsOfItsSourcesAndOfThoseForAll",
+                        "reports() of project banana differs"),
+                Map.entry("dealtWithIsTrueForAMarkOfTheAskerOrOfTheOwner",
+                        "reports() of project banana differs"),
+                Map.entry("theMarksAreThoseOfTheLastReport",
+                        "reports() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheTimeOfTheNewestEntry() {
+        assertSourceFailures(BrokenStores::givesTheTimeOfTheNewestEntry, Map.ofEntries(
+                Map.entry("aReportHasTheTimeOfItsEntryAndAQuestionTheTimeItWasFirstAsked",
+                        "the time of the report")));
+    }
+
+    private static void assertFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
+        assertFailures(AgainstABrokenStore.class, store, expected);
+    }
+
+    private static void assertSourceFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
+        assertFailures(AgainstABrokenSourceStore.class, store, expected);
+    }
+
     /**
      * Runs the contract against the store. Exactly the expected tests must fail, each with a message that holds
      * the expected words.
      */
-    private static void assertFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
+    private static void assertFailures(Class<?> contract, Supplier<Supplier<Store>> store,
+            Map<String, String> expected) {
         mistake = store;
         try {
             var failures = EngineTestKit.engine("junit-jupiter")
-                    .selectors(selectClass(AgainstABrokenStore.class))
+                    .selectors(selectClass(contract))
                     .execute()
                     .testEvents()
                     .failed()
