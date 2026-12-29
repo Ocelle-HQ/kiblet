@@ -1,0 +1,93 @@
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
+buildscript {
+    // This class path carries the Spring Boot plugin, so it is locked too.
+    dependencyLocking { lockMode = LockMode.STRICT }
+    configurations.classpath.resolutionStrategy.activateDependencyLocking()
+}
+
+plugins {
+    id 'org.springframework.boot' version '4.2.1' apply false
+}
+
+allprojects {
+    group = 'dev.ocelle.kiblet'
+    version = '0.1.0-SNAPSHOT'
+    repositories { mavenCentral() }
+}
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'jacoco'
+
+    java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+    jacoco { toolVersion = '0.8.16' }
+
+    dependencyLocking {
+        lockAllConfigurations()
+        lockMode = LockMode.STRICT
+    }
+
+    dependencies {
+        // The core has no runtime dependency, so only its tests see Spring Boot's version list.
+        if (project.name != 'kiblet-core') {
+            implementation platform(SpringBootPlugin.BOM_COORDINATES)
+        }
+        testImplementation platform(SpringBootPlugin.BOM_COORDINATES)
+        testImplementation 'org.junit.jupiter:junit-jupiter'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+    tasks.withType(AbstractArchiveTask).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+        testLogging { exceptionFormat = 'full' }
+        def seed = providers.gradleProperty('seed')
+        if (seed.present) {
+            systemProperty 'seed', seed.get()
+        }
+    }
+
+    tasks.named('jacocoTestReport') {
+        dependsOn 'test'
+        reports { xml.required = true }
+    }
+
+    tasks.named('jacocoTestCoverageVerification') {
+        dependsOn 'test'
+        violationRules {
+            rule {
+                limit { counter = 'LINE'; minimum = 0.90 }
+                limit { counter = 'BRANCH'; minimum = 0.90 }
+            }
+        }
+    }
+
+    // Gradle skips the coverage check without execution data, so code without tests would pass.
+    def checkCoverageData = tasks.register('checkCoverageData') {
+        dependsOn 'classes', 'test'
+        def classes = sourceSets.main.output.classesDirs.asFileTree.matching { include '**/*.class' }
+        def data = tasks.test.jacoco.destinationFile
+        doLast {
+            if (!classes.empty && !data.exists()) {
+                throw new GradleException("${path}: the module has code but no coverage data. Add tests.")
+            }
+        }
+    }
+
+    tasks.named('check') {
+        dependsOn 'jacocoTestReport', 'jacocoTestCoverageVerification', checkCoverageData
+    }
+}
+
+tasks.register('verify') {
+    group = 'verification'
+    description = 'Builds, tests and checks every module.'
+    dependsOn subprojects.collect { "${it.path}:check" }
+}
