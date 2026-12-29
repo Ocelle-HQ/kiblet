@@ -1,0 +1,305 @@
+# Storage adapters
+
+Kiblet keeps its data in SQLite. A storage adapter keeps it somewhere else, for example in a database server. It is a Java library that you build apart from Kiblet. You put it in a folder and name it in a setting.
+
+The first part of this page is for whoever writes an adapter. The second, [Run an adapter](#run-an-adapter), is for whoever runs the server.
+
+## Write an adapter
+
+You need Java 25, git, a network connection and a clone of Kiblet at the same commit as the server you run. The commands start in the folder that holds the clone, here `kiblet`. First make the adapter kit, which holds what your build needs of Kiblet:
+
+```bash
+kiblet/gradlew -p kiblet adapterKit
+```
+
+It is in `kiblet/build/adapter-kit`: Kiblet's libraries with their sources, and the server file `kiblet-server.jar`.
+
+### The folder of your adapter
+
+The example below is named `acme`. It takes its store from [`examples/memory-store`](../examples/memory-store), which keeps everything **in memory**: all is gone when the server ends. So it is a start to build on, not a store for real data.
+
+```bash
+mkdir -p acme-store/src/main/java/com/example/memorystore
+mkdir -p acme-store/src/main/resources/META-INF/services
+mkdir -p acme-store/src/test/java/com/example/memorystore
+cp kiblet/examples/memory-store/src/main/java/com/example/memorystore/{History,RuleBook,Projects,OwnerSide,ProjectSide,ExampleStore}.java \
+  acme-store/src/main/java/com/example/memorystore/
+```
+
+`acme-store/settings.gradle`:
+
+```groovy
+rootProject.name = 'acme-store'
+```
+
+`acme-store/build.gradle`:
+
+```groovy
+plugins { id 'java' }
+
+// The adapter kit, given with -PkibletKit=<full path>.
+def kit = file(providers.gradleProperty('kibletKit').get())
+// Must be the version of the Kiblet that you cloned: see version in kiblet/build.gradle.
+def kibletVersion = '0.1.0-SNAPSHOT'
+
+repositories {
+    // Kiblet's libraries come from the kit and from nowhere else.
+    exclusiveContent {
+        forRepository { maven { url = new File(kit, 'libraries') } }
+        filter { includeGroup 'dev.ocelle.kiblet' }
+    }
+    mavenCentral()
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+    // What is tested is what is packed.
+    consistentResolution { useCompileClasspathVersions() }
+}
+
+dependencies {
+    // Libraries that the server has: compileOnly, without a version.
+    compileOnly "dev.ocelle.kiblet:kiblet-core:$kibletVersion"
+    compileOnly 'org.slf4j:slf4j-api'
+
+    // Libraries that the server does not have: implementation, with a version.
+    // implementation 'com.example:some-driver:1.2.3'
+
+    testImplementation "dev.ocelle.kiblet:kiblet-store-tests:$kibletVersion"
+    testImplementation 'org.slf4j:slf4j-api'
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+tasks.named('test') {
+    useJUnitPlatform()
+    testLogging { exceptionFormat = 'full' }
+    def seed = providers.gradleProperty('seed')
+    if (seed.present) {
+        systemProperty 'seed', seed.get()
+    }
+}
+
+// Puts the adapter and its libraries into build/adapter.
+tasks.register('adapterFolder', Sync) {
+    from tasks.named('jar')
+    from configurations.runtimeClasspath
+    into layout.buildDirectory.dir('adapter')
+}
+```
+
+`acme-store/src/main/java/com/example/memorystore/AcmeAdapter.java`:
+
+```java
+package com.example.memorystore;
+
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.core.store.StoreAdapter;
+import java.util.Optional;
+import java.util.function.Function;
+import org.slf4j.LoggerFactory;
+
+public final class AcmeAdapter implements StoreAdapter {
+
+    @Override
+    public String name() {
+        return "acme";
+    }
+
+    @Override
+    public Store open(Function<String, Optional<String>> settings) {
+        LoggerFactory.getLogger(AcmeAdapter.class)
+                .warn("The adapter acme keeps its data in memory: everything is gone when the server ends.");
+        return new ExampleStore(new History());
+    }
+}
+```
+
+`acme-store/src/main/resources/META-INF/services/dev.ocelle.kiblet.core.store.StoreAdapter` announces the class to the server:
+
+```text
+com.example.memorystore.AcmeAdapter
+```
+
+For a package of your own, change the folders, the `package` line of every copied file and test, and the line in the service file.
+
+### The rules of an adapter
+
+- The class is public and has a public constructor without parameters.
+- The name has 1 to 63 characters, only `a-z`, `0-9` and hyphens, with a letter or digit first and last. It is always the same. `sqlite` is taken.
+- The constructor and `name()` do nothing else: no file, no connection, no thread. An adapter does nothing before it is opened. Kiblet calls both for every adapter it finds, also for one that is not chosen.
+- `open` is called once, and only for the chosen adapter. It returns a store that is ready, or throws. Kiblet closes the store when it ends.
+
+### The store
+
+`Store` is Kiblet's storage port: the interface between Kiblet and whatever keeps the data. Its history is a list of entries. A call to `ask` reads through a view, and a call to `change` reads and adds entries. A view for the owner shows everything, a view for a project only what that project may see. The store does not check who may do what; Kiblet does that.
+
+The comments of `Store`, `OwnerView` and `ProjectView` are the contract. An editor that loads your build shows them, from the source jars in the kit. Without one:
+
+```bash
+unzip -p kiblet/build/adapter-kit/libraries/dev/ocelle/kiblet/kiblet-core/*/*-sources.jar \
+  dev/ocelle/kiblet/core/store/{Store,OwnerView,ProjectView}.java
+```
+
+The example's `ExampleStore` shows the smallest way to keep them, apart from what memory cannot do.
+
+### Your settings
+
+`open` gets a function that gives the value of any setting of the server by its full name. Use a prefix of your own:
+
+```java
+var url = settings.apply("acme.url")
+        .orElseThrow(() -> new IllegalStateException("acme.url is not set"));
+```
+
+The operator can give it as an argument (`--acme.url=...`), in the environment (`ACME_URL`) or in a settings file (`acme.url=...`).
+
+**No secret in the log or in an error.** The message of what `open` throws is shown to the operator as it is. A message of a library can hold an address with a password: replace it with your own.
+
+### The shared tests
+
+Two classes test a store. Extend both. Each asks you for `newPlace()`: a new, empty place to keep data, given as a supplier. Each `get()` opens a store at that same place, so a second one finds the data of the first. `StoreContract` closes the first store before it opens the next, so an `open` that refuses a second server passes. The random histories call `newPlace()` from several threads and use the places side by side, so two places share nothing.
+
+`acme-store/src/test/java/com/example/memorystore/AcmeStoreTest.java`:
+
+```java
+package com.example.memorystore;
+
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.store.tests.StoreContract;
+import java.util.function.Supplier;
+
+class AcmeStoreTest extends StoreContract {
+
+    @Override
+    protected Supplier<Store> newPlace() {
+        var history = new History();
+        return () -> new ExampleStore(history);
+    }
+}
+```
+
+`acme-store/src/test/java/com/example/memorystore/AcmeRandomHistoriesTest.java`:
+
+```java
+package com.example.memorystore;
+
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.store.tests.RandomHistories;
+import java.util.function.Supplier;
+
+class AcmeRandomHistoriesTest extends RandomHistories {
+
+    @Override
+    protected Supplier<Store> newPlace() {
+        return () -> new ExampleStore(new History());
+    }
+}
+```
+
+The random histories open each place only once, so they do not find a store that forgets its data when it is opened again. `StoreContract` does. When a random history fails, it prints a seed; add `-Pseed=<number>` to repeat it.
+
+What the port promises, and who checks it:
+
+| The port's promise | Checked by |
+|---|---|
+| A change is stored as a whole when its function returns, or not at all when it throws. What the function threw reaches the caller unchanged. | shared tests |
+| When `change` has returned, every later call sees the change, also after closing and opening again. | shared tests |
+| Changes run one after the other, and the function of each runs exactly once. It reads the state it builds on, and also what it has added itself. It may add more than one act; each becomes one entry. | shared tests |
+| Everything that one question reads is from one moment. | shared tests |
+| A call from inside another call on the same thread, and a call after closing, throw `IllegalStateException`. A call from another thread is not refused for that reason. | shared tests |
+| A view is what the entries so far give, as `OwnerView` describes it. The history holds every entry once, complete, in the order added. | shared tests |
+| Text comes back exactly as given, except an unpaired surrogate (a broken character), and times to the millisecond. The store returns what it has stored, even if Kiblet's rules for new text would refuse it today. | shared tests |
+| A project sees exactly the rules that have a version for it or for all projects, and of each only those versions. The three yes-or-no facts of a rule are about the whole rule, as `ProjectView` says. | shared tests |
+| When `change` has returned, the change survives a killed process and a power cut. A store that cannot promise this says so. | **you** |
+| If storage fails, the caller gets `StoreFailed` and nothing was stored, even if the function caught the failure and went on; every later use of the view in that call throws `StoreFailed` too. Only if the store cannot tell, `outcomeUnknown()` is true; then it refuses every later call with `StoreFailed` until it is opened again. | **you** |
+| If two servers can reach the same storage, `open` refuses the second, or the port's promises hold across both. | **you** |
+
+### Build and test
+
+```bash
+kiblet/gradlew -p acme-store build adapterFolder -PkibletKit="$PWD/kiblet/build/adapter-kit"
+```
+
+The path to the kit must be a full one: a relative path would count from the folder of the adapter. When it says `BUILD SUCCESSFUL`, the tests passed, and `acme-store/build/adapter` holds your jar and the libraries it needs.
+
+### Libraries
+
+- Kiblet and your adapter share libraries, and **the server's version is always used**, so versions must match. Declare those as `compileOnly`, so that they are not packed, and also as `testImplementation` if your tests run code that uses them. A copy that another library brings into your folder is not used. To see what the server has: `unzip -l kiblet/build/adapter-kit/kiblet-server.jar 'BOOT-INF/lib/*'`.
+- Other libraries are `implementation` with a version, and lie beside your jar. The kit has a list of versions that wins over yours. To keep your own, end it with `!!`, as in `'com.h2database:h2:2.3.232!!'`.
+- Load a JDBC driver by its class, or use its `DataSource`. `DriverManager` looks for drivers only once, at its first use, so whether it finds one in your folder depends on who used it first.
+- Some libraries find their parts through the "context class loader" of the current thread. In `open` it sees your folder. Later calls come on the server's threads, where it does not: give such a library your adapter's own class loader, `getClass().getClassLoader()`.
+- **Build the adapter again for another Kiblet**, with the kit of that Kiblet.
+
+## Run an adapter
+
+**A jar in the adapter folder has all rights of the server.** It can read and change whatever the server can, and its code can run even if it is not chosen. Let only the operator write to that folder.
+
+Put the jar of the adapter and its libraries into one folder, for example `adapters/` beside the server file. The author's build made them in `acme-store/build/adapter`. In the folder that holds the clone and the build:
+
+```bash
+mkdir -p kiblet-run/adapters
+cp kiblet/build/adapter-kit/kiblet-server.jar kiblet-run/
+cp acme-store/build/adapter/*.jar kiblet-run/adapters/
+cd kiblet-run
+java -jar kiblet-server.jar --kiblet.adapters=adapters --kiblet.store=acme
+```
+
+| Setting | Meaning |
+|---|---|
+| `kiblet.store` | The name of the adapter, exactly. Without it: `sqlite`. |
+| `kiblet.adapters` | The folder with the jars. A relative one counts from the folder where you start the server. **Without it, no jar outside the server file is loaded.** Only files that end in `.jar` directly in the folder count. |
+
+Each can be given in every way that Spring Boot takes a setting, also as `-D` and in `SPRING_APPLICATION_JSON`. Three examples:
+
+- as an argument, as above;
+- in the environment:
+
+```bash
+KIBLET_STORE=acme KIBLET_ADAPTERS=adapters java -jar kiblet-server.jar
+```
+
+- in a settings file, for example `application.properties` in the folder where you start the server:
+
+```properties
+kiblet.store=acme
+kiblet.adapters=adapters
+```
+
+The log says which adapter is in use. Look for this line:
+
+```text
+Storage adapter in use: acme
+```
+
+To upgrade an adapter, stop the server, **empty the folder first** (`rm adapters/*.jar`), then copy the new jars in. Old and new versions of a library side by side get mixed. A new Kiblet needs a new build of the adapter.
+
+### What the setting covers
+
+`kiblet.store` covers the rules, their history, and whatever else Kiblet keeps through the storage port. **A change of it moves no data:** the server then shows what is in the other storage. Your old data stays where it was.
+
+Data outside the storage port, such as an owner's account later on, stays in a file of its own with every adapter and is not in a backup.
+
+**`backup` and `restore` are for SQLite only** ([Running Kiblet](operating.md#backup)). They read neither of the two settings. With another adapter, use the backup tools of your storage. A `kiblet.db` left from before is not what the server uses.
+
+### When the server refuses
+
+The server does not start, ends with exit code 1, and prints the message under `Description:`. It never uses another adapter instead. In the messages, words in `<...>` stand for what Kiblet prints.
+
+| Kiblet says | What to do |
+|---|---|
+| `kiblet.adapters names no folder that can be read: '<value>' (<full path>).` | Name a folder that exists and that the server may read. An empty value, shown as `''`, is refused too. |
+| `kiblet.adapters: <value>: this computer cannot use this file name. ...` | Set a UTF-8 character set, for example `LC_ALL=C.UTF-8`, or use a name with plain letters only. |
+| `<jar> cannot be read: <cause>` | Copy the jar again, or check who may read it. |
+| `The storage adapter <class> in <jar> cannot be used: <cause>` | The adapter is broken, a library is missing, or it was built for another Kiblet. Empty the folder and copy a fresh build. If the message says what a name must look like, the adapter's author must change it. |
+| `More than one storage adapter has the name '<name>': <class> in <place> and <class> in <place>.` | Keep one. Most often an old jar was left in the folder. |
+| `kiblet.store names the storage adapter '<name>', but there is none with this name. There is: <names>. kiblet.adapters gives the folder with adapter jars; it is <'folder' or not set>.` | Check the spelling against the names listed. If yours is missing, set `kiblet.adapters`, or check that the jar is in that folder. |
+| `The storage adapter '<name>' cannot open its store: <cause>` | The cause comes from the adapter: check its settings and its storage. `it gave none.` is a mistake of the adapter. `NoClassDefFoundError` means a missing library or an adapter built for another Kiblet. Only the message of what `open` threw is shown. `--debug` on the start also prints its causes, and that output can hold secrets. |
+| `The setting <name> has a ${...} in its value that cannot be replaced.`, also after `cannot open its store:` | Kiblet reads `${...}` as the name of another setting. Set that one, or give the value without it. |
+| `The server file cannot be read: <cause>` | Copy the server file again. |
+
+Refusals of the SQLite database are in [Running Kiblet](operating.md#when-kiblet-refuses).
+
+**For `kiblet.store`, a mistyped setting name, or a list where one name belongs, counts as "not set".** Then SQLite is used and the server starts. So look at the log line.

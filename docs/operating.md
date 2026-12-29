@@ -8,7 +8,9 @@ Kiblet has no way yet to add rules from outside the program. You can already run
 
 ## Where the data is
 
-All data is in one file, the database. By default it is `kiblet.db` in the folder where you start the server:
+Without a storage adapter, all data is in one file, the database. With a [storage adapter](adapters.md), the data is elsewhere: `backup` and `restore` are for SQLite only, and a change of `kiblet.store` moves no data.
+
+By default the database is `kiblet.db` in the folder where you start the server:
 
 ```bash
 java -jar kiblet-server.jar
@@ -138,6 +140,7 @@ In the messages below, `<file>`, `<folder>` and `<number>` stand for what Kiblet
 
 | Kiblet says | What to do |
 |---|---|
+| A message about `kiblet.store`, `kiblet.adapters` or a storage adapter | See [Storage adapters](adapters.md#when-the-server-refuses). |
 | `<file>: another Kiblet server or a restore is using this database. Stop that server, or wait for the restore.` | Do as it says, or use another database. |
 | `<file>: this is not a Kiblet database. It was left as it is.` | Check the name. If it is your database and it is broken, restore a backup. |
 | `<file>: this database has layout <number>, and this Kiblet knows only up to <number>. Use a newer Kiblet.` | Use the newer Kiblet. |
