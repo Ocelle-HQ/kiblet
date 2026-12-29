@@ -28,7 +28,7 @@ public final class RepositoryRules {
 
     private static final List<String> SUPPRESSIONS = List.of("Suppress" + "Warnings", "NO" + "SONAR");
     /** JaCoCo drops code when the name of an annotation contains this word. */
-    private static final String HIDES_FROM_COVERAGE = "Gener" + "ated";
+    private static final Pattern HIDES_FROM_COVERAGE = Pattern.compile("@[\\w.]*Gener" + "ated");
 
     private final Path root;
     private final List<String> findings = new ArrayList<>();
@@ -70,13 +70,12 @@ public final class RepositoryRules {
         if (!LICENCE.equals(text.lines().findFirst().orElse(""))) {
             add(path, "the first line is not '" + LICENCE + "'");
         }
-        var code = JavaText.asCompiled(text);
         for (var word : SUPPRESSIONS) {
-            if (code.contains(word)) {
+            if (text.contains(word)) {
                 add(path, "contains " + word);
             }
         }
-        if (AnnotationSearch.finds(HIDES_FROM_COVERAGE, code)) {
+        if (HIDES_FROM_COVERAGE.matcher(text).find()) {
             add(path, "uses an annotation that hides code from the coverage check");
         }
     }

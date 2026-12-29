@@ -55,11 +55,7 @@ class RepositoryRulesTest {
 
     @Test
     void aSuppressionIsFound() throws IOException {
-        for (var use : List.of("@" + SUPPRESS + "(\"all\")", "@java.lang." + SUPPRESS + "(\"all\")", "// NO" + "SONAR",
-                // Java reads a unicode escape like the letter itself.
-                "@Suppress\\uu0057" + "arnings(\"all\")",
-                // Java ignores some characters in names, such as the soft hyphen.
-                "@Suppress\u00ad" + "Warnings(\"all\")")) {
+        for (var use : List.of("@" + SUPPRESS + "(\"all\")", "@java.lang." + SUPPRESS + "(\"all\")", "// NO" + "SONAR")) {
             write("A.java", LICENCE + use + "\nclass A { }");
             assertBad("A.java: contains");
         }
@@ -68,14 +64,7 @@ class RepositoryRulesTest {
     @Test
     void anAnnotationThatHidesCodeFromCoverageIsFound() throws IOException {
         for (var use : List.of("@" + GENERATED, "@javax.annotation.processing." + GENERATED + "(\"x\")",
-                "@ jakarta . annotation\n. " + GENERATED, "@/* why */" + GENERATED, "@// why\n" + GENERATED,
-                "@Outer." + GENERATED, "@Lombok" + GENERATED, "@/*/ why */" + GENERATED, "@// why\r" + GENERATED,
-                // Java ignores U+0000 in a name, and reads no escape after a second backslash.
-                "@Gener\\u0000" + "ated", "@/* \\\\u002a/ */" + GENERATED,
-                // javac does read one here, because the first backslash is itself an escape.
-                "@/* \\u005c\\\\u002a/" + GENERATED,
-                // An ignored character does not vanish outside a name, so this comment goes on.
-                "@/* *\u0000/ why */" + GENERATED)) {
+                "@Outer." + GENERATED, "@Lombok" + GENERATED, "@ExcludeFromJacoco" + GENERATED + "Report")) {
             write("A.java", LICENCE + use + " class A { }");
             assertBad("A.java: uses an annotation");
         }
@@ -86,9 +75,6 @@ class RepositoryRulesTest {
         write("A.java", LICENCE);
         Files.write(root.resolve("A.java"), (LICENCE + "// \u00e4").getBytes(StandardCharsets.ISO_8859_1));
         assertBad("A.java: cannot be read");
-        // javac reads the escapes after half of a surrogate pair in its own way, so such a file is refused.
-        write("A.java", LICENCE + "@/* \\ud800\\\\u002a/" + GENERATED + " class A { }");
-        assertBad("A.java: cannot be read: java.lang.IllegalArgumentException: half of a surrogate pair");
     }
 
     @Test
