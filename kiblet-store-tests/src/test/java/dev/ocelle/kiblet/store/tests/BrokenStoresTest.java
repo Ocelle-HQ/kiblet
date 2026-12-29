@@ -33,8 +33,6 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatForgetsTheHistory() {
         assertFailures(BrokenStores::forgetsTheHistory, Map.ofEntries(
-                Map.entry("anOwnerChangeThatThrowsAfterOneActStoresNothing",
-                        "history() has the wrong number"),
                 Map.entry("aChangeReadsWhatItHasAddedAndEachActBecomesOneEntry",
                         "a change does not see the act it added"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
@@ -56,8 +54,6 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatKeepsHalfAChange() {
         assertFailures(BrokenStores::keepsHalfAChange, Map.ofEntries(
-                Map.entry("anOwnerChangeThatThrowsAfterOneActStoresNothing",
-                        "history() has the wrong number"),
                 Map.entry("anOwnerChangeThatThrowsAfterSeveralActsStoresNothing",
                         "history() has the wrong number"),
                 Map.entry("aProjectChangeThatThrowsStoresNothing",

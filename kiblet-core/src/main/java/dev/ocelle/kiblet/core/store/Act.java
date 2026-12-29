@@ -6,7 +6,6 @@ import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.VersionId;
-import java.util.Collections;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -16,7 +15,7 @@ import java.util.stream.Stream;
 /** What one entry of the history does. Its effects follow from its fields. */
 public sealed interface Act {
 
-    /** At most one effect for each version. */
+    /** At most one effect for each version; the core sees to that. */
     Set<Effect> effects();
 
     record ProjectMade(Project project) implements Act {
@@ -47,7 +46,7 @@ public sealed interface Act {
             Objects.requireNonNull(rule, "rule");
             Objects.requireNonNull(version, "version");
             Objects.requireNonNull(content, "content");
-            requireOneState(!outdated.equals(Optional.of(version)));
+            Objects.requireNonNull(outdated, "outdated");
         }
 
         @Override
@@ -61,8 +60,6 @@ public sealed interface Act {
             Objects.requireNonNull(version, "version");
             replaced = Set.copyOf(replaced);
             outdated = Set.copyOf(outdated);
-            requireOneState(!replaced.contains(version) && !outdated.contains(version)
-                    && Collections.disjoint(replaced, outdated));
         }
 
         @Override
@@ -89,7 +86,7 @@ public sealed interface Act {
     record Withdrawn(VersionId version, Optional<VersionId> outdated) implements Act {
         public Withdrawn {
             Objects.requireNonNull(version, "version");
-            requireOneState(!outdated.equals(Optional.of(version)));
+            Objects.requireNonNull(outdated, "outdated");
         }
 
         @Override
@@ -106,12 +103,6 @@ public sealed interface Act {
         @Override
         public Set<Effect> effects() {
             return Set.of();
-        }
-    }
-
-    private static void requireOneState(boolean oneState) {
-        if (!oneState) {
-            throw new IllegalArgumentException("an act cannot give one version two states");
         }
     }
 

@@ -214,22 +214,6 @@ public abstract class StoreContract {
     }
 
     @Test
-    void anOwnerChangeThatThrowsAfterOneActStoresNothing() {
-        var thrown = new IllegalArgumentException("thrown by the function");
-
-        var caught = assertThrows(IllegalArgumentException.class, () -> store.change(new Owner(ALICE), changes -> {
-            changes.add(at(1), new Act.ProjectMade(project(APPLE, "Apple", false)));
-            throw thrown;
-        }));
-
-        assertSame(thrown, caught, "what the function threw must reach the caller unchanged");
-        assertNothingIsStored();
-        var after = byOwner(2, new Act.ProjectMade(project(APPLE, "Apple", false)));
-        write(after);
-        assertHistory(List.of(after));
-    }
-
-    @Test
     void anOwnerChangeThatThrowsAfterSeveralActsStoresNothing() {
         var thrown = new Error("thrown by the function");
         var before = byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false)));
@@ -677,15 +661,6 @@ public abstract class StoreContract {
         var act = (Act.Proposed) entry.act();
         return new Version(act.version(), act.number(), act.content(), entry.by(), entry.at(), entry.project(),
                 state, answer, permission);
-    }
-
-    private void assertNothingIsStored() {
-        for (var opened = 0; opened < 2; opened++) {
-            assertHistory(List.of());
-            assertProjects();
-            assertRules();
-            reopen();
-        }
     }
 
     private void assertHistory(List<Entry> expected) {

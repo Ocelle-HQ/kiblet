@@ -38,8 +38,10 @@ import java.util.function.Supplier;
 
 /**
  * What the core should answer: a second opinion, written from the specification and the contract "checks and
- * replies" without reading the desks. It is written for reading, not for speed: one flat list of versions, searched
- * from the start each time. Only the rules for text are shared with the core.
+ * replies" without reading the desks. The contract is
+ * {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}; the tables and rows named here are in it. This class
+ * is written for reading, not for speed: one flat list of versions, searched from the start each time. Only the rules
+ * for text are shared with the core.
  */
 final class Model {
 

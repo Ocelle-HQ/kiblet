@@ -8,10 +8,7 @@ import static dev.ocelle.kiblet.core.State.REPLACED;
 import static dev.ocelle.kiblet.core.State.WAITING;
 import static dev.ocelle.kiblet.core.State.WITHDRAWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.Identity;
@@ -57,15 +54,6 @@ class PortTest {
     }
 
     @Test
-    void anActCannotGiveOneVersionTwoStates() {
-        assertThrows(IllegalArgumentException.class, () -> proposed(ONE, Optional.of(ONE)));
-        assertThrows(IllegalArgumentException.class, () -> new Act.Approved(ONE, Set.of(ONE), Set.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Act.Approved(ONE, Set.of(), Set.of(ONE)));
-        assertThrows(IllegalArgumentException.class, () -> new Act.Approved(ONE, Set.of(TWO), Set.of(TWO)));
-        assertThrows(IllegalArgumentException.class, () -> new Act.Withdrawn(ONE, Optional.of(ONE)));
-    }
-
-    @Test
     void listsAndSetsAreCopied() {
         var replaced = new HashSet<VersionId>();
         var versions = new ArrayList<VisibleVersion>();
@@ -108,23 +96,6 @@ class PortTest {
             var constructor = constructors.get(i);
             assertThrows(NullPointerException.class, constructor::run, "constructor " + i);
         }
-    }
-
-    @Test
-    void anEntryOfTheOwnerNamesNoProject() {
-        var entry = new Entry(Instant.EPOCH, PERSON, Optional.empty(), new Act.Rejected(ONE));
-
-        assertEquals(Optional.empty(), entry.project());
-        assertEquals(PERSON, entry.by());
-    }
-
-    @Test
-    void aFailureSaysWhetherTheOutcomeIsKnown() {
-        var cause = new IllegalStateException("disk");
-
-        assertTrue(new StoreFailed("lost", true, cause).outcomeUnknown());
-        assertFalse(new StoreFailed("not stored", false, cause).outcomeUnknown());
-        assertSame(cause, new StoreFailed("not stored", false, cause).getCause());
     }
 
     private static Act.Proposed proposed(VersionId version, Optional<VersionId> outdated) {

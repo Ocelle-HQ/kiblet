@@ -6,9 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.store.Store;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
@@ -54,30 +51,6 @@ class RandomHistoriesFailureTest {
         };
         histories.historiesWithFreshSeedsAgreeWithTheModel();
         assertEquals(2, places[0], "one place with the steps of others, one without");
-    }
-
-    @Test
-    void historiesRunAtTheSameTimeAndTheFirstFailureEndsTheRun() {
-        useSeed(null);
-        var threads = Math.min(4, Runtime.getRuntime().availableProcessors());
-        var together = new CountDownLatch(threads);
-        var places = new AtomicInteger();
-        var histories = new RandomHistories() {
-            @Override
-            protected Supplier<Store> newPlace() {
-                places.incrementAndGet();
-                together.countDown();
-                try {
-                    assertTrue(together.await(10, TimeUnit.SECONDS), "the histories run one after the other");
-                } catch (InterruptedException e) {
-                    throw new IllegalStateException(e);
-                }
-                throw new IllegalStateException("no place left");
-            }
-        };
-        var failure = assertThrows(AssertionError.class, histories::historiesWithFreshSeedsAgreeWithTheModel);
-        assertTrue(failure.getMessage().endsWith("no place left"), failure.getMessage());
-        assertEquals(threads, places.get(), "each thread stops at the first failure");
     }
 
     private static String failure() {

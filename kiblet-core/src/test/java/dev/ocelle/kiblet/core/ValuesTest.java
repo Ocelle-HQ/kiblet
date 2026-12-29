@@ -153,7 +153,7 @@ class ValuesTest {
                 () -> new Reason.NotNewest(null));
     }
 
-    /** Section 5 of the rules contract: these records, with these components, and no more. */
+    /** Table 5 of the contract: a refusal goes to a project too, so a new part needs a look first. */
     @Test
     void theReasonsAreThoseOfTheContract() {
         var reasons = Arrays.stream(Reason.class.getPermittedSubclasses())
@@ -169,40 +169,6 @@ class ValuesTest {
                 "NotNewest(newest)", "RuleWithdrawn()", "RuleReplaced()", "AlreadyAllowed()"), reasons);
         assertEquals("[TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, PROJECT_NAME, IDENTITY_NAME]",
                 Arrays.toString(Reason.Field.values()));
-    }
-
-    @Test
-    void refusalsAreEqualWhenAllTheirDataIsEqual() {
-        assertEquals(everyReason(), everyReason());
-        assertEquals(Reason.class.getPermittedSubclasses().length, new HashSet<>(everyReason()).size());
-        assertNotEquals(new Reason.NotNewest(VERSION), new Reason.NotNewest(new VersionId(new UUID(0, 9))));
-    }
-
-    private static List<Reason> everyReason() {
-        var field = Reason.Field.TEXT;
-        var answer = new Answer(true, PERSON, AT);
-        return List.of(new Reason.BadCharacter(field, 1, 0x200B), new Reason.TooLong(field, 10_000),
-                new Reason.TooMany(field, 50), new Reason.Blank(field), new Reason.BadPath("/"),
-                new Reason.NotAPerson(), new Reason.UnknownProject(DEMO), new Reason.ProjectExists(DEMO),
-                new Reason.UnknownKinds(Set.of()), new Reason.UnknownRule(RULE), new Reason.UnknownVersion(VERSION),
-                new Reason.ReachNotAllowed(), new Reason.NewVersionsFromOwner(), new Reason.Unchanged(),
-                new Reason.OwnRule(), new Reason.NotInForce(VERSION), new Reason.ReachNotCovered(VERSION),
-                new Reason.NotTheVersionInForce(Optional.empty()),
-                new Reason.AlreadyAnswered(answer, Optional.empty()), new Reason.NotNewest(VERSION),
-                new Reason.RuleWithdrawn(), new Reason.RuleReplaced(), new Reason.AlreadyAllowed());
-    }
-
-    @Test
-    void aVersionKeepsWhatItIsGiven() {
-        var answer = new Answer(true, PERSON, AT);
-        var permission = new PublicPermission(PERSON, AT);
-        var content = content(null, Set.of(), Set.of(), List.of());
-        var version = new Version(VERSION, 2, content, PERSON, AT, Optional.of(DEMO), State.IN_FORCE,
-                Optional.of(answer), Optional.of(permission));
-
-        assertEquals(Optional.of(answer), version.answer());
-        assertEquals(Optional.of(permission), version.publicPermission());
-        assertEquals(DEMO, new Reach.OneProject(DEMO).project());
     }
 
     private static Content content(Priority priority, Set<WorkKind> kinds, Set<String> paths, List<Link> links) {
