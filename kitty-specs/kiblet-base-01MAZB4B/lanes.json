@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "mission_slug": "kiblet-base-01MAZB4B",
+  "mission_id": "01MAZB4B2RCXP8FDVPRV082GMW",
+  "mission_branch": "kitty/mission-kiblet-base-01MAZB4B",
+  "target_branch": "feat/kiblet-base",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "build.gradle",
+        "buildscript-gradle.lockfile",
+        "gradle/**",
+        "gradlew",
+        "gradlew.bat",
+        "kiblet-core/**",
+        "settings.gradle"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "kiblet-server/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "kiblet-checks/**",
+        "sonar-project.properties"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        ".github/**",
+        "README.md"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-b",
+        "lane-c"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-28T22:39:19.900933+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "f13fa5da7269dc370a383c58676f102790b19a77"
+}
