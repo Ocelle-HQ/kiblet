@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
+import dev.ocelle.kiblet.core.example.bad.ReadsConsole;
 import dev.ocelle.kiblet.core.example.bad.ReadsFile;
 import dev.ocelle.kiblet.core.example.bad.SpringBean;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,8 @@ class CoreArchitectureTest {
                     .and(not(belongToAnyOf(
                             ProcessBuilder.class, Process.class, ProcessHandle.class, Runtime.class,
                             IO.class, System.Logger.class,
-                            java.util.Formatter.class))));
+                            java.util.Formatter.class, java.util.Scanner.class,
+                            java.util.ResourceBundle.class, java.util.ServiceLoader.class))));
 
     @Test
     void theCoreFollowsTheRule() {
@@ -52,6 +54,11 @@ class CoreArchitectureTest {
     @Test
     void readingAFileIsRefused() {
         assertRefused(ReadsFile.class, "java.nio.file.Files");
+    }
+
+    @Test
+    void readingTheConsoleIsRefused() {
+        assertRefused(ReadsConsole.class, "java.util.Scanner");
     }
 
     @Test
