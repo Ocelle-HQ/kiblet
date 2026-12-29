@@ -1,0 +1,19 @@
+apply plugin: 'org.springframework.boot'
+
+dependencies {
+    implementation project(':kiblet-core')
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+tasks.named('bootJar') { archiveFileName = 'kiblet-server.jar' }
+tasks.named('jar') { enabled = false }
+
+// One test starts the packaged jar as its own process.
+tasks.named('test') {
+    def jar = tasks.named('bootJar').flatMap { it.archiveFile }
+    dependsOn 'bootJar'
+    inputs.file(jar)
+    systemProperty 'kiblet.server.jar', jar.get().asFile.absolutePath
+}
