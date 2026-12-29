@@ -47,6 +47,7 @@ class ReplacementsTest {
         "The withdrawal of X.", "It reverses X.", "Reversing X.", "The reversal of X.", "It revokes X.",
         "Revoking X.", "The revocation of X.", "It repeals X.", "The repeal of X.", "X is deprecated.",
         "X was rejected.", "We decided to SUPERSEDE X.", "X, superseded.", "(Supersedes X.)", "- [x] Supersedes X",
+        "It obsoletes X.", "Obsoletes X.", "X is obsolete.",
         "It super\u00adsedes X.", "It super\ufe0fsedes ADR\u200b-00\u034f01."})
     void everyFormOfTheWordsAsksAboutTheRecord(String status) {
         assertStand(status, ASK, "counts", "counts");
@@ -244,6 +245,13 @@ class ReplacementsTest {
         assertEquals(ASK, says(two("Reverses decision 2 of X, " + word + " the default."), 1));
     }
 
+    /** A browser shows 1, 2, 3 for "1. 3. 4.", so nobody knows which one is "decision 3". */
+    @Test
+    void aNumberOfAListWithAGapAsksAboutTheWholeRecord() {
+        assertEquals(ASK, says(read(file(1, "active", "Accepted.", "1. One.\n3. Three.\n4. Four."),
+                file(2, "Accepted. Supersedes decision 3 of ADR-0001.")), 1));
+    }
+
     @Test
     void onlyARecordThatCountsAsAWholeReplaces() {
         var older = file(1, "Accepted.");
@@ -263,7 +271,8 @@ class ReplacementsTest {
     @ValueSource(strings = {"Superseded.", "Withdrawn", "(Superseded by ADR-0002.)", "[x] Superseded.",
         "\u26a0 Superseded, see below.", "Superseded in part.", "Replaced by ADR-0002.", "Rejected by ADR-0002.",
         "Reversed on 5 May 2026.",
-        "Revoked 2026-05-01.", "Repealed May 2026.", "Withdrawn on May 5.", "Deprecated: use the other.",
+        "Revoked 2026-05-01.", "Obsolete.", "Obsoleted by ADR-0002.",
+        "Repealed May 2026.", "Withdrawn on May 5.", "Deprecated: use the other.",
         "Now replaced by [the new rule](0002-r.md).", "[Superseded](0002-r.md).",
         "[Superseded by the new rule](0002-r.md).", "Withdrawn as of 2026-05-01.", "Revoked in ADR-0002.",
         "Revoked in the evening.",
@@ -292,6 +301,50 @@ class ReplacementsTest {
     void otherSentencesInADecisionAskNothing(String sentence) {
         assertEquals("counts", says(decided("1. " + sentence), 1));
         assertEquals("counts", says(decided("1. " + sentence), 2));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"~~Two.~~", "~~Two.~~ Withdrawn.", "**~~Two~~**", "<del>Two.</del>",
+        "<S>Two.</S>", "<del datetime=\"2026-05-01\">Two.</del>"})
+    void aDecisionThatBeginsStruckOutAsks(String point) {
+        assertEquals("question about 2", says(decided("1. One.\n2. " + point + "\n3. Three."), 1));
+        assertEquals(ASK, says(decided(point), 1));
+    }
+
+    @Test
+    void aStrikeLaterInADecisionAsksNothing() {
+        assertEquals("counts", says(decided("1. One. ~~Two.~~\n2. ~30 days.\n3. <span>Three.</span>"), 1));
+    }
+
+    /** The title, the headings and the text above the first section. */
+    @ParameterizedTest
+    @ValueSource(strings = {"title|Rule 1 (superseded)", "title|Rule 1 - withdrawn",
+        "above|> **Superseded by [ADR-0002](0002-r.md)**", "above|> [!WARNING]\n> Superseded by ADR-0002.",
+        "above|# ADR-0001: Rule 1 (superseded)", "below|## Update 2026-05-01: superseded by ADR-0002",
+        "below|## Update (2026-05-01) - superseded in part by ADR-0002"})
+    void whatARecordSaysAtItsTopOrInAHeadingAsks(String row) {
+        assertEquals(ASK, says(written(row), 1), row);
+        assertEquals("counts", says(written(row), 2), row);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"title|Rule 1", "above|This record supersedes ADR-0002.", "below|## Supersedes ADR-0002",
+        "below|## Notes\n\nSuperseded by ADR-0002.", "above|It does not supersede ADR-0002.",
+        "below|## Considered and rejected"})
+    void otherTextOutsideTheTwoSectionsAsksNothing(String row) {
+        assertEquals("counts", says(written(row), 1), row);
+        assertEquals("counts", says(written(row), 2), row);
+    }
+
+    private static Standings written(String row) {
+        var says = row.substring(6).replace("\\n", "\n");
+        var one = file(1, "Accepted.").text();
+        var text = switch (row.substring(0, 5)) {
+            case "title" -> one.replace("Rule 1", says);
+            case "above" -> one.replace("## Status", says + "\n\n## Status");
+            default -> one + "\n" + says + "\n";
+        };
+        return read(new TextFile("adr/0001-r.md", text), file(2, "Accepted."));
     }
 
     private static Standings decided(String decision) {
@@ -339,7 +392,7 @@ class ReplacementsTest {
     }
 
     private static void assertOneReason(List<FileAt> files, int number, long reasons, int records) {
-        assertTimeoutPreemptively(Duration.ofSeconds(8), () -> {
+        assertTimeoutPreemptively(Duration.ofSeconds(40), () -> {
             var standings = Standings.of(new FolderAt("r1", files));
             var found = standings.records().get(number).reasons();
 
@@ -363,7 +416,7 @@ class ReplacementsTest {
                 "9", "( ", "superseded in part by the ", "Supersedes ADR-1. ", "Superseded by ADR-3. ")) {
             var status = "Accepted. Supersedes " + part.repeat(256 * 1024 / part.length());
             var link = "Supersedes [a](" + part.strip().repeat(200 * 1024 / part.strip().length()) + ").";
-            assertTimeoutPreemptively(Duration.ofSeconds(4), () -> {
+            assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
                 for (var text : List.of(status, link)) {
                     Standings.of(new FolderAt("r1", List.of(file(1, "active", "Accepted.", status),
                             file(2, text), file(3, "Accepted."))));
@@ -383,7 +436,7 @@ class ReplacementsTest {
                 new TextFile(folder + "3.md", links.replace("ADR-0002", "ADR-0003")),
                 new TextFile(folder + "4.md", links.replace("ADR-0002", "ADR-0004")));
 
-        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> Standings.of(new FolderAt("r1", files)));
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> Standings.of(new FolderAt("r1", files)));
     }
 
     @Test

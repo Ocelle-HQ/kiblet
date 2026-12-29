@@ -47,17 +47,19 @@ public final class RecordReader {
     /**
      * A record. {@code sections} are in the order of the text, the text outside them last. No {@code decisions}
      * means that the whole "Decision" section is one decision without a number. {@code status} and
-     * {@code decision} are the sentences of the two sections.
+     * {@code decision} are the sentences of the two sections, {@code top} those of the title, the headings of
+     * level 2 and the text above the first of them.
      */
     public record Adr(int number, String title, DocStatus docStatus, TextStatus textStatus,
             List<Section> sections, List<Decision> decisions, List<Sentences.Sentence> status,
-            List<Sentences.Sentence> decision) implements Reading {
+            List<Sentences.Sentence> decision, List<Sentences.Sentence> top) implements Reading {
 
         public Adr {
             sections = List.copyOf(sections);
             decisions = List.copyOf(decisions);
             status = List.copyOf(status);
             decision = List.copyOf(decision);
+            top = List.copyOf(top);
         }
     }
 
@@ -232,15 +234,20 @@ public final class RecordReader {
         var bodies = new LinkedHashMap<Markdown.Block, List<Markdown.Block>>();
         var outside = new ArrayList<Markdown.Block>();
         List<Markdown.Block> into = outside;
+        var top = new ArrayList<>(new Markdown(List.of(title)).blocks);
         for (var block : markdown.blocks) {
             if (block.kind == Markdown.Kind.HEADING && block.level == 2) {
                 into = new ArrayList<>();
                 bodies.put(block, into);
+                top.add(block);
             } else {
                 if (block.kind == Markdown.Kind.HEADING && block.level == 1) {
                     into = outside;
                 }
                 into.add(block);
+                if (bodies.isEmpty()) {
+                    top.add(block);
+                }
             }
         }
         var sections = new ArrayList<Section>();
@@ -271,12 +278,14 @@ public final class RecordReader {
             body.forEach(block -> numbers.put(block, point));
         });
         return new Adr(number, title, docStatus, textStatus(statusSentences), sections, decisions,
-                statusSentences, Sentences.of(decision.getFirst(), markdown.definitions, numbers));
+                statusSentences, Sentences.of(decision.getFirst(), markdown.definitions, numbers),
+                Sentences.of(top, markdown.definitions, Map.of()));
     }
 
     /**
      * The points of the one numbered list of "Decision" with their blocks, or none: no list, more than
-     * one, one below a sub-heading, or one that is too long.
+     * one, one below a sub-heading, or one that is too long. Also none if the written numbers neither count on
+     * nor are all the same: a reader then sees other numbers than the author wrote.
      */
     private static Map<Integer, List<Markdown.Block>> points(List<Markdown.Block> decision) {
         var points = new LinkedHashMap<Integer, List<Markdown.Block>>();
@@ -284,6 +293,8 @@ public final class RecordReader {
         boolean ended = false;
         boolean below = false;
         int number = 0;
+        boolean countsOn = true;
+        boolean same = true;
         for (var block : decision) {
             boolean heading = block.kind == Markdown.Kind.HEADING;
             if (!heading && block.marker != null && block.marker.number() >= 0 && !block.nested) {
@@ -295,7 +306,9 @@ public final class RecordReader {
                     number = point == null ? block.marker.number() : number + 1;
                     point = block;
                     points.put(number, new ArrayList<>());
-                    if (points.size() > MOST_POINTS) {
+                    countsOn &= block.marker.number() == number;
+                    same &= block.marker.number() == points.firstEntry().getKey();
+                    if (points.size() > MOST_POINTS || !countsOn && !same) {
                         return Map.of();
                     }
                 }
@@ -333,10 +346,13 @@ public final class RecordReader {
         while (end > 0 && ".,;:!?)".indexOf(first.charAt(end - 1)) >= 0) {
             end--;
         }
+        // "Proposed in May. Accepted in June." says both, and no rule tells which one holds.
+        boolean acceptedLater = status.stream().skip(1)
+                .anyMatch(s -> begins(s.text().toLowerCase(Locale.ROOT), "accepted"));
         return switch (first.substring(0, end)) {
             case "accepted" -> TextStatus.ACCEPTED;
-            case "proposed" -> TextStatus.PROPOSED;
-            case "draft" -> TextStatus.DRAFT;
+            case "proposed" -> acceptedLater ? TextStatus.OTHER : TextStatus.PROPOSED;
+            case "draft" -> acceptedLater ? TextStatus.OTHER : TextStatus.DRAFT;
             default -> TextStatus.OTHER;
         };
     }

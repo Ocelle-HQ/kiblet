@@ -91,6 +91,17 @@ class SourceStoriesTest {
         assertEquals(List.of(2), differs.decisions());
     }
 
+    /** Without the point that was replaced, "3." may be the old decision 3 or, as a browser shows it, decision 2. */
+    @Test
+    void aReplacedPointThatIsTakenOutMakesAQuestion() {
+        source.put(1, "Accepted.", THREE).put(2, "Accepted. Supersedes decision 2 of ADR-0001.", "We do.").read();
+        assertEquals(List.of(), source.questions());
+
+        source.put(1, "Accepted.", "1. One.\n3. Three.").read();
+
+        assertEquals(List.of("1: whole"), source.questions());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"\r\n", "  \n", "\nupdated: today\n"})
     void s1n4AnotherFormIsNotReported(String lineBreak) {

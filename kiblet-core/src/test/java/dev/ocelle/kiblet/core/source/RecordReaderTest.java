@@ -193,7 +193,7 @@ class RecordReaderTest {
 
     @Test
     void theFirstNumberCountsOn() {
-        assertEquals(List.of(1, 2, 3), numbers("1. a\n1. b\n7. c"));
+        assertEquals(List.of(1, 2, 3), numbers("1. a\n1. b\n1. c"));
         assertEquals(List.of(0, 1), numbers("0. a\n1. b"));
         assertEquals(List.of(3, 4), numbers("3. a\n\n4. b"));
         assertEquals(List.of(9, 10), numbers("  9) a\n 10) b"));
@@ -214,6 +214,10 @@ class RecordReaderTest {
         "1.  a\n - x\n1. b",
         "1. a\n\n  - x\n\n2. b",
         "### Part\n\n1. a",
+        "1. a\n3. b\n4. c",
+        "1. a\n1. b\n7. c",
+        "1. a\n1. b\n2. c",
+        "1. a\n2. b\n2. c",
         "1. a\n\n### Part\n\n1. b",
         "1234567890. a"})
     void noListOrMoreThanOneMeansThatTheWholeSectionIsOneDecision(String decision) {
@@ -255,7 +259,9 @@ class RecordReaderTest {
         "Withdrawn = ENDED", "Accepted-ish. = OTHER", "Agreed. = OTHER", "Rejection. = OTHER",
         "Accepted. Superseded by ADR-2. = SUPERSEDED_BY", "Accepted. Deprecated since May. = ENDED",
         "Accepted. Rejected. = ENDED", "Accepted. Withdrawn. = ENDED",
-        "Accepted. It was not superseded by ADR-2. = ACCEPTED"})
+        "Accepted. It was not superseded by ADR-2. = ACCEPTED",
+        "Proposed (2026-01-01). Accepted (2026-02-01). = OTHER", "Draft. It was long. Accepted = OTHER",
+        "Proposed. It was not accepted. = PROPOSED", "Accepted in May. Proposed in April. = ACCEPTED"})
     void theTextStatusIsTheFirstWordUnlessASentenceGoesBeforeIt(String status, TextStatus expected) {
         assertEquals(expected, adr(status, "a").textStatus());
     }

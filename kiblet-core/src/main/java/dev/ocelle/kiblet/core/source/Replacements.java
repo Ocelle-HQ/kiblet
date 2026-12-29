@@ -15,6 +15,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
@@ -47,6 +48,8 @@ final class Replacements {
     private static final List<Range> WHOLE = List.of();
     private static final Set<String> LIMITS = Set.of("all", "any", "but", "not", "only", "rest", "apart", "without",
             "unless");
+    /** What stands before text that is struck out. */
+    private static final Pattern STRUCK = Pattern.compile("~~|<(del|s|strike)[ >]", Pattern.CASE_INSENSITIVE);
     private static final String MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec";
 
     private final Map<Integer, Adr> records;
@@ -134,14 +137,20 @@ final class Replacements {
             if (points != null && onlyExactFollow) {
                 aboutOlder(Cause.Kind.REPLACED, adr.number(), exact.older(), points, Text.of(sentence.text()));
             } else {
-                inStatus(adr, sentence, words);
+                inStatus(adr, sentence, words, false);
             }
             onlyExactFollow &= exact != null;
         }
+        for (var sentence : adr.top()) {
+            inStatus(adr, sentence, names.words(adr.number(), sentence), true);
+        }
+        Point before = null;
         for (var sentence : adr.decision()) {
-            if (isAboutItsPoint(names.words(adr.number(), sentence), adr.number())) {
+            boolean struck = !sentence.point().equals(before) && STRUCK.matcher(sentence.text()).lookingAt();
+            if (struck || isAboutItsPoint(names.words(adr.number(), sentence), adr.number())) {
                 aboutItself(adr, sentence.point(), Text.of(sentence.text()));
             }
+            before = sentence.point();
         }
     }
 
@@ -151,13 +160,14 @@ final class Replacements {
         var text = word.text();
         return word.kind() == Kind.TEXT && (text.startsWith("superse") || text.startsWith("superce")
                 || text.startsWith("withdraw") || text.startsWith("revok") || text.startsWith("repeal")
+                || text.startsWith("obsolet")
                 || word.is("replace", "replaces", "replaced", "replacing", "replacement", "replacements",
                         "withdrew", "reverse", "reverses", "reversed", "reversing", "reversal", "revocation",
                         "deprecated", "rejected"));
     }
 
     private static boolean isPast(Word word) {
-        return isChange(word) && (word.text().endsWith("ed") || word.is("withdrawn"));
+        return isChange(word) && (word.text().endsWith("ed") || word.is("withdrawn", "obsolete"));
     }
 
     /** Whether the word at "i" is that of "does not supersede" with nothing but names up to the end or a ";". */
@@ -190,7 +200,11 @@ final class Replacements {
 
     // Section 3.4
 
-    private void inStatus(Adr adr, Sentences.Sentence sentence, List<Word> words) {
+    /**
+     * {@code onlyItself}: only what the record says about itself in a past form is taken, and not "rejected",
+     * because "Considered and rejected" is a usual heading.
+     */
+    private void inStatus(Adr adr, Sentences.Sentence sentence, List<Word> words, boolean onlyItself) {
         int self = adr.number();
         int first = -1;
         boolean past = false;
@@ -201,7 +215,7 @@ final class Replacements {
         boolean otherBefore = false;
         boolean thisWasBefore = false;
         for (int i = 0; i < words.size(); i++) {
-            if (isChange(words.get(i)) && !isDenied(words, i)) {
+            if (isChange(words.get(i)) && !isDenied(words, i) && !(onlyItself && words.get(i).is("rejected"))) {
                 first = first < 0 ? i : first;
                 if (isPast(words.get(i))) {
                     about |= mayBeThis && (!otherBefore || thisWasBefore);
@@ -212,7 +226,7 @@ final class Replacements {
             otherBefore |= words.get(i).isOther(self);
             thisWasBefore |= thisWas(words, i) > 0;
         }
-        if (first < 0) {
+        if (first < 0 || onlyItself && !past) {
             return;
         }
         var older = named(words, past ? 0 : first);
@@ -223,6 +237,9 @@ final class Replacements {
             older = named(words, 0);
         }
         about |= older.remove(self) || supersedesWithoutAName(words) || isMoreThanItsNames(words);
+        if (onlyItself) {
+            older.clear();
+        }
         if (!about && older.isEmpty()) {
             return;
         }

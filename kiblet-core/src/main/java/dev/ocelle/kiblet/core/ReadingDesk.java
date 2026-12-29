@@ -139,13 +139,15 @@ public final class ReadingDesk {
     private Optional<Noticed> next(Standings standings, int number, Optional<KnownRecord> record) {
         var found = standings.records().get(number);
         var newest = record.map(r -> Kept.of(r.newest()));
-        var reasons = standings.goOn(number, newest.map(Kept::standings).orElse(List.of()),
-                newest.flatMap(kept -> kept.page().adr()));
+        // The whole store waits meanwhile, so a text that is the same is not read once more.
+        var before = newest.flatMap(kept -> kept.page().text().equals(found.page().text())
+                ? Optional.of(found.adr()) : kept.page().adr());
+        var reasons = standings.goOn(number, newest.map(Kept::standings).orElse(List.of()), before);
         var open = Standings.stand(found.adr(), reasons, Optional.empty());
         var now = open;
         var question = Optional.<QuestionId>empty();
         if (open.stream().anyMatch(standing -> standing.how() == How.WAITS)) {
-            var same = newest.flatMap(kept -> sameQuestion(kept, found.adr(), open));
+            var same = newest.flatMap(kept -> sameQuestion(kept, before, found.adr(), open));
             question = same.or(() -> Optional.of(new QuestionId(ids.get())));
             var answer = same.map(id -> record.orElseThrow().answers().get(id));
             now = Standings.stand(found.adr(), reasons, answer.map(Answer::yes));
@@ -185,13 +187,14 @@ public final class ReadingDesk {
      * The question of the newest entry, or the one it had before its file was gone, if it is the same: the same
      * points with the same reasons, the same two statuses, and the same text of these points.
      */
-    private static Optional<QuestionId> sameQuestion(Kept newest, Adr now, List<Standing> open) {
+    private static Optional<QuestionId> sameQuestion(Kept newest, Optional<Adr> before, Adr now,
+            List<Standing> open) {
         var asked = asked(open);
         var question = newest.hasNoFile() ? newest.says().earlierQuestion() : newest.entry().question();
         return question.filter(_ -> asked.equals(asked(newest.standings())))
-                .filter(_ -> newest.page().adr().filter(before -> before.docStatus() == now.docStatus()
-                        && before.textStatus() == now.textStatus()
-                        && texts(before, asked.keySet()).equals(texts(now, asked.keySet()))).isPresent());
+                .filter(_ -> before.filter(adr -> adr.docStatus() == now.docStatus()
+                        && adr.textStatus() == now.textStatus()
+                        && texts(adr, asked.keySet()).equals(texts(now, asked.keySet()))).isPresent());
     }
 
     /**
