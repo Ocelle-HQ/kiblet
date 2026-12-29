@@ -1,0 +1,33 @@
+{
+  "accept_commit": "30c8958299a8f6f9a24fbabb0f9ece44efa64375",
+  "acceptance_history": [
+    {
+      "accept_commit": "30c8958299a8f6f9a24fbabb0f9ece44efa64375",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-29T06:26:56.279073+00:00",
+      "accepted_by": "orchestrator",
+      "accepted_from_commit": "4b41ec1864e57f3c6b92fd58d546ce179a11fabf"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-29T06:26:56.279073+00:00",
+  "accepted_by": "orchestrator",
+  "accepted_from_commit": "4b41ec1864e57f3c6b92fd58d546ce179a11fabf",
+  "coordination_branch": "kitty/mission-kiblet-core-01MAZD6S",
+  "created_at": "2026-12-28T22:44:15.939136+00:00",
+  "flattened": false,
+  "friendly_name": "Kiblet core: rules, versions and approvals, kept safe in SQLite",
+  "mission_id": "01MAZD6SSEHZCFH9WMWDNK7QH0",
+  "mission_number": null,
+  "mission_slug": "kiblet-core-01MAZD6S",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Kiblet promises that agents get only rules a person approved. This mission builds that promise: a core that knows the rules, a storage port with shared tests, and SQLite as the place where the truth is kept. Later missions add the doors for the owner and for agents.",
+  "purpose_tldr": "Only a rule that a person approved counts, in the version that person saw.",
+  "slug": "kiblet-core-01MAZD6S",
+  "status_phase": "1",
+  "target_branch": "feat/kiblet-core",
+  "topology": "coord",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-29T01:08:03.923735+00:00"
+}
