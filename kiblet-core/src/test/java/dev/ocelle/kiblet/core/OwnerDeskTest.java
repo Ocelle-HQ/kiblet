@@ -21,6 +21,7 @@ import static dev.ocelle.kiblet.core.DeskFixture.withKinds;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.ocelle.kiblet.core.store.Act;
+import dev.ocelle.kiblet.core.store.Entry;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -53,18 +54,58 @@ class OwnerDeskTest {
     }
 
     @Test
-    void aProjectCanBeChanged() {
-        var changed = new Project(APPLE, "Red apple", true, kinds("test"));
+    void nameAndKindsCanBeChangedAndAPublicProjectStaysPublic() {
+        owner.setPublic(APPLE, true);
 
-        owner.changeProject(changed);
+        owner.changeProject(APPLE, "Red apple", kinds("test"));
 
-        assertEquals(changed, owner.projects().getFirst());
+        assertEquals(new Project(APPLE, "Red apple", true, kinds("test")), owner.projects().getFirst());
+    }
+
+    @Test
+    void aProjectCanBeMadePublicAndPrivateAgain() {
+        owner.setPublic(APPLE, true);
+
+        assertEquals(new Project(APPLE, "Apple", true, kinds("build", "docs")), owner.projects().getFirst());
+
+        owner.setPublic(APPLE, false);
+
+        assertEquals(new Project(APPLE, "Apple", false, kinds("build", "docs")), owner.projects().getFirst());
+    }
+
+    @Test
+    void aProjectMadePublicAfterAReadStaysPublicWhenItsNameIsChanged() {
+        var seen = owner.projects().getFirst();
+        owner.setPublic(APPLE, true);
+
+        owner.changeProject(seen.id(), "Red apple", seen.kinds());
+
+        assertEquals(new Project(APPLE, "Red apple", true, seen.kinds()), owner.projects().getFirst());
+    }
+
+    @Test
+    void settingsEqualToThePresentOnesMakeAnEntry() {
+        var before = owner.history().size();
+
+        owner.changeProject(APPLE, "Apple", kinds("build", "docs"));
+        owner.setPublic(APPLE, false);
+
+        var same = new Act.ProjectChanged(new Project(APPLE, "Apple", false, kinds("build", "docs")));
+        assertEquals(List.of(same, same),
+                owner.history().stream().skip(before).map(Entry::act).toList());
     }
 
     @Test
     void anUnknownProjectCannotBeChanged() {
         desks.assertRefused(new Reason.UnknownProject(NOWHERE),
-                () -> owner.changeProject(new Project(NOWHERE, "Nowhere", false, Set.of())));
+                () -> owner.changeProject(NOWHERE, "Nowhere", Set.of()));
+        desks.assertRefused(new Reason.UnknownProject(NOWHERE), () -> owner.setPublic(NOWHERE, true));
+    }
+
+    @Test
+    void theNameOfAProjectIsCheckedBeforeTheProject() {
+        desks.assertRefused(new Reason.Blank(Reason.Field.PROJECT_NAME),
+                () -> owner.changeProject(NOWHERE, " ", Set.of()));
     }
 
     @Test
@@ -73,7 +114,7 @@ class OwnerDeskTest {
         var rule = desks.yes(owner.proposeRule(content));
         var waiting = owner.proposeRule(withKinds(content("b", IN_APPLE), "docs"));
 
-        owner.changeProject(new Project(APPLE, "Apple", false, kinds("build")));
+        owner.changeProject(APPLE, "Apple", kinds("build"));
 
         assertEquals(List.of(new GivenRule(rule.rule(), rule.version(), 1, content)), desks.apple.rules());
         desks.yes(waiting);

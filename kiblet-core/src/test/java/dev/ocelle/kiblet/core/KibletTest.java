@@ -9,21 +9,33 @@ import static dev.ocelle.kiblet.core.DeskFixture.ROBOT;
 import static dev.ocelle.kiblet.core.DeskFixture.content;
 import static dev.ocelle.kiblet.core.DeskFixture.kinds;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.ocelle.kiblet.core.Reason.Field;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
+import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.OwnerChanges;
+import dev.ocelle.kiblet.core.store.OwnerView;
+import dev.ocelle.kiblet.core.store.ProjectChanges;
+import dev.ocelle.kiblet.core.store.ProjectView;
+import dev.ocelle.kiblet.core.store.SourceChanges;
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.core.store.StoreFailed;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class KibletTest {
 
@@ -73,6 +85,87 @@ class KibletTest {
         assertEquals(sorted, kiblet.forProject(APPLE, ROBOT).rules().stream().map(GivenRule::rule).toList());
     }
 
+    @Test
+    void checkingTheStoreWritesNothing() {
+        var store = new MemoryStore();
+        var fixture = new DeskFixture(store);
+        var before = fixture.owner.history();
+
+        new Kiblet(store, () -> NOW, UUID::randomUUID).checkStore();
+
+        assertEquals(before, fixture.owner.history());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"projects", "rules"})
+    void aStoreThatFailsToReadProjectsOrRulesFailsTheCheck(String broken) {
+        var failure = new StoreFailed("cannot read " + broken, false, null);
+        var kiblet = new Kiblet(failing(broken, failure), () -> NOW, UUID::randomUUID);
+
+        assertSame(failure, assertThrows(StoreFailed.class, kiblet::checkStore));
+    }
+
+    /** A store whose owner view cannot read one of its two lists. */
+    private static Store failing(String broken, StoreFailed failure) {
+        var view = new OwnerView() {
+            @Override
+            public List<Project> projects() {
+                return read("projects");
+            }
+
+            @Override
+            public List<Rule> rules() {
+                return read("rules");
+            }
+
+            @Override
+            public List<KnownSource> sources() {
+                return List.of();
+            }
+
+            @Override
+            public List<Entry> history() {
+                return List.of();
+            }
+
+            private <T> List<T> read(String list) {
+                if (list.equals(broken)) {
+                    throw failure;
+                }
+                return List.of();
+            }
+        };
+        return new Store() {
+            @Override
+            public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+                throw new AssertionError("the check must ask as the owner");
+            }
+
+            @Override
+            public <T> T ask(Owner asker, Function<OwnerView, T> question) {
+                return question.apply(view);
+            }
+
+            @Override
+            public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
+                throw new AssertionError("the check must not change");
+            }
+
+            @Override
+            public <T> T change(Owner asker, Function<OwnerChanges, T> change) {
+                throw new AssertionError("the check must not change");
+            }
+
+            @Override
+            public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+                throw new AssertionError("the check must not change");
+            }
+
+            @Override
+            public void close() {}
+        };
+    }
+
     /** Each text that a caller can hand over, with a character nobody can see at position 2. */
     static Stream<Arguments> hiddenCharacters() {
         var hidden = "a\u200B";
@@ -100,7 +193,7 @@ class KibletTest {
                 row(Field.PROJECT_NAME, "project made",
                         (desks, rule) -> desks.owner.makeProject(new ProjectId("cherry"), hidden, Set.of())),
                 row(Field.PROJECT_NAME, "project changed",
-                        (desks, rule) -> desks.owner.changeProject(new Project(APPLE, hidden, false, kinds("build")))),
+                        (desks, rule) -> desks.owner.changeProject(APPLE, hidden, kinds("build"))),
                 row(Field.IDENTITY_NAME, "desk of a project",
                         (desks, rule) -> kiblet().forProject(APPLE, new Identity(hidden, Identity.Kind.AGENT))),
                 row(Field.IDENTITY_NAME, "desk of the owner",

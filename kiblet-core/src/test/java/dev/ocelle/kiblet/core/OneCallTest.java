@@ -58,6 +58,7 @@ class OneCallTest {
         assertCalls("1 asks, 0 changes", owner::history);
         assertCalls("1 asks, 0 changes", apple::project);
         assertCalls("1 asks, 0 changes", apple::rules);
+        assertCalls("1 asks, 0 changes", kiblet::checkStore);
         assertCalls("1 asks, 0 changes", owner::sources);
         assertCalls("1 asks, 0 changes", apple::reports);
     }
@@ -70,7 +71,8 @@ class OneCallTest {
         var rejected = others.owner.proposeRule(content("c", IN_APPLE)).version();
 
         assertCalls("0 asks, 1 changes", () -> owner.makeProject(cherry, "Cherry", Set.of()));
-        assertCalls("0 asks, 1 changes", () -> owner.changeProject(new Project(cherry, "Red", true, Set.of())));
+        assertCalls("0 asks, 1 changes", () -> owner.changeProject(cherry, "Red", Set.of()));
+        assertCalls("0 asks, 1 changes", () -> owner.setPublic(cherry, true));
         assertCalls("0 asks, 1 changes", () -> owner.proposeRule(content("d", IN_APPLE)));
         assertCalls("0 asks, 1 changes", () -> owner.proposeVersion(inForce.rule(), content("e", IN_APPLE)));
         assertCalls("0 asks, 1 changes", () -> owner.yes(waiting));

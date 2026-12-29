@@ -58,7 +58,7 @@ public final class OwnerDesk {
     }
 
     /**
-     * Makes a project. It is private until {@link #changeProject} makes it public.
+     * Makes a project. It is private until {@link #setPublic} makes it public.
      *
      * @throws Refused text and limits; {@code ProjectExists} if the identifier is taken
      */
@@ -74,21 +74,31 @@ public final class OwnerDesk {
     }
 
     /**
-     * Gives the project with this identifier the name, the kinds of work and the public or private setting of
-     * {@code project}. Rules stay as they are, also those that name a kind that is no longer on the list. A public
-     * project gets only versions with a public permission, from this moment on. Settings equal to the present ones
-     * are accepted and make an entry too.
-     *
-     * <p>Take the public or private setting from what the person chose just now, never from an earlier read. If someone
-     * made the project public in between, it would be private again and get rules that nobody released.
+     * Gives the project with this identifier this name and these kinds of work. Whether it is public stays as it
+     * is, and rules stay as they are, also those that name a kind that is no longer on the list. Settings equal to
+     * the present ones are accepted and make an entry too.
      *
      * @throws Refused text and limits; {@code UnknownProject}
      */
-    public void changeProject(Project project) {
-        TextRules.check(project);
+    public void changeProject(ProjectId id, String name, Set<WorkKind> kinds) {
+        var wanted = new Project(id, name, false, kinds);
+        TextRules.check(wanted);
         change(changes -> {
-            existing(changes, project.id());
-            return new Act.ProjectChanged(project);
+            var present = existing(changes, id);
+            return new Act.ProjectChanged(new Project(id, name, present.isPublic(), kinds));
+        });
+    }
+
+    /**
+     * Makes the project public or private. Its name and kinds of work stay as they are. A public project gets only
+     * versions with a public permission, from this moment on. The present setting is accepted and makes an entry too.
+     *
+     * @throws Refused {@code UnknownProject}
+     */
+    public void setPublic(ProjectId id, boolean isPublic) {
+        change(changes -> {
+            var present = existing(changes, id);
+            return new Act.ProjectChanged(new Project(id, present.name(), isPublic, present.kinds()));
         });
     }
 

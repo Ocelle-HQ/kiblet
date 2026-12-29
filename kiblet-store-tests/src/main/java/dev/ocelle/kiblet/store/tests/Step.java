@@ -4,7 +4,6 @@ package dev.ocelle.kiblet.store.tests;
 import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
-import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.VersionId;
@@ -29,10 +28,18 @@ sealed interface Step {
         }
     }
 
-    record ChangeProject(Identity by, Project project) implements Step {
+    record ChangeProject(Identity by, ProjectId id, String name, Set<WorkKind> kinds) implements Step {
         @Override
         public Object perform(Kiblet kiblet) {
-            kiblet.forOwner(by).changeProject(project);
+            kiblet.forOwner(by).changeProject(id, name, kinds);
+            return DONE;
+        }
+    }
+
+    record SetPublic(Identity by, ProjectId id, boolean isPublic) implements Step {
+        @Override
+        public Object perform(Kiblet kiblet) {
+            kiblet.forOwner(by).setPublic(id, isPublic);
             return DONE;
         }
     }

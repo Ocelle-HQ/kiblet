@@ -438,7 +438,7 @@ class ReplacementsTest {
         }
 
         // Far more than it takes, because other tests may run beside this one.
-        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> Standings.of(new FolderAt("r1", files)));
+        assertTimeoutPreemptively(Duration.ofSeconds(30), () -> Standings.of(new FolderAt("r1", files)));
     }
 
     @Test

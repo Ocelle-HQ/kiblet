@@ -109,6 +109,7 @@ final class Model {
             return switch (step) {
                 case Step.MakeProject make -> makeProject(make, clock);
                 case Step.ChangeProject change -> changeProject(change, clock);
+                case Step.SetPublic set -> setPublic(set, clock);
                 case Step.ProposeRule propose -> proposeRule(propose, clock, ids);
                 case Step.ProposeVersion propose -> proposeVersion(propose, clock, ids);
                 case Step.AnswerVersion answer -> answer(answer, clock);
@@ -216,9 +217,18 @@ final class Model {
 
     private Object changeProject(Step.ChangeProject step, InstantSource clock) {
         owner(step.by());
-        var project = step.project();
-        TextRules.check(project);
-        refuseUnknown(project.id());
+        TextRules.check(new Project(step.id(), step.name(), false, step.kinds()));
+        refuseUnknown(step.id());
+        var project = new Project(step.id(), step.name(), isPublic(step.id()), step.kinds());
+        projects.put(project.id(), project);
+        return done(step.by(), clock, new Act.ProjectChanged(project));
+    }
+
+    private Object setPublic(Step.SetPublic step, InstantSource clock) {
+        owner(step.by());
+        refuseUnknown(step.id());
+        var before = projects.get(step.id());
+        var project = new Project(step.id(), before.name(), step.isPublic(), before.kinds());
         projects.put(project.id(), project);
         return done(step.by(), clock, new Act.ProjectChanged(project));
     }

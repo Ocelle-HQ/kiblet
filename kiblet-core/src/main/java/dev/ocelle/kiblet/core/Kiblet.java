@@ -4,6 +4,7 @@ package dev.ocelle.kiblet.core;
 import dev.ocelle.kiblet.core.source.Source;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.core.store.StoreFailed;
 import java.time.InstantSource;
 import java.util.Collection;
 import java.util.List;
@@ -81,5 +82,19 @@ public final class Kiblet {
         var owner = new Owner(by);
         TextRules.check(by);
         return new OwnerDesk(store, clock, ids, records, owner);
+    }
+
+    /**
+     * Asks the store once, as the owner, for all projects and all rules, and throws away the answer. Nothing is
+     * written and no entry is added to the history.
+     *
+     * <p>It finds a store that cannot be reached or cannot read its projects and rules. It does not find a store that
+     * can read but not write, and it does not read the history.
+     *
+     * @throws StoreFailed if the store fails
+     */
+    public void checkStore() {
+        var owner = new Owner(new Identity("Kiblet", Identity.Kind.PERSON));
+        store.ask(owner, view -> view.projects().size() + view.rules().size());
     }
 }
