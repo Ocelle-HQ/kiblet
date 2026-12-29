@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.store.sqlite;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Locale;
+
+/** The numbered changes of the database layout, each in a file of its own. They only go forward. */
+final class Layout {
+
+    /** Gives the text of a layout file. */
+    interface Source {
+        String read(String file) throws IOException;
+    }
+
+    private final List<String> files;
+    private final Source source;
+
+    Layout(List<String> files, Source source) {
+        for (var i = 0; i < files.size(); i++) {
+            if (!files.get(i).matches(String.format(Locale.ROOT, "%04d-[a-z0-9-]+\\.sql", i + 1))) {
+                throw new IllegalArgumentException(
+                        "layout files are named 0001-name.sql, 0002-name.sql and so on, each number once: " + files);
+            }
+        }
+        this.files = List.copyOf(files);
+        this.source = source;
+    }
+
+    /** The layout of this Kiblet. The build writes the list of files. */
+    static Layout shipped() throws IOException {
+        return new Layout(resource("files.txt").lines().toList(), Layout::resource);
+    }
+
+    int newest() {
+        return files.size();
+    }
+
+    /**
+     * Applies what is missing. If it fails, the caller closes the connection, which rolls back. A file can add tables
+     * and columns. It cannot rebuild a table that others refer to: foreign keys stay on inside a transaction.
+     */
+    void upgrade(Connection connection, int from) throws IOException, SQLException {
+        for (var number = from + 1; number <= newest(); number++) {
+            var script = source.read(files.get(number - 1));
+            try (var statement = connection.createStatement()) {
+                statement.executeUpdate("BEGIN IMMEDIATE");
+                // Not execute, which runs only the first statement of a script.
+                statement.executeUpdate(script);
+                statement.executeUpdate("PRAGMA user_version = " + number);
+                statement.executeUpdate("COMMIT");
+            }
+        }
+    }
+
+    private static String resource(String name) throws IOException {
+        try (var in = Layout.class.getResourceAsStream("layout/" + name)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+}
