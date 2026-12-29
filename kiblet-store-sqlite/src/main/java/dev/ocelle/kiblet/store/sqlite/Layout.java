@@ -16,6 +16,10 @@ final class Layout {
         String read(String file) throws IOException;
     }
 
+    /** The folders of the layout files, one for each kind of file. */
+    static final String RULES = "layout";
+    static final String ACCESS = "access-layout";
+
     private final List<String> files;
     private final Source source;
 
@@ -31,8 +35,8 @@ final class Layout {
     }
 
     /** The layout of this Kiblet. The build writes the list of files. */
-    static Layout shipped() throws IOException {
-        return new Layout(resource("files.txt").lines().toList(), Layout::resource);
+    static Layout shipped(String folder) throws IOException {
+        return new Layout(resource(folder + "/files.txt").lines().toList(), file -> resource(folder + "/" + file));
     }
 
     int newest() {
@@ -57,7 +61,7 @@ final class Layout {
     }
 
     private static String resource(String name) throws IOException {
-        try (var in = Layout.class.getResourceAsStream("layout/" + name)) {
+        try (var in = Layout.class.getResourceAsStream(name)) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }

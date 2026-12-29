@@ -12,20 +12,47 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.sqlite.SQLiteConfig;
 import org.sqlite.SQLiteOpenMode;
 import org.sqlite.jdbc4.JDBC4Connection;
 
-/** An open database file: one connection, and the lock that keeps a second server out. */
+/**
+ * An open database file: one connection, and the lock that keeps a second server out. An access file is opened here
+ * too, but let go at once.
+ */
 final class Database implements AutoCloseable {
 
     private static final int HEADER_LENGTH = 100;
     private static final String SQLITE_MARK = "SQLite format 3\0";
-    private static final int KIBLET_MARK = 0x4B49424C;
+    private static final long WAIT_SECONDS = 10;
+    private static final long PAUSE_MILLIS = 50;
+
+    /**
+     * The access files whose plain header this process has read. From then on it may have connections to them that
+     * no lock of ours covers, and closing a second handle on the file would drop SQLite's locks for all of them.
+     */
+    private static final Set<Path> ACCESS_FILES = ConcurrentHashMap.newKeySet();
+
+    /** Each kind of file has a mark of its own, so that none is taken for the other. */
+    enum Kind {
+        RULES(0x4B49424C, "database"),
+        ACCESS(0x4B494241, "access file");
+
+        private final int mark;
+        private final String word;
+
+        Kind(int mark, String word) {
+            this.mark = mark;
+            this.word = word;
+        }
+    }
 
     /**
      * The rollback journal and EXTRA are what survives a power cut. On macOS it also needs fullfsync, which does
@@ -52,7 +79,7 @@ final class Database implements AutoCloseable {
 
     static Database open(Path given) {
         try {
-            return open(given, new Files(), Layout.shipped(), UnaryOperator.identity());
+            return open(given, new Files(), Layout.shipped(Layout.RULES), UnaryOperator.identity());
         } catch (IOException e) {
             throw new DatabaseRefused(given, e);
         }
@@ -62,27 +89,56 @@ final class Database implements AutoCloseable {
     static Database open(Path given, Files files, Layout layout, UnaryOperator<Connection> wrap) {
         try {
             var path = realPath(given);
-            var database = new Database(path, lock(path, files));
-            try {
-                database.start(files, layout, wrap);
-                return database;
-            } catch (IOException | SQLException | RuntimeException e) {
-                closeAfter(e, database);
-                throw e;
-            }
+            return start(path, lock(path, files), Kind.RULES, files, layout, wrap);
         } catch (IOException | SQLException e) {
             throw new DatabaseRefused(given, e);
         }
     }
 
-    private void start(Files files, Layout layout, UnaryOperator<Connection> wrap) throws IOException, SQLException {
+    /**
+     * Checks, makes or upgrades an access file and closes it again. The lock is held only meanwhile, and waited for,
+     * so that a command can work beside a server. The clock is a parameter for tests.
+     *
+     * @return its real path
+     */
+    static Path prepareAccessFile(Path given, Files files, Layout layout, UnaryOperator<Connection> wrap,
+            LongSupplier nanoTime) {
+        try {
+            var path = realPath(given);
+            start(path, waitForLock(path, files, nanoTime), Kind.ACCESS, files, layout, wrap).close();
+            return path;
+        } catch (IOException | SQLException e) {
+            throw new DatabaseRefused(given, e);
+        }
+    }
+
+    private static Database start(Path path, Lock lock, Kind kind, Files files, Layout layout,
+            UnaryOperator<Connection> wrap) throws IOException, SQLException {
+        var database = new Database(path, lock);
+        try {
+            database.start(kind, files, layout, wrap);
+            return database;
+        } catch (IOException | SQLException | RuntimeException e) {
+            closeAfter(e, database);
+            throw e;
+        }
+    }
+
+    private void start(Kind kind, Files files, Layout layout, UnaryOperator<Connection> wrap)
+            throws IOException, SQLException {
         refuseLeftOvers(path);
         if (!Files.exists(path)) {
             create(path, files, layout, wrap);
         }
-        checkHeader(path, layout.newest());
+        if (!ACCESS_FILES.contains(path)) {
+            checkHeader(path, kind, layout.newest());
+        }
+        if (kind == Kind.ACCESS) {
+            ACCESS_FILES.add(path);
+        }
         connection = connect(path, wrap);
-        layout.upgrade(connection, layoutNumber(connection, path, layout.newest()));
+        checkMark(connection, path, kind);
+        layout.upgrade(connection, layoutNumber(connection, path, kind, layout.newest()));
         files.end();
     }
 
@@ -129,20 +185,51 @@ final class Database implements AutoCloseable {
         }
     }
 
-    /** Whether this process has the database open or restores it. */
+    /** Whether this process has the database open or restores it, or may have it open as an access file. */
     static boolean isHeldHere(Path database) {
-        return Lock.HELD.contains(database);
+        return Lock.HELD.contains(database) || ACCESS_FILES.contains(database);
     }
 
     /** Step 2. Keeps every other server and restore away from this database until it is closed. */
     static Lock lock(Path database, Files files) throws IOException {
+        return tryLock(database, files).orElseThrow(() -> new DatabaseRefused(database
+                + ": another Kiblet server or a restore is using this database. Stop that server, or wait for the "
+                + "restore."));
+    }
+
+    private static Lock waitForLock(Path file, Files files, LongSupplier nanoTime) throws IOException {
+        var begin = nanoTime.getAsLong();
+        while (true) {
+            var lock = tryLock(file, files);
+            if (lock.isPresent()) {
+                return lock.get();
+            }
+            if (nanoTime.getAsLong() - begin >= TimeUnit.SECONDS.toNanos(WAIT_SECONDS)) {
+                throw new DatabaseRefused(file + ": this file was in use for " + WAIT_SECONDS + " seconds. Either "
+                        + "another Kiblet server or command is opening it, then try again; or it is the database of a "
+                        + "running server, then name another file.");
+            }
+            try {
+                Thread.sleep(PAUSE_MILLIS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new DatabaseRefused(file, e);
+            }
+        }
+    }
+
+    /** Nothing if this process or another one has it. */
+    private static Optional<Lock> tryLock(Path database, Files files) throws IOException {
         if (!Lock.HELD.add(database)) {
-            throw inUse(database);
+            return Optional.empty();
         }
         var lock = new Lock(database);
         try {
-            lock.take(files);
-            return lock;
+            if (lock.take(files)) {
+                return Optional.of(lock);
+            }
+            lock.close();
+            return Optional.empty();
         } catch (IOException | RuntimeException e) {
             closeAfter(e, lock);
             throw e;
@@ -166,7 +253,7 @@ final class Database implements AutoCloseable {
             this.database = database;
         }
 
-        private void take(Files files) throws IOException {
+        private boolean take(Files files) throws IOException {
             var file = beside(database, ".lock");
             try {
                 files.make(file);
@@ -174,9 +261,7 @@ final class Database implements AutoCloseable {
                 // From an earlier start.
             }
             channel = FileChannel.open(file, StandardOpenOption.WRITE);
-            if (channel.tryLock() == null) {
-                throw inUse(database);
-            }
+            return channel.tryLock() != null;
         }
 
         @Override
@@ -194,12 +279,6 @@ final class Database implements AutoCloseable {
                 HELD.remove(database);
             }
         }
-    }
-
-    private static DatabaseRefused inUse(Path database) {
-        return new DatabaseRefused(database
-                + ": another Kiblet server or a restore is using this database. Stop that server, or wait for the "
-                + "restore.");
     }
 
     /** Step 3. SQLite would use these files, and could destroy data with them. */
@@ -262,7 +341,7 @@ final class Database implements AutoCloseable {
     }
 
     /** Step 4. Reads plain bytes, so that a file that is not ours is refused before SQLite touches it. */
-    static void checkHeader(Path database, int newest) throws IOException {
+    static void checkHeader(Path database, Kind kind, int newest) throws IOException {
         byte[] bytes;
         try (var in = java.nio.file.Files.newInputStream(database)) {
             bytes = in.readNBytes(HEADER_LENGTH);
@@ -270,19 +349,19 @@ final class Database implements AutoCloseable {
         var header = ByteBuffer.wrap(bytes);
         if (bytes.length < HEADER_LENGTH
                 || !new String(bytes, 0, SQLITE_MARK.length(), StandardCharsets.ISO_8859_1).equals(SQLITE_MARK)
-                || header.getInt(68) != KIBLET_MARK) {
-            throw notKiblet(database);
+                || header.getInt(68) != kind.mark) {
+            throw notKiblet(database, kind);
         }
         if (header.getShort(18) != 0x0101) {
             throw new DatabaseRefused(database + ": another program switched this database to a write-ahead log, "
                     + "which Kiblet does not use. It was left as it is.");
         }
-        checkNumber(database, header.getInt(60), newest);
+        checkNumber(database, kind, header.getInt(60), newest);
     }
 
-    private static void checkNumber(Path database, int number, int newest) {
+    private static void checkNumber(Path database, Kind kind, int number, int newest) {
         if (number < 1) {
-            throw notKiblet(database);
+            throw notKiblet(database, kind);
         }
         if (number > newest) {
             throw new DatabaseRefused(database + ": this database has layout " + number
@@ -290,8 +369,8 @@ final class Database implements AutoCloseable {
         }
     }
 
-    private static DatabaseRefused notKiblet(Path database) {
-        return new DatabaseRefused(database + ": this is not a Kiblet database. It was left as it is.");
+    private static DatabaseRefused notKiblet(Path database, Kind kind) {
+        return new DatabaseRefused(database + ": this is not a Kiblet " + kind.word + ". It was left as it is.");
     }
 
     /** Step 5. The only place that opens a connection. */
@@ -322,10 +401,17 @@ final class Database implements AutoCloseable {
         }
     }
 
+    /** For a file whose plain header must not be read again. */
+    static void checkMark(Connection connection, Path database, Kind kind) throws SQLException {
+        if (Integer.parseInt(pragma(connection, "application_id")) != kind.mark) {
+            throw notKiblet(database, kind);
+        }
+    }
+
     /** Step 6. Read through SQLite: opening may have rolled back a killed upgrade, and the header with it. */
-    static int layoutNumber(Connection connection, Path database, int newest) throws SQLException {
+    static int layoutNumber(Connection connection, Path database, Kind kind, int newest) throws SQLException {
         var number = Integer.parseInt(pragma(connection, "user_version"));
-        checkNumber(database, number, newest);
+        checkNumber(database, kind, number, newest);
         return number;
     }
 

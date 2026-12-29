@@ -19,6 +19,8 @@ import java.util.Locale;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class LayoutTest {
 
@@ -98,9 +100,10 @@ class LayoutTest {
     }
 
     /** Fails for a double number or a gap in the folder of layout files. */
-    @Test
-    void theShippedFilesAreNumberedWithoutAGap() throws IOException {
-        assertTrue(Layout.shipped().newest() >= 1);
+    @ParameterizedTest
+    @ValueSource(strings = {Layout.RULES, Layout.ACCESS})
+    void theShippedFilesAreNumberedWithoutAGap(String folder) throws IOException {
+        assertTrue(Layout.shipped(folder).newest() >= 1);
     }
 
     @Test

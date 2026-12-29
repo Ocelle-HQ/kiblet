@@ -41,7 +41,7 @@ public final class Backup {
      */
     public static void make(Path database, Path backup) {
         try {
-            make(database, backup, new Files(), Layout.shipped(), UnaryOperator.identity());
+            make(database, backup, new Files(), Layout.shipped(Layout.RULES), UnaryOperator.identity());
         } catch (IOException e) {
             throw new DatabaseRefused(database, e);
         }
@@ -59,7 +59,7 @@ public final class Backup {
                 throw new IllegalStateException("this process has the database open; make the backup in another one");
             }
             Database.refuseLeftOvers(database);
-            Database.checkHeader(database, layout.newest());
+            Database.checkHeader(database, Database.Kind.RULES, layout.newest());
             var target = backup.toAbsolutePath();
             refuseTarget(target);
             refuseNameOfDatabase(target, database);
@@ -130,7 +130,7 @@ public final class Backup {
 
     private void copy(Path database, int newest, UnaryOperator<Connection> wrap) throws IOException, SQLException {
         try (var connection = Database.connect(database, wrap)) {
-            var number = Database.layoutNumber(connection, database, newest);
+            var number = Database.layoutNumber(connection, database, Database.Kind.RULES, newest);
             if (number < newest) {
                 throw new DatabaseRefused(database + ": this database has layout " + number + ", and this Kiblet has "
                         + "layout " + newest + ". Use the Kiblet that runs this database.");

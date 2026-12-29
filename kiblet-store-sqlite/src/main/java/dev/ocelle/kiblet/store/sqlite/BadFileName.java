@@ -14,8 +14,15 @@ public final class BadFileName extends RuntimeException {
                 + "UTF-8 character set, for example LC_ALL=C.UTF-8.", cause);
     }
 
-    /** Like {@link Path#of}. */
+    private BadFileName(String message) {
+        super(message);
+    }
+
+    /** Like {@link Path#of}, but an empty name is not the current folder. */
     public static Path path(String name) {
+        if (name.isEmpty()) {
+            throw new BadFileName("A file name is empty. Check the settings and the call.");
+        }
         try {
             return Path.of(name);
         } catch (InvalidPathException e) {

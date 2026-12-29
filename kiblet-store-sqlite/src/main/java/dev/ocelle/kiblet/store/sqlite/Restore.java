@@ -33,7 +33,7 @@ public final class Restore {
      */
     public static Optional<Instant> from(Path backup, Path database) {
         try {
-            return from(backup, database, new Files(), Layout.shipped(), UnaryOperator.identity());
+            return from(backup, database, new Files(), Layout.shipped(Layout.RULES), UnaryOperator.identity());
         } catch (IOException e) {
             throw new DatabaseRefused(database, e);
         }
@@ -104,7 +104,7 @@ public final class Restore {
     private static Optional<Instant> check(Path backup, Path unfinished, int newest, UnaryOperator<Connection> wrap)
             throws IOException {
         try {
-            Database.checkHeader(unfinished, newest);
+            Database.checkHeader(unfinished, Database.Kind.RULES, newest);
         } catch (DatabaseRefused e) {
             // The operator knows the backup, not the file it was unpacked into.
             throw new DatabaseRefused(e.getMessage().replace(unfinished.toString(), backup.toString()));

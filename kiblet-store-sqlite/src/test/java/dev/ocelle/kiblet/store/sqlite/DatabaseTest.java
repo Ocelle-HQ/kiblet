@@ -493,7 +493,7 @@ class DatabaseTest {
         before.forEach((name, bytes) -> assertArrayEquals(bytes, after.get(name), name));
     }
 
-    private static Map<String, byte[]> files(Path folder) throws IOException {
+    static Map<String, byte[]> files(Path folder) throws IOException {
         var contents = new TreeMap<String, byte[]>();
         try (var all = java.nio.file.Files.list(folder)) {
             for (var file : all.toList()) {
