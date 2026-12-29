@@ -44,9 +44,11 @@ subprojects {
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
         testLogging { exceptionFormat = 'full' }
-        def seed = providers.gradleProperty('seed')
-        if (seed.present) {
-            systemProperty 'seed', seed.get()
+        ['seed', 'records'].each { name ->
+            def value = providers.gradleProperty(name)
+            if (value.present) {
+                systemProperty name, value.get()
+            }
         }
     }
 

@@ -1,0 +1,13 @@
+The three files in docs/adr are unchanged copies from DocKitty:
+
+  Source:    https://github.com/open-kitty/doc-kitty
+  Revision:  fc5123420b9b11dc68ff574f5afd718b4b07f3ac
+  Files:     docs/adr/0045-frame-width-token.md
+             docs/adr/0064-default-frame-cap.md
+             docs/adr/0095-full-width-frame-default.md
+
+  Copyright (c) 2026 Open Kitty Community and contributors
+  Licensed under the EUPL-1.2 or, at your option, any later version of the EUPL
+  (SPDX: EUPL-1.2+). The text of the licence is in LICENSE at the root of this repository.
+
+They are test data. Nothing else of DocKitty is copied here.
