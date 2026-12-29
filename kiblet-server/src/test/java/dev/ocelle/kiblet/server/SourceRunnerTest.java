@@ -39,6 +39,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Delayed;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -51,6 +52,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -229,6 +231,34 @@ class SourceRunnerTest {
 
         assertThat(lines(output, "team")).hasSize(2).last()
                 .isEqualTo("Source team: read revision " + revision + ", 1 reports, 0 questions");
+    }
+
+    @Test
+    void aResultThatCannotBeStoredIsNoFaultOfTheSource(CapturedOutput output) {
+        var revision = write("0001.md", Repositories.record(1, "active", "Logs are plain text."));
+        store.breaks.set(1);
+        var folder = new Counted(main());
+
+        run(watched("team", folder));
+        folder.awaitReadings(4);
+
+        assertThat(lines(output, "team")).containsExactly(
+                "Source team: the result of a reading cannot be stored: " + new StoreFailed("made-up disk", false, null),
+                "Source team: read revision " + revision + ", 1 reports, 0 questions");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TOO_MUCH, 5, 60", "TOO_SLOW, 5, 60", "TOO_MUCH, 90, 90", "NOT_REACHED, 5, 5"})
+    void afterAReadingOverALimitTheNextOneWaitsAnHourOrLonger(Failure failure, int every, int minutes) {
+        run(new Watched("team", Duration.ofMinutes(every), Optional.empty(), known -> {
+            throw new SourceFailed(failure, "made up", null);
+        }, desk("team")));
+
+        await().untilAsserted(() -> {
+            assertThat(store.changes).hasValue(1);
+            assertThat(runner.threads.getQueue()).singleElement().satisfies(next -> assertThat(
+                    ((Delayed) next).getDelay(TimeUnit.SECONDS)).isBetween(minutes * 60L - 50, minutes * 60L));
+        });
     }
 
     @Test
@@ -420,6 +450,8 @@ class SourceRunnerTest {
     private static final class Failing implements Store {
 
         final AtomicBoolean broken = new AtomicBoolean();
+        /** So many of the next changes fail. */
+        final AtomicInteger breaks = new AtomicInteger();
         final AtomicInteger changes = new AtomicInteger();
         private final Store store;
 
@@ -450,7 +482,7 @@ class SourceRunnerTest {
         @Override
         public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
             changes.incrementAndGet();
-            if (broken.get()) {
+            if (broken.get() || breaks.getAndDecrement() > 0) {
                 throw new StoreFailed("made-up disk", false, null);
             }
             return store.change(reader, change);

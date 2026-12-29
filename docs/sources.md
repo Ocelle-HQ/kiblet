@@ -39,7 +39,7 @@ A second source is `kiblet.sources[1]`, and so on.
 | `kiblet.sources[0].key` | The key that reads the repository. Only with `https`. | no key |
 | `kiblet.sources[0].key-file` | A file with the key, instead of `key`. It is read at every reading, so a new key needs no restart. | no file |
 | `kiblet.sources[0].links` | The form of a link to a file, with `{revision}` and `{file}`, for example `https://git.example.org/team/blob/{revision}/{file}`. | For `github.com` its own form. Otherwise the link is address, revision and file. |
-| `kiblet.sources[0].every` | The time between two readings, at least `1m`. Write a unit: `s`, `m`, `h` or `d`. | `5m` |
+| `kiblet.sources[0].every` | The time between two readings, at least `1m`. After `TOO_MUCH` or `TOO_SLOW` it is at least one hour. Write a unit: `s`, `m`, `h` or `d`. | `5m` |
 | `kiblet.source-copies` | The folder for Kiblet's copies of repositories over HTTPS. | `kiblet-sources` |
 | `kiblet.source-fetch.size` | The most that one fetch may bring. | `200MB` |
 | `kiblet.source-fetch.time` | The longest time of one reading. | `5m` |
@@ -53,6 +53,7 @@ Environment variables work too, for example `KIBLET_SOURCES_0_NAME`, `KIBLET_SOU
 - Use a key that can only read this one repository. Kiblet sends it to the host in your address and nowhere else, as the password of the user `x-access-token`.
 - Better use `key-file` than `key`. A key on the command line can be seen by others on the computer.
 - Never start the server with `-Djavax.net.debug`: Java then prints the key.
+- Kiblet does not check who may read the file with the key. Let only its own account read it: `chmod 600`. A name without a full path counts from the folder where you start the server.
 - **Protect the branch.** Whoever can write to it can tell Kiblet that a decision no longer counts. Kiblet cannot see whether the branch is protected.
 
 ## A record
@@ -79,8 +80,8 @@ Accepted.
 - The fields stand between two lines `---` at the start. Kiblet reads `title`, `doc_status` and `kind`, each on one line. A file with another `kind` is left alone. A file without these fields, or without `kind`, gets a message.
 - The number is at the start of the title, as in `ADR-0012: ...`. A draft may have none.
 - There is exactly one section `## Status` and one `## Decision`.
-- A decision is a point of the one numbered list in "Decision". Without such a list, the whole section is one decision. So is a list of more than 500 points.
-- Never number a list anew. Kiblet knows a decision by its number. If you do it all the same, look at the older record yourself.
+- A decision is a point of the one numbered list in "Decision". Without such a list, the whole section is one decision. So is a list of more than 500 points, and one whose numbers neither count on (1, 2, 3) nor are all the same (1, 1, 1).
+- Never number a list anew, and never take a point out. Kiblet knows a decision by its number. A list with a gap, such as 1, 3, 4, has no numbers, so a sentence that replaces "decision 3" of it makes a question about the whole record. If you number a list anew all the same, look at the older record yourself.
 - Only files that end in `.md` are read, not `.MD`.
 
 Kiblet compares the title, `doc_status`, the headings and the text. It does not report a change of line breaks, spaces, emphasis, comments, the marks of lists and tables, or other fields.
@@ -97,7 +98,7 @@ Kiblet compares the title, `doc_status`, the headings and the text. It does not 
 | `superseded` | | | Superseded by |
 | `deprecated` | | | Superseded by, Deprecated, Rejected, Withdrawn |
 
-A sentence under "Status" that begins with "Superseded by", "Deprecated", "Rejected" or "Withdrawn" goes before the first word. Every other pair is a question.
+A sentence under "Status" that begins with "Superseded by", "Deprecated", "Rejected" or "Withdrawn" goes before the first word. "Proposed" or "Draft" first and a later sentence that begins with "Accepted" is a question. Every other pair is one too.
 
 ## When a record replaces another
 
@@ -121,8 +122,9 @@ Supersedes [ADR-0001](0001-logs.md).
 ## When Kiblet asks a person
 
 - The two statuses do not agree. One exception: a record with "Superseded by" that is still `active` is not asked about if the newer record replaces it exactly. It simply no longer counts.
-- A record says in other words that it replaces, withdraws, reverses, revokes or repeals something, or that something is superseded, deprecated or rejected.
-- A record says this about itself, under "Status" or in a decision.
+- A record says in other words that it replaces, withdraws, reverses, revokes, repeals or obsoletes something, or that something is superseded, deprecated or rejected.
+- A record says this about itself: under "Status", in a decision, in its title, in a heading `##` or in the text above the first of them.
+- A decision begins with text that is struck out.
 - A record that counted is gone or cannot be read, or two files have its number.
 - A record that had replaced another one is gone, broken, no longer accepted, or no longer says so. The older one does not count again by itself.
 - A record has more than 20 reasons.
@@ -135,7 +137,10 @@ While a file is gone and a person has said that its record still counts, a new r
 
 ## What Kiblet does not notice
 
-- A replacement said over two sentences ("Builds on ADR-1. It supersedes that record."), outside "Status" of the newer record, or in other words ("no longer in force").
+- A replacement said over two sentences ("Builds on ADR-1. It supersedes that record."), outside "Status" of the newer record, or in other words ("no longer in force", "Retired by ADR-2"). Kiblet knows English words only.
+- What a record says about itself in any other section, such as "Status history", and "rejected" in its title or a heading.
+- "Proposed in May, accepted in June." in one sentence is read as proposed: the record is only watched. Write "Accepted." first.
+- A replaced record that gets another number is reported again as new.
 - In "Decision", a replacement after the name of another record ("Refines ADR-3; superseded by ADR-2"), or after other words than usual ("Update of 1 May: withdrawn", "Status: superseded", "is hereby repealed").
 - In "Status", "It supersedes" with a record named like "record 1", "ADR No. 1" or "0001-r.md", and signs written as HTML codes inside a word.
 - The second of two statements that a comma joins ("Superseded by ADR-3, ADR-1 withdrawn").
@@ -162,12 +167,12 @@ While a source cannot be read, nothing that is known of it changes, and the othe
 
 | Reason | What it means |
 |---|---|
-| `NOT_REACHED` | The host or the repository is not there, or its certificate is not trusted. |
+| `NOT_REACHED` | The host or the repository is not there, its certificate is not trusted, or the account of Kiblet may not read the repository on this computer. |
 | `REFUSED` | The host wants a key, or does not accept yours. |
 | `MOVED` | The host sends Kiblet elsewhere, which it does not follow. Set the new address. |
 | `NO_BRANCH`, `NO_FOLDER` | Check the branch and the folder. |
-| `TOO_MUCH` | The repository or the folder is over a limit, see below. |
-| `TOO_SLOW` | The reading took longer than `kiblet.source-fetch.time`. |
+| `TOO_MUCH` | The repository or the folder is over a limit, see below. Kiblet tries again after one hour, or after `every` if that is longer, and at each start. |
+| `TOO_SLOW` | The reading took longer than `kiblet.source-fetch.time`. Kiblet tries again as after `TOO_MUCH`. |
 | `OTHER` | Anything else. With `KeyFileNotReadable` in the line, the file of `key-file` is not there or cannot be read. |
 
 ## Limits
@@ -176,13 +181,15 @@ While a source cannot be read, nothing that is known of it changes, and the othe
 - Over HTTPS, no proxy is used, not even one that is set for Java.
 - Repositories with SHA-256 are not read. Another repository that is linked in is not read. A symbolic link is not followed.
 - A folder may hold 2,000 `.md` files of 256 KiB each and 32 MiB together. A larger file gets a message. More files, more text, or a path over 4,096 bytes stop the whole reading.
-- A full folder needs memory: one of 31 MiB passed with 1 GiB (`java -Xmx1g -jar kiblet-server.jar`). While such a folder changes, other requests can wait for some seconds.
-- A repository on this computer is only read: Kiblet sees what is committed. If files in it are pipes, or it is on a network folder that does not answer, its reading can hang for ever. Kiblet reads up to four sources at a time, so up to three such sources stop no other.
+- Over HTTPS one fetch may bring 1,000,000 objects (files, folders and commits), none larger than 100 MB. This counts for the whole repository, also outside the folder.
+- A full folder needs memory: one of 31 MiB passed with 1 GiB (`java -Xmx1g -jar kiblet-server.jar`).
+- At the start and after each commit on the branch, Kiblet compares all records with what it knows, and other requests wait. With 100 records that took under a second, with a full folder in which everything had changed 20 seconds on a busy machine. There is no fixed upper limit.
+- A repository on this computer is only read: Kiblet sees what is committed. If files in it are pipes, or it is on a network folder that does not answer, its reading can hang for ever. Kiblet reads up to four sources at a time, so up to three such sources stop no other. While a source hangs, the server takes up to ten seconds to stop. `docker stop` ends it by force after ten seconds, so give it more time, for example `docker stop -t 30`.
 - While git packs such a repository, one reading may fail, and the next is right.
 
 ## The folder for copies
 
-It belongs to Kiblet alone. Put it on a drive that keeps the rights of files, so that only the account of Kiblet can read the copies. One server uses it at a time. It needs no backup, and you may delete it while the server is off. The copy of a source that you remove from the settings is deleted at the next start.
+It belongs to Kiblet alone. Put it on a drive that keeps the rights of files, so that only the account of Kiblet can read the copies. One server uses it at a time. The copy of one source can grow to three times `kiblet.source-fetch.size`, so 600 MB if you leave that out, before Kiblet makes it anew. It needs no backup, and you may delete it while the server is off. The copy of a source that you remove from the settings is deleted at the next start.
 
 ## When the server does not start
 

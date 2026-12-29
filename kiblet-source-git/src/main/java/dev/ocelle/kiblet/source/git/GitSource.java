@@ -59,8 +59,9 @@ final class GitSource implements SourceFolder {
     /** One reading at a time: a copy never has two users. */
     @Override
     public synchronized Optional<FolderAt> newest(Optional<String> known) throws SourceFailed {
-        var reading = new Reading(source.address().startsWith(HTTPS)
-                ? running -> readOverHttps(known, running) : running -> readHere(known, running));
+        var reading = source.address().startsWith(HTTPS)
+                ? new Reading(Thread.ofVirtual(), running -> readOverHttps(known, running))
+                : new Reading(Thread.ofPlatform().daemon(), running -> readHere(known, running));
         try {
             return sources.run(reading);
         } catch (Throwable e) {
@@ -193,7 +194,8 @@ final class GitSource implements SourceFolder {
             return known;
         }
         if (e instanceof RepositoryNotFoundException) {
-            return new SourceFailed(Failure.NOT_REACHED, "There is no repository at this path.", withoutText(e));
+            return new SourceFailed(Failure.NOT_REACHED,
+                    "There is no repository at this path, or Kiblet may not read it.", withoutText(e));
         }
         for (var cause = e; cause != null; cause = cause.getCause()) {
             if (cause instanceof TooLargeObjectInPackException || cause instanceof TooLargePackException

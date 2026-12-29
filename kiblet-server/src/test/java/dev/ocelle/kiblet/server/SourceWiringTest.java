@@ -91,7 +91,7 @@ class SourceWiringTest {
     }
 
     @Test
-    void jgitLogsNoLessThanWarningsWhateverTheSettingsSay() {
+    void jgitWritesNothingIntoTheLogWhateverTheSettingsSay() {
         var named = "org.eclipse.jgit.transport.PacketLineIn";
 
         try (var context = start("--logging.level.root=trace", "--logging.level." + named + "=trace")) {
@@ -99,7 +99,8 @@ class SourceWiringTest {
             assertThat(logger.isTraceEnabled()).isFalse();
             assertThat(logger.isDebugEnabled()).isFalse();
             assertThat(logger.isInfoEnabled()).isFalse();
-            assertThat(logger.isWarnEnabled()).isTrue();
+            assertThat(logger.isWarnEnabled()).isFalse();
+            assertThat(logger.isErrorEnabled()).isFalse();
         }
         // Puts the levels back for the tests that follow.
         start().close();

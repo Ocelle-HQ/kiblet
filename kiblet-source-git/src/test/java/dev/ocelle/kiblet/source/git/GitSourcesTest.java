@@ -146,7 +146,7 @@ class GitSourcesTest {
     @Test
     void closingNeverFindsAReadingWithoutAThread() throws Throwable {
         try (var sources = open(REMOTE)) {
-            var reading = new Reading(running -> Optional.empty()) {
+            var reading = new Reading(Thread.ofVirtual(), running -> Optional.empty()) {
                 private boolean isLocked;
 
                 @Override
@@ -165,7 +165,7 @@ class GitSourcesTest {
         var sources = open(REMOTE);
         var goOn = new CountDownLatch(1);
         var running = new CountDownLatch(1);
-        var reading = new Reading(self -> {
+        var reading = new Reading(Thread.ofVirtual(), self -> {
             running.countDown();
             goOn.await();
             return Optional.empty();

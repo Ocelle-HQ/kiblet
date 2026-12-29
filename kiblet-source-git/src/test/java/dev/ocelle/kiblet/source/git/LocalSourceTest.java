@@ -218,6 +218,50 @@ class LocalSourceTest {
         reading.get(15, TimeUnit.SECONDS);
     }
 
+    /** A file that hangs when it is opened keeps the thread, also a virtual one, and there may be only one of those. */
+    @Test
+    void aReadingThatHangsStopsNoOtherAlsoWithOneProcessor() throws Exception {
+        var pipe = temp.resolve("pipe");
+        assertEquals(0, new ProcessBuilder("mkfifo", pipe.toString()).start().waitFor());
+        repository.write("docs/a.md", "a");
+        var hanging = temp.resolve("hanging.git");
+        TestRepository.bare(hanging).close();
+        Files.writeString(hanging.resolve("config"), "[include]\n\tpath = " + pipe + "\n");
+
+        var child = ReadingChild.start(HangingChild.class, temp.resolve("copies"), hanging, folder, pipe);
+        try {
+            assertTrue(child.waitFor(30, TimeUnit.SECONDS), "the other source was not read");
+            var output = new String(child.getInputStream().readAllBytes(), UTF_8);
+            assertTrue(output.contains("docs/a.md"), output);
+        } finally {
+            child.destroyForcibly();
+        }
+    }
+
+    /** Arguments: the folder for copies, the source that hangs, the other one, and the pipe where it hangs. */
+    static final class HangingChild {
+
+        public static void main(String[] arguments) throws Exception {
+            System.setProperty("jdk.virtualThreadScheduler.parallelism", "1");
+            var hanging = Sources.key(arguments[1]);
+            var other = Sources.key(arguments[2]);
+            var sources = Sources.open(Path.of(arguments[0]), Sources.LIMITS, hanging, other);
+            var folder = sources.source(hanging, Optional.empty());
+            Thread.ofPlatform().daemon().start(() -> assertFails(Failure.TOO_SLOW, folder));
+            // This opens when the reading has opened the other end, and that then waits for the first byte.
+            try (var held = Files.newOutputStream(Path.of(arguments[3]))) {
+                System.out.println(files(sources.source(other, Optional.empty())));
+                Runtime.getRuntime().halt(0);
+            }
+        }
+    }
+
+    @Test
+    void theMessageAboutAMissingRepositoryAlsoNamesTheRights() {
+        assertEquals("There is no repository at this path, or Kiblet may not read it.",
+                assertFails(Failure.NOT_REACHED, source(temp.resolve("gone"), "main", "docs")).getMessage());
+    }
+
     private void commitDeep(String name, int levels) throws IOException {
         var node = blob("a.md", "text");
         for (var level = 1; level < levels; level++) {

@@ -10,9 +10,10 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.Marker;
 
 /**
- * Keeps JGit's log at warnings, whatever the settings say. At debug it writes what a host answers, and a host can
- * write the key that it got into an answer. A level in the settings could not do this: a setting that names a logger
- * more exactly would win.
+ * Drops all that JGit logs, whatever the settings say. At debug it writes what a host answers, and a host can write
+ * the key that it got into an answer. Its errors have a stack trace at every reading, and Kiblet itself says once
+ * that a source cannot be read. A level in the settings could not do this: a setting that names a logger more exactly
+ * would win.
  */
 final class QuietJGit extends TurboFilter {
 
@@ -28,8 +29,6 @@ final class QuietJGit extends TurboFilter {
     @Override
     public FilterReply decide(Marker marker, Logger logger, Level level, String format, Object[] params,
             Throwable thrown) {
-        return logger.getName().startsWith("org.eclipse.jgit") && !level.isGreaterOrEqual(Level.WARN)
-                ? FilterReply.DENY
-                : FilterReply.NEUTRAL;
+        return logger.getName().startsWith("org.eclipse.jgit") ? FilterReply.DENY : FilterReply.NEUTRAL;
     }
 }

@@ -7,6 +7,7 @@ import dev.ocelle.kiblet.core.source.Failure;
 import dev.ocelle.kiblet.core.source.FileFault;
 import dev.ocelle.kiblet.core.source.SourceFailed;
 import dev.ocelle.kiblet.core.source.SourceFolder;
+import dev.ocelle.kiblet.core.store.StoreFailed;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -26,6 +27,8 @@ final class SourceRunner implements AutoCloseable {
     private static final int FILE_LINES = 20;
     /** How long closing waits for readings, after they were told to end. */
     private static final Duration PATIENCE = Duration.ofSeconds(2);
+    /** The least time after a reading that was over a limit: the next one may fetch as much again, for nothing. */
+    private static final Duration AFTER_A_LIMIT = Duration.ofHours(1);
     private static final Logger LOG = LoggerFactory.getLogger(SourceRunner.class);
 
     /**
@@ -46,14 +49,14 @@ final class SourceRunner implements AutoCloseable {
     SourceRunner(List<Watched> sources, Runnable endReadings) {
         this.sources = List.copyOf(sources);
         this.endReadings = endReadings;
+        threads.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
     }
 
     void start() {
         for (var source : sources) {
             source.missing().ifPresent(project -> LOG.warn("Source {}: the project {} does not exist yet",
                     source.name(), project.value()));
-            threads.scheduleWithFixedDelay(new Watch(source)::read, 0, source.every().toMillis(),
-                    TimeUnit.MILLISECONDS);
+            new Watch(source).readAfter(Duration.ZERO);
         }
     }
 
@@ -85,8 +88,17 @@ final class SourceRunner implements AutoCloseable {
             this.source = source;
         }
 
-        /** Throws nothing: an exception would end all later readings of this source. */
-        void read() {
+        /** Refused once the server stops, and then nobody asks for the result. */
+        void readAfter(Duration wait) {
+            threads.schedule(() -> readAfter(read()), wait.toMillis(), TimeUnit.MILLISECONDS);
+        }
+
+        /**
+         * Throws nothing: an exception would end all later readings of this source.
+         *
+         * @return the time until the next reading
+         */
+        private Duration read() {
             try {
                 var found = source.folder().newest(revision);
                 if (found.isPresent() && !stopping) {
@@ -97,10 +109,18 @@ final class SourceRunner implements AutoCloseable {
                 }
             } catch (SourceFailed e) {
                 failed(e.failure(), e.getMessage());
+                boolean overALimit = e.failure() == Failure.TOO_MUCH || e.failure() == Failure.TOO_SLOW;
+                if (overALimit && source.every().compareTo(AFTER_A_LIMIT) < 0) {
+                    return AFTER_A_LIMIT;
+                }
+            } catch (StoreFailed e) {
+                // The source is not to blame, and the same revision is read again.
+                notStored(e);
             } catch (Throwable e) {
                 // Only the kind: the message of anything unexpected is not known to be free of a key.
                 failed(Failure.OTHER, e.getClass().getSimpleName());
             }
+            return source.every();
         }
 
         private void failed(Failure failure, String why) {
@@ -118,11 +138,15 @@ final class SourceRunner implements AutoCloseable {
                     LOG.warn("Source {}: cannot be read: {}, {}", source.name(), failure, shown(why));
                 }
             } catch (Throwable e) {
-                if (!storeFails && !stopping) {
-                    storeFails = true;
-                    LOG.warn("Source {}: the result of a reading cannot be stored: {}", source.name(),
-                            shown(e.toString()));
-                }
+                notStored(e);
+            }
+        }
+
+        private void notStored(Throwable e) {
+            if (!storeFails && !stopping) {
+                storeFails = true;
+                LOG.warn("Source {}: the result of a reading cannot be stored: {}", source.name(),
+                        shown(e.toString()));
             }
         }
 

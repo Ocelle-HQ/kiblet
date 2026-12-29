@@ -10,7 +10,7 @@
 | `.public-projects` | `true`: public projects get its reports | `false` |
 | `.key` or `.key-file` | key for reading; at most one of them, only with HTTPS. The file is read at every reading, so a new key needs no restart; white space around the key is dropped | none |
 | `.links` | form of a link, with `{revision}` and `{file}` | for `github.com` its own form; otherwise none |
-| `.every` | time between two readings, at least 1 minute | `5m` |
+| `.every` | time between two readings, at least 1 minute; after `TOO_MUCH` or `TOO_SLOW` at least one hour | `5m` |
 | `kiblet.source-copies` | folder for Kiblet's own copies, used by one server only; it may be deleted while the server is off | `kiblet-sources` |
 | `kiblet.source-fetch.size`, `.time` | size of one fetch, time of one whole reading | `200MB`, `5m` |
 

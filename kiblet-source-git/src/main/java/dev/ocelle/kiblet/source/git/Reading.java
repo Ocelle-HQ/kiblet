@@ -8,8 +8,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 
 /**
- * One reading of a source, which can be ended from outside. It has a virtual thread of its own, because only there
- * an interrupt ends a wait on a connection. An interrupt does not end work, so the work calls {@link #check()}.
+ * One reading of a source, which can be ended from outside. It has a thread of its own. Over HTTPS that is a virtual
+ * one, because only there an interrupt ends a wait on a connection. On this computer it is not: a file that hangs
+ * when it is opened keeps the carrier of a virtual thread, and with one processor there is no other. An interrupt
+ * does not end work, so the work calls {@link #check()}.
  */
 class Reading {
 
@@ -22,9 +24,9 @@ class Reading {
     private final CountDownLatch started = new CountDownLatch(1);
     private volatile boolean over;
 
-    Reading(Work work) {
+    Reading(Thread.Builder kind, Work work) {
         result = new FutureTask<>(() -> work.run(this));
-        thread = Thread.ofVirtual().unstarted(result);
+        thread = kind.unstarted(result);
     }
 
     /** Starts the work, and before it the thread that ends it, so that it never runs without a limit. */
