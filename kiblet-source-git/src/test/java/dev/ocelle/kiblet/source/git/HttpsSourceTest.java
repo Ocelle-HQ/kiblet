@@ -247,7 +247,7 @@ class HttpsSourceTest {
         }
         // The certificate is only for "localhost". Nothing else in this process can change what that means.
         var before = HttpsURLConnection.getDefaultHostnameVerifier();
-        HttpsURLConnection.setDefaultHostnameVerifier((host, session) -> true);
+        HttpsURLConnection.setDefaultHostnameVerifier((host, session) -> host.equals("127.0.0.1"));
         try {
             assertFails(Failure.NOT_REACHED, source(Sources.LIMITS,
                     server.address().replace("localhost", "127.0.0.1"), Optional.empty()));
