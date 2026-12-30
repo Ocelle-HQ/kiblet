@@ -8,10 +8,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** What the project gets and may name, of the rules in its view. */
 final class Sight {
+
+    private static final Comparator<OwnProposal> BY_RULE =
+            Comparator.comparing(own -> own.rule().value().toString());
 
     private final boolean isPublic;
     private final List<VisibleRule> rules;
@@ -43,11 +48,71 @@ final class Sight {
         return givenRules.contains(rule.id()) || rule.firstProposedByAsker() && !rule.everInForce();
     }
 
-    /** True if the project has this content already: it gets it, or it waits and was proposed for it. */
-    boolean has(VisibleRule rule, Content content) {
-        return given(rule).map(GivenRule::content).equals(Optional.of(content))
-                || rule.versions().stream().anyMatch(version -> version.state() == State.WAITING
-                        && version.proposedByAsker() && version.content().equals(content));
+    /** The newest proposal of the project for each rule. */
+    List<OwnProposal> proposals() {
+        return rules.stream().flatMap(rule -> rule.versions().stream().filter(VisibleVersion::proposedByAsker)
+                        .max(Comparator.comparingInt(VisibleVersion::number)).map(newest -> own(rule, newest)).stream())
+                .sorted(Comparator.comparing(OwnProposal::state).thenComparing(own -> own.content().priority())
+                        .thenComparing(BY_RULE))
+                .toList();
+    }
+
+    /** The rule that the project gets or proposed, with the same text for the same work. */
+    Optional<OwnProposal> sameRule(Content content) {
+        var wanted = plain(content);
+        return same(rules.stream(), other -> plain(other.text()).equals(wanted.text())
+                && other.reach().equals(wanted.reach()) && other.kinds().equals(wanted.kinds())
+                && other.paths().equals(wanted.paths()));
+    }
+
+    /** This rule as the project gets it, or a proposal of the project for it, with the same content. */
+    Optional<OwnProposal> sameVersion(RuleId id, Content content) {
+        var wanted = plain(content);
+        return same(rules.stream().filter(rule -> rule.id().equals(id)), other -> plain(other).equals(wanted));
+    }
+
+    /** What it gets is compared as it gets it, and what it proposed as it sent it. Nothing else is looked at. */
+    private Optional<OwnProposal> same(Stream<VisibleRule> among, Predicate<Content> isSame) {
+        return among.flatMap(rule -> rule.versions().stream()
+                        .filter(version -> version.proposedByAsker() && isSame.test(version.content())
+                                || isGiven(version) && isSame.test(withoutHiddenLinks(version.content())))
+                        .map(version -> own(rule, version)))
+                .min(Comparator.comparing((OwnProposal own) -> own.state() != ProposalState.APPROVED)
+                        .thenComparing(OwnProposal::state).thenComparing(BY_RULE)
+                        .thenComparing(OwnProposal::number, Comparator.reverseOrder()));
+    }
+
+    private OwnProposal own(VisibleRule rule, VisibleVersion version) {
+        return new OwnProposal(rule.id(), version.id(), version.number(), withoutHiddenLinks(version.content()),
+                state(rule, version), false);
+    }
+
+    /**
+     * The state as the project may know it. A private project knows of every version in its view that had a yes. A
+     * yes that is hidden from a public project looks like none.
+     */
+    private ProposalState state(VisibleRule rule, VisibleVersion version) {
+        return switch (version.state()) {
+            case WAITING -> ProposalState.WAITING;
+            case REJECTED -> ProposalState.REJECTED;
+            case OUTDATED -> ProposalState.ENDED;
+            case IN_FORCE, REPLACED, WITHDRAWN -> {
+                if (isGiven(version)) {
+                    yield ProposalState.APPROVED;
+                }
+                var knowsOfOne = rule.versions().stream().anyMatch(other -> known.contains(other.id()));
+                yield knowsOfOne ? ProposalState.ENDED : ProposalState.WAITING;
+            }
+        };
+    }
+
+    private static Content plain(Content content) {
+        return new Content(plain(content.text()), plain(content.reason()), content.priority(), content.reach(),
+                content.kinds(), content.paths(), content.links());
+    }
+
+    private static String plain(String text) {
+        return text.replace("\r\n", "\n").strip();
     }
 
     /** What approved versions of the rule replaced as a whole, as far as the project may know of it. */
@@ -93,9 +158,12 @@ final class Sight {
         return !isPublic || version.publicPermission();
     }
 
+    private boolean isGiven(VisibleVersion version) {
+        return version.state() == State.IN_FORCE && isReleased(version);
+    }
+
     private Optional<VisibleVersion> inForce(VisibleRule rule) {
-        return rule.versions().stream()
-                .filter(version -> version.state() == State.IN_FORCE && isReleased(version)).findFirst();
+        return rule.versions().stream().filter(this::isGiven).findFirst();
     }
 
     private Optional<GivenRule> given(VisibleRule rule) {
@@ -103,7 +171,7 @@ final class Sight {
                 new GivenRule(rule.id(), version.id(), version.number(), withoutHiddenLinks(version.content())));
     }
 
-    private Content withoutHiddenLinks(Content content) {
+    Content withoutHiddenLinks(Content content) {
         var links = content.links().stream().filter(link -> switch (link) {
             case Link.ComesFrom _ -> !isPublic;
             case Link.Contradicts contradicts -> givenRules.contains(contradicts.rule());

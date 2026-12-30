@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 /**
  * The rules that apply to a {@link Work}, and what of the work could not be used. Sections 1 and 2 of the contract
@@ -106,13 +107,13 @@ public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Op
         return Character.isWhitespace(character) || Character.isSpaceChar(character);
     }
 
-    /** A colon and digits at the end, as in {@code A.java:42}: a pattern for {@code *.java} would miss it. */
+    /**
+     * A colon or {@code #L} before a digit, as in {@code A.java:42-50} and {@code A.java#L42}: a pattern for
+     * {@code *.java} would miss it.
+     */
     private static boolean namesALine(String path) {
-        var digitsFrom = path.length();
-        while (digitsFrom > 0 && Character.isDigit(path.charAt(digitsFrom - 1))) {
-            digitsFrom--;
-        }
-        return digitsFrom < path.length() && digitsFrom > 0 && path.charAt(digitsFrom - 1) == ':';
+        return IntStream.range(1, path.length()).filter(index -> Character.isDigit(path.charAt(index)))
+                .anyMatch(digit -> path.charAt(digit - 1) == ':' || path.startsWith("#L", digit - 2));
     }
 
     /** Comparing two patterns could hide a rule. A {@code \} is no separator of parts here. */

@@ -93,7 +93,8 @@ class ApplyingTest {
     void aFileWithSpaceAroundItOrALineNumberCannotBeUsed() {
         rule("java", "", "src/*.java");
         var bad = List.of(" src/A.java", "src/A.java ", "\tsrc/A.java", "src/A.java\n", "src/A.java\u00A0",
-                "src/A.java /", "src/A.java:42", "src/A.java:42:7", "src/A.java:7/");
+                "src/A.java /", "src/A.java:42", "src/A.java:42:7", "src/A.java:7/", "src/A.java:42-50",
+                "src/A.java#L42", "src/A.java#L42-L50", "src/A.java:42,50", "src/a:42.java", "src/1:2.c");
 
         for (var file : bad) {
             assertApplying(NONE, List.of(file), Optional.empty(), unusable(1, file), "java");
@@ -101,11 +102,12 @@ class ApplyingTest {
     }
 
     @Test
-    void aColonThatNoDigitsFollowToTheEndCanBeUsed() {
+    void aSignThatNamesNoLineCanBeUsed() {
         rule("java", "", "src/*.java");
 
         assertApplying(NONE, List.of("src/a:b.java"), Optional.empty(), Optional.empty(), "java");
-        for (var file : List.of("src/42", "42", "src/a:42.java", "src/a:", "src/a: b")) {
+        for (var file : List.of("src/42", "42", "src/a:", "src/a: b", "src/C#/Lines.cs", "src/L42", "src/#42", "L42",
+                "#L", "4#L/2")) {
             assertApplying(NONE, List.of(file, "src/A.java"), Optional.empty(), Optional.empty(), "java");
         }
     }
@@ -114,7 +116,7 @@ class ApplyingTest {
     void theFilesAtTheEdgeCanBeUsed() {
         rule("docs only", "", "docs/**");
         var fine = List.of("src/a.c", "src/", "a".repeat(998) + ".c", "a/".repeat(49) + "a.c",
-                "a/".repeat(50), "\uD83D\uDE00".repeat(998) + ".c", "a~/x.c", "src/1:2.c", "1:2.c", "ab:/x.c",
+                "a/".repeat(50), "\uD83D\uDE00".repeat(998) + ".c", "a~/x.c", "ab:/x.c",
                 "src/[id]/(x)}.c", "a\tb.c", "a\u200Db.c");
 
         for (var file : fine) {

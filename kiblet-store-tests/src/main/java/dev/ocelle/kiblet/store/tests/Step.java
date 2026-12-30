@@ -4,6 +4,7 @@ package dev.ocelle.kiblet.store.tests;
 import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
+import dev.ocelle.kiblet.core.Limit;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.VersionId;
@@ -16,6 +17,9 @@ sealed interface Step {
 
     /** The reply of a change that returns nothing. */
     String DONE = "done";
+
+    /** A project's proposal is made with a limit, because only that reply says whether it was stored. */
+    Limit NO_LIMIT = (_, _) -> { };
 
     /** Makes the call. A refusal is thrown. */
     Object perform(Kiblet kiblet);
@@ -48,7 +52,7 @@ sealed interface Step {
         @Override
         public Object perform(Kiblet kiblet) {
             return asker.isPresent()
-                    ? kiblet.forProject(asker.get(), by).proposeRule(content)
+                    ? kiblet.forProject(asker.get(), by).proposeRule(content, NO_LIMIT)
                     : kiblet.forOwner(by).proposeRule(content);
         }
     }
@@ -57,7 +61,7 @@ sealed interface Step {
         @Override
         public Object perform(Kiblet kiblet) {
             return asker.isPresent()
-                    ? kiblet.forProject(asker.get(), by).proposeVersion(rule, content)
+                    ? kiblet.forProject(asker.get(), by).proposeVersion(rule, content, NO_LIMIT)
                     : kiblet.forOwner(by).proposeVersion(rule, content);
         }
     }

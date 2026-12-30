@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class ProjectDeskTest {
@@ -35,6 +36,7 @@ class ProjectDeskTest {
     private final DeskFixture desks = new DeskFixture();
     private final OwnerDesk owner = desks.owner;
     private final ProjectDesk apple = desks.apple;
+    private int texts;
 
     // Questions
 
@@ -277,14 +279,32 @@ class ProjectDeskTest {
     }
 
     private void assertRuleHidden(Proposal hidden) {
-        desks.assertUnknownRule(hidden.rule(), rule -> () -> apple.proposeVersion(rule, content("guess", IN_APPLE)));
+        desks.assertUnknownRule(hidden.rule(), rule -> () -> apple.proposeVersion(rule, content(newText(), IN_APPLE)));
         desks.assertUnknownRule(hidden.rule(),
-                rule -> () -> apple.proposeRule(content("a", IN_APPLE, new Link.Contradicts(rule))));
+                rule -> () -> apple.proposeRule(content(newText(), IN_APPLE, new Link.Contradicts(rule))));
     }
 
     private void assertRuleKnown(Proposal known) {
-        assertEquals(1, apple.proposeRule(content("a", IN_APPLE, against(known))).number());
-        assertEquals(known.number() + 1, apple.proposeVersion(known.rule(), content("newer", IN_APPLE)).number());
+        assertAccepted(1, () -> apple.proposeRule(content(newText(), IN_APPLE, against(known))));
+        assertAccepted(known.number() + 1, () -> apple.proposeVersion(known.rule(), content(newText(), IN_APPLE)));
+    }
+
+    /** It is stored, so what it names was looked at. A repeat would be answered before that. */
+    private void assertAccepted(int number, Supplier<Proposal> call) {
+        var before = owner.history().size();
+        assertEquals(number, call.get().number());
+        assertEquals(before + 1, owner.history().size());
+    }
+
+    private String newText() {
+        return "text " + ++texts;
+    }
+
+    /** The answer names this version, and nothing is stored. */
+    private void assertRepeat(Proposal expected, Supplier<Proposal> call) {
+        var before = owner.history();
+        assertEquals(expected, call.get());
+        assertEquals(before, owner.history());
     }
 
     // Table 1, row 6
@@ -399,9 +419,9 @@ class ProjectDeskTest {
         assertRuleHidden(waiting);
         assertRuleHidden(rejected);
         // The waiting text from the private time is not confirmed; the one from now is.
-        assertEquals(3, apple.proposeVersion(given.rule(), content("private plan", IN_APPLE)).number());
-        desks.assertRefused(new Reason.Unchanged(),
-                () -> apple.proposeVersion(given.rule(), content("private plan", IN_APPLE)));
+        var again = apple.proposeVersion(given.rule(), content("private plan", IN_APPLE));
+        assertEquals(3, again.number());
+        assertRepeat(again, () -> apple.proposeVersion(given.rule(), content("private plan", IN_APPLE)));
 
         var inPublic = apple.proposeRule(content("in public", IN_APPLE));
         owner.changeProject(APPLE, "Green apple", kinds("docs"));
@@ -417,13 +437,13 @@ class ProjectDeskTest {
 
     private void assertVersionHidden(Proposal hidden) {
         desks.assertUnknownVersion(hidden.version(),
-                version -> () -> apple.proposeRule(content("a", IN_APPLE, part(version))));
+                version -> () -> apple.proposeRule(content(newText(), IN_APPLE, part(version))));
         desks.assertUnknownVersion(hidden.version(),
-                version -> () -> apple.proposeRule(content("a", EVERYWHERE, whole(version))));
+                version -> () -> apple.proposeRule(content(newText(), EVERYWHERE, whole(version))));
     }
 
     private void assertVersionKnown(Proposal known) {
-        assertEquals(1, apple.proposeRule(content("a", IN_APPLE, part(known))).number());
+        assertAccepted(1, () -> apple.proposeRule(content(newText(), IN_APPLE, part(known))));
     }
 
     @Test
@@ -456,17 +476,16 @@ class ProjectDeskTest {
     }
 
     @Test
-    void whatTheProjectWasGivenOrProposedItselfIsUnchanged() {
+    void whatTheProjectWasGivenOrProposedItselfIsARepeat() {
         var rule = desks.inForce("a", IN_APPLE, SOURCE);
-        apple.proposeVersion(rule.rule(), content("b", IN_APPLE));
+        var own = apple.proposeVersion(rule.rule(), content("b", IN_APPLE));
 
-        desks.assertRefused(new Reason.Unchanged(),
-                () -> apple.proposeVersion(rule.rule(), content("a", IN_APPLE, SOURCE)));
-        desks.assertRefused(new Reason.Unchanged(), () -> apple.proposeVersion(rule.rule(), content("b", IN_APPLE)));
+        assertRepeat(rule, () -> apple.proposeVersion(rule.rule(), content("a", IN_APPLE, SOURCE)));
+        assertRepeat(own, () -> apple.proposeVersion(rule.rule(), content("b", IN_APPLE)));
     }
 
     @Test
-    void aLinkThatIsHiddenByNowIsRefusedBeforeUnchangedAndThatBeforeTheKinds() {
+    void aRepeatIsAnsweredBeforeItsLinksAndKindsAreChecked() {
         var other = desks.inForce("other", IN_APPLE);
         var linked = content("a", IN_APPLE, against(other));
         var withLink = apple.proposeRule(linked);
@@ -474,13 +493,15 @@ class ProjectDeskTest {
         owner.withdraw(other.version());
         owner.changeProject(APPLE, "Apple", kinds("build"));
 
-        desks.assertRefused(new Reason.UnknownRule(other.rule()), () -> apple.proposeVersion(withLink.rule(), linked));
-        desks.assertRefused(new Reason.Unchanged(),
-                () -> apple.proposeVersion(withKind.rule(), withKinds(content("b", IN_APPLE), "docs")));
+        assertRepeat(withLink, () -> apple.proposeVersion(withLink.rule(), linked));
+        assertEquals(List.of(), apple.proposals().getFirst().content().links());
+        assertRepeat(withKind, () -> apple.proposeVersion(withKind.rule(), withKinds(content("b", IN_APPLE), "docs")));
+        desks.assertRefused(new Reason.UnknownRule(other.rule()), () -> apple.proposeVersion(withLink.rule(),
+                content("not proposed before", IN_APPLE, against(other))));
     }
 
     @Test
-    void unchangedDoesNotConfirmAGuessOfAWaitingText() {
+    void aRepeatDoesNotConfirmAGuessOfAWaitingText() {
         var rule = desks.inForce("a", IN_APPLE);
         owner.proposeVersion(rule.rule(), content("secret plan", IN_APPLE));
 
@@ -488,21 +509,21 @@ class ProjectDeskTest {
     }
 
     @Test
-    void unchangedDoesNotConfirmAGuessOfAHiddenSource() {
+    void aRepeatDoesNotConfirmAGuessOfAHiddenSource() {
         var rule = desks.released(desks.inForce("a", IN_APPLE, SOURCE));
         desks.setPublic(APPLE, true);
 
-        desks.assertRefused(new Reason.Unchanged(), () -> apple.proposeVersion(rule.rule(), content("a", IN_APPLE)));
+        assertRepeat(rule, () -> apple.proposeVersion(rule.rule(), content("a", IN_APPLE)));
         assertEquals(2, apple.proposeVersion(rule.rule(), content("a", IN_APPLE, SOURCE)).number());
     }
 
     @Test
-    void unchangedDoesNotConfirmAGuessOfADroppedLink() {
+    void aRepeatDoesNotConfirmAGuessOfADroppedLink() {
         // The project may name its own waiting version, but is not told that the rule links to it.
         var proposed = apple.proposeRule(content("proposed", IN_APPLE));
         var rule = desks.inForce("a", IN_APPLE, part(proposed));
 
-        desks.assertRefused(new Reason.Unchanged(), () -> apple.proposeVersion(rule.rule(), content("a", IN_APPLE)));
+        assertRepeat(rule, () -> apple.proposeVersion(rule.rule(), content("a", IN_APPLE)));
         assertEquals(2, apple.proposeVersion(rule.rule(), content("a", IN_APPLE, part(proposed))).number());
     }
 

@@ -10,6 +10,7 @@ import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -36,17 +37,23 @@ import java.util.function.Supplier;
  * if that version has a public permission. It gets a rule if it gets one of its versions.
  *
  * <p>A project that becomes public starts afresh. What was proposed for it before counts here as proposed by somebody
- * else, until it is private again: it may not name it, and no refusal confirms it. Wherever these comments say that
- * something was proposed for a project, they mean this.
+ * else, until it is private again: it may not name it, and no answer or refusal confirms it. Wherever these comments
+ * say that something was proposed for a project, they mean this.
  *
  * <p>Every method refuses with {@code UnknownProject} if this project does not exist. Each proposal checks and
- * writes in one transaction. It either adds exactly one entry to the history, or throws {@link Refused} and leaves
- * everything as it was. Refusals are listed in the order in which they are checked; the first that applies is
- * given. A proposal first checks text, limits and the form of paths, before the store is called: field by field in
- * the order of {@link Reason.Field}, and within one field {@code TooMany}, {@code TooLong}, {@code BadCharacter},
+ * writes in one transaction. It adds exactly one entry to the history, or leaves everything as it was: if the same
+ * proposal is there already, which is then the answer, or if it throws {@link Refused} or what the {@link Limit}
+ * throws. Refusals are listed in the order in which they are checked; the first that applies is given.
+ *
+ * <p>A proposal first checks text, limits and the form of paths, before the store is called: field by field in the
+ * order of {@link Reason.Field}, and within one field {@code TooMany}, {@code TooLong}, {@code BadCharacter},
  * {@code Blank}, {@code BadPath}. After all fields comes {@code ProposalTooLong}, then {@code UnknownProject}.
  */
 public final class ProjectDesk {
+
+    private static final Limit NO_LIMIT = (_, _) -> {
+        // As much as the caller likes.
+    };
 
     private final Store store;
     private final InstantSource clock;
@@ -106,29 +113,48 @@ public final class ProjectDesk {
     /**
      * Proposes a new rule for this project or for all projects. Its version 1 waits until the owner answers.
      *
+     * <p>If the project gets a rule, or has proposed one, with the same text, reach, kinds and paths, that is the
+     * answer and nothing is stored. White space around the text and the form of its line ends do not count. Of
+     * several, the answer is one that the project gets, else one that waits, that was rejected, that has ended.
+     *
+     * @param limit asked just before storing, so never for a repeat or a refusal
      * @throws Refused text and limits; {@code UnknownProject}; {@code ReachNotAllowed} if it is for another
-     *     project, whether that exists or not; {@code UnknownRule} for the first {@code contradicts} link to a rule
-     *     that the project may not name; {@code UnknownVersion} for the first {@code replaces} link to a version
-     *     that it may not name; {@code UnknownKinds} if the rule is for this project and names a kind that the
-     *     project does not have; for the first whole replacement that is not possible {@code NotInForce} or, if the
-     *     old version applies where the new rule does not, {@code ReachNotCovered}.
+     *     project, whether that exists or not; then, if it is not a repeat, {@code UnknownRule} for the first
+     *     {@code contradicts} link to a rule that the project may not name; {@code UnknownVersion} for the first
+     *     {@code replaces} link to a version that it may not name; {@code UnknownKinds} if the rule is for this
+     *     project and names a kind that the project does not have; for the first whole replacement that is not
+     *     possible {@code NotInForce} or, if the old version applies where the new rule does not,
+     *     {@code ReachNotCovered}.
      *     <p>The project may name a rule that it gets, or that was first proposed for it and was never in force. It
      *     may name a version that it gets, that a link it gets names, or that was proposed for it; the last holds
      *     for a public project only while it may name the rule.
      */
-    public Proposal proposeRule(Content content) {
+    public OwnProposal proposeRule(Content content, Limit limit) {
+        Objects.requireNonNull(limit, "limit");
         TextRules.check(content);
         return propose((project, changes) -> {
             if (!content.reach().equals(new Reach.AllProjects()) && !isForAsker(content)) {
                 throw new Refused(new Reason.ReachNotAllowed());
             }
             var visible = changes.rules();
-            new Sight(project, visible).checkLinks(content);
-            var rules = ProposalRules.ofProject(visible);
-            ProposalRules.checkKinds(project, content);
-            rules.replacedAsWhole(content, Set.of());
-            return rules.next(new RuleId(ids.get()), new VersionId(ids.get()), content);
+            var sight = new Sight(project, visible);
+            return sight.sameRule(content).orElseGet(() -> {
+                sight.checkLinks(content);
+                var rules = ProposalRules.ofProject(visible);
+                ProposalRules.checkKinds(project, content);
+                rules.replacedAsWhole(content, Set.of());
+                limit.count(by, Optional.empty());
+                return add(changes, sight, rules.next(new RuleId(ids.get()), new VersionId(ids.get()), content));
+            });
         });
+    }
+
+    /**
+     * {@link #proposeRule(Content, Limit)} without a limit. The reply to a repeat has the identifiers of what was
+     * there.
+     */
+    public Proposal proposeRule(Content content) {
+        return withoutState(proposeRule(content, NO_LIMIT));
     }
 
     /**
@@ -139,15 +165,20 @@ public final class ProjectDesk {
      * only if that approved version has a public permission. Any other is checked like a new link, so that the reply
      * does not tell that it exists. The project must still be allowed to name the old version.
      *
+     * <p>If the whole content is that of the rule as {@link #rules} gives it, or of any proposal of this project for
+     * the rule, that is the answer and nothing is stored. Text and reason are compared as in {@link #proposeRule}.
+     * What waits or was rejected and somebody else proposed is never confirmed.
+     *
+     * @param limit asked just before storing, so never for a repeat or a refusal
      * @throws Refused text and limits; {@code UnknownProject}; {@code ReachNotAllowed} if it is for anything but
-     *     this project alone; {@code UnknownRule} if the project may not name the rule;
+     *     this project alone; then, if it is not a repeat, {@code UnknownRule} if the project may not name the rule;
      *     {@code NewVersionsFromOwner} if any version of the rule applies to another project or to all projects;
-     *     {@code UnknownRule} and {@code UnknownVersion} for links, as {@link #proposeRule}; {@code Unchanged} if
-     *     the content equals the rule as {@link #rules} gives it, or the waiting version if that was proposed for
-     *     this project; {@code OwnRule} if a link names this rule or one of its versions; then {@code UnknownKinds},
-     *     {@code NotInForce} and {@code ReachNotCovered}, as {@link #proposeRule}
+     *     {@code UnknownRule} and {@code UnknownVersion} for links, as {@link #proposeRule}; {@code OwnRule} if a link
+     *     names this rule or one of its versions; then {@code UnknownKinds}, {@code NotInForce} and
+     *     {@code ReachNotCovered}, as {@link #proposeRule}
      */
-    public Proposal proposeVersion(RuleId rule, Content content) {
+    public OwnProposal proposeVersion(RuleId rule, Content content, Limit limit) {
+        Objects.requireNonNull(limit, "limit");
         TextRules.check(content);
         return propose((project, changes) -> {
             if (!isForAsker(content)) {
@@ -155,21 +186,41 @@ public final class ProjectDesk {
             }
             var visible = changes.rules();
             var sight = new Sight(project, visible);
-            var known = visible.stream().filter(other -> other.id().equals(rule)).filter(sight::mayName).findFirst()
-                    .orElseThrow(() -> new Refused(new Reason.UnknownRule(rule)));
-            if (known.versionsLeftOut() || !known.versions().stream().allMatch(v -> isForAsker(v.content()))) {
-                throw new Refused(new Reason.NewVersionsFromOwner());
-            }
-            sight.checkLinks(content);
-            if (sight.has(known, content)) {
-                throw new Refused(new Reason.Unchanged());
-            }
-            var rules = ProposalRules.ofProject(visible);
-            rules.checkNoLinkToOwnRule(rule, content);
-            ProposalRules.checkKinds(project, content);
-            rules.replacedAsWhole(content, sight.kept(known));
-            return rules.next(rule, new VersionId(ids.get()), content);
+            return sight.sameVersion(rule, content).orElseGet(() -> {
+                var known = visible.stream().filter(other -> other.id().equals(rule)).filter(sight::mayName)
+                        .findFirst().orElseThrow(() -> new Refused(new Reason.UnknownRule(rule)));
+                if (known.versionsLeftOut() || !known.versions().stream().allMatch(v -> isForAsker(v.content()))) {
+                    throw new Refused(new Reason.NewVersionsFromOwner());
+                }
+                sight.checkLinks(content);
+                var rules = ProposalRules.ofProject(visible);
+                rules.checkNoLinkToOwnRule(rule, content);
+                ProposalRules.checkKinds(project, content);
+                rules.replacedAsWhole(content, sight.kept(known));
+                limit.count(by, Optional.of(rule));
+                return add(changes, sight, rules.next(rule, new VersionId(ids.get()), content));
+            });
         });
+    }
+
+    /**
+     * {@link #proposeVersion(RuleId, Content, Limit)} without a limit. The reply to a repeat has the identifiers of
+     * what was there.
+     */
+    public Proposal proposeVersion(RuleId rule, Content content) {
+        return withoutState(proposeVersion(rule, content, NO_LIMIT));
+    }
+
+    /**
+     * The newest proposal of this project for each rule, as the project sees it, sorted by state, then priority, then
+     * the text of the identifier of the rule. The state is that of section 2 of the contract
+     * {@code kitty-specs/kiblet-agents-01MB0V5J/contracts/proposals.md}: a public project is not told of a yes without
+     * a public permission. A link that the project may not see is left out as in {@link #rules}.
+     *
+     * @throws Refused {@code UnknownProject}
+     */
+    public List<OwnProposal> proposals() {
+        return store.ask(asker, view -> new Sight(existing(view), view.rules()).proposals());
     }
 
     /**
@@ -203,12 +254,18 @@ public final class ProjectDesk {
     /** What one question to the store gives {@link #rulesFor}. */
     private record Gets(Set<WorkKind> kinds, List<GivenRule> rules) {}
 
-    private Proposal propose(BiFunction<Project, ProjectChanges, Act.Proposed> decide) {
-        return store.change(asker, changes -> {
-            var act = decide.apply(existing(changes), changes);
-            changes.propose(clock.instant().truncatedTo(ChronoUnit.MILLIS), by, act);
-            return new Proposal(act.rule(), act.version(), act.number());
-        });
+    private OwnProposal propose(BiFunction<Project, ProjectChanges, OwnProposal> decide) {
+        return store.change(asker, changes -> decide.apply(existing(changes), changes));
+    }
+
+    private OwnProposal add(ProjectChanges changes, Sight sight, Act.Proposed act) {
+        changes.propose(clock.instant().truncatedTo(ChronoUnit.MILLIS), by, act);
+        return new OwnProposal(act.rule(), act.version(), act.number(), sight.withoutHiddenLinks(act.content()),
+                ProposalState.WAITING, true);
+    }
+
+    private static Proposal withoutState(OwnProposal own) {
+        return new Proposal(own.rule(), own.version(), own.number());
     }
 
     private Project existing(ProjectView view) {

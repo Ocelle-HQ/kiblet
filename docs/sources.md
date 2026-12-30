@@ -133,6 +133,8 @@ Some harmless sentences under "Status" ask too, for example "We rejected XML", "
 
 The question about a missing file also shows the reasons that were still open before. One deleted file can open two questions: its own, and one about a record that says it replaces the deleted one. After a yes to a missing file, a decision that was said to wait is said to be left out only when the file is back.
 
+After a yes, the project gets the reasons with their sentences: also a sentence of another record of the same source, and one that is no longer in the files, because Kiblet keeps a reason until it ends. Public projects get them too if the source is open to public projects.
+
 While a file is gone and a person has said that its record still counts, a new record that says it replaces it makes a question about the new record only. The old one is judged again when its file is back.
 
 ## What Kiblet does not notice

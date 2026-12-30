@@ -18,6 +18,7 @@ import dev.ocelle.kiblet.core.source.Failure;
 import dev.ocelle.kiblet.core.source.FileFault;
 import dev.ocelle.kiblet.core.source.QuestionId;
 import dev.ocelle.kiblet.core.source.Report.Differs;
+import dev.ocelle.kiblet.core.source.Standing;
 import dev.ocelle.kiblet.core.source.Standings;
 import dev.ocelle.kiblet.core.store.Noticed;
 import java.time.Duration;
@@ -27,6 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,7 +43,8 @@ class ReadingDeskTest {
 
     private static final Differs NOTHING = new Differs(false, false, List.of(), List.of(), List.of());
     private static final String TWO_GOES = "Accepted. Supersedes decision 2 of ADR-0001.";
-    private static final String UNCLEAR = "Accepted. Supersedes ADR-0001 in part.";
+    private static final String IN_PART = "Supersedes ADR-0001 in part.";
+    private static final String UNCLEAR = "Accepted. " + IN_PART;
 
     private static final String GONE = "whole: Its file is gone or broken, or two files have its number.";
     private static final String AGAIN = " A yes gives agents again what was last reported.";
@@ -393,7 +396,11 @@ class ReadingDeskTest {
         var yesGives = source.question(1).yesGives().orElseThrow();
         assertEquals(text(1, "active", "Accepted.", THREE), yesGives.text());
         source.answer(1, true);
-        assertEquals(yesGives, source.apple.reports().getFirst().record());
+        var report = source.apple.reports().getFirst();
+        assertEquals(yesGives, withoutReasons(report).record());
+        assertEquals(List.of("1: STATUSES", "1: NO_FILE", "2: STATUSES", "2: NO_FILE",
+                "2: ASKED 2 Reverses decision 2 of ADR-0001 for now.", "3: STATUSES", "3: NO_FILE"),
+                RecordsTest.unclear(report));
         assertEquals("1 NEW: 1 COUNTS, 2 COUNTS, 3 COUNTS", source.reports().getFirst());
     }
 
@@ -555,12 +562,12 @@ class ReadingDeskTest {
     @CsvSource(nullValues = "-", value = {"One., Two.", "We do., 1. We do not.", "1. One., Two."})
     void aYesToAMissingFileDoesNotOfferWordsThatWereInQuestion(String before, String after) {
         source.put(1, "Accepted.", before).read();
-        var report = source.apple.reports();
+        var report = source.apple.reports().getFirst();
         source.put(1, "Accepted.", after).put(2, UNCLEAR, "We do.").read();
         source.remove(1).read();
 
         source.answer(1, true);
-        assertEquals(report.getFirst(), source.apple.reports().getFirst());
+        assertSameButUnclear(report, "ASKED 2 " + IN_PART, "NO_FILE");
 
         // Back again: the words are compared again, and the question about them is still open.
         source.put(1, "Accepted.", after).read();
@@ -579,7 +586,7 @@ class ReadingDeskTest {
 
         source.answer(1, true);
 
-        assertEquals(report, source.apple.reports().getFirst());
+        assertSameButUnclear(report, "ASKED 2 " + IN_PART, "NO_FILE");
     }
 
     /** In the last report the record itself still counted, but no decision of it. */
@@ -607,7 +614,26 @@ class ReadingDeskTest {
 
         source.answer(1, true);
 
-        assertEquals(report, source.apple.reports().getFirst());
+        assertSameButUnclear(report, "ASKED 3 " + IN_PART, "NO_FILE");
+    }
+
+    /** No other words are offered, and each decision that counts has these reasons. One that waits has none. */
+    private void assertSameButUnclear(WaitingReport last, String... reasons) {
+        var now = source.apple.reports().getFirst();
+        assertEquals(last, withoutReasons(now));
+        assertEquals(last.record().decisions().stream().filter(decision -> decision.how() == Standing.How.COUNTS)
+                .flatMap(decision -> Stream.of(reasons)
+                        .map(reason -> SourceFixture.name(decision.point()) + ": " + reason)).toList(),
+                RecordsTest.unclear(now));
+    }
+
+    private static WaitingReport withoutReasons(WaitingReport report) {
+        var record = report.record();
+        var decisions = record.decisions().stream().map(decision -> new WaitingReport.Decision(decision.point(),
+                decision.how(), decision.replacedBy(), List.of())).toList();
+        return new WaitingReport(report.id(), report.report(), new WaitingReport.Shown(record.source(),
+                record.number(), record.title(), decisions, record.revision(), record.file(), record.text(),
+                record.link()), report.since());
     }
 
     // "State of a source"

@@ -7,7 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** What a project is told has no place for a person, a time, a state or a position in the history. */
+/** What a project is told has no place for a person, a time, the stored state or a position in the history. */
 class GivenRuleTest {
 
     /** A new part needs a look first: may every project that gets the rule know it? */
@@ -15,6 +15,9 @@ class GivenRuleTest {
     void aReplyToAProjectHasTheseParts() {
         assertEquals("[RuleId rule, VersionId version, int number, Content content]", parts(GivenRule.class));
         assertEquals("[RuleId rule, VersionId version, int number]", parts(Proposal.class));
+        assertEquals("[RuleId rule, VersionId version, int number, Content content, ProposalState state, "
+                + "boolean stored]", parts(OwnProposal.class));
+        assertEquals("[WAITING, APPROVED, REJECTED, ENDED]", List.of(ProposalState.values()).toString());
         assertEquals("[String text, String reason, Priority priority, Reach reach, Set<WorkKind> kinds, "
                 + "Set<String> paths, List<Link> links]", parts(Content.class));
         assertEquals("[ProjectId project]", parts(Reach.OneProject.class));

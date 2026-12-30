@@ -36,6 +36,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** What the desks show of records, "dealt with", answers, and every refusal. */
@@ -161,7 +162,7 @@ class RecordsTest {
         assertRefused(new Reason.UnknownProject(NOWHERE), () -> nowhere.dealtWith(NO_REPORT));
     }
 
-    // What is in a report and in a question
+    // What is in a report
 
     @Test
     void aReportHasTheRecordAndALinkOfTheFormInTheSettings() {
@@ -170,7 +171,7 @@ class RecordsTest {
 
         assertEquals(new WaitingReport.Shown("team", 1, "ADR-0001: Rule 1",
                         List.of(new WaitingReport.Decision(Point.WHOLE, How.COUNTS,
-                                List.of())),
+                                List.of(), List.of())),
                         "r1", path(1), text(1, "active", "Accepted.", "We do."),
                         "https://x.test/r1/adr/0001-r.md"),
                 source.apple.reports().getFirst().record());
@@ -215,6 +216,200 @@ class RecordsTest {
         assertFalse(report.toString().contains("Reverses"), report.toString());
         assertFalse(report.toString().contains(source.question(1).id().value().toString()), report.toString());
     }
+
+    // Why a decision was unclear that a person let count
+
+    /** The reasons of a report, each as in "2: ASKED 3 A sentence.". */
+    static List<String> unclear(WaitingReport report) {
+        return report.record().decisions().stream().flatMap(decision -> decision.unclear().stream()
+                .map(why -> SourceFixture.name(decision.point()) + ": " + why.kind()
+                        + (why.record().isPresent() ? " " + why.record().getAsInt() : "")
+                        + why.sentence().map(sentence -> " " + sentence).orElse(""))).toList();
+    }
+
+    private List<String> unclear(int number) {
+        return unclear(source.apple.reports().stream().filter(report -> report.record().number() == number)
+                .findFirst().orElseThrow());
+    }
+
+    @Test
+    void onlyAYesGivesTheReasonsAndOnlyOfWhatItWasAbout() {
+        for (boolean yes : List.of(true, false)) {
+            var told = new SourceFixture();
+            told.put(1, "Accepted.", THREE).put(2, "Accepted. Reverses decision 2 of ADR-0001 for now.", "We do.")
+                    .read();
+            assertEquals("1 NEW: 1 COUNTS, 2 WAITS, 3 COUNTS", told.reports().getFirst());
+            assertEquals(List.of(), unclear(told.apple.reports().getFirst()));
+
+            told.answer(1, yes);
+
+            assertEquals(yes ? "1 CHANGED: 1 COUNTS, 2 COUNTS, 3 COUNTS" : "1 NEW: 1 COUNTS, 2 LEFT_OUT, 3 COUNTS",
+                    told.reports().getFirst());
+            assertEquals(yes ? List.of("2: ASKED 2 Reverses decision 2 of ADR-0001 for now.") : List.of(),
+                    unclear(told.apple.reports().getFirst()));
+        }
+    }
+
+    @Test
+    void aDecisionThatWasLeftOutOrWasReplacedHasNoReasonsBesideOneThatCounts() {
+        source.put(1, "Accepted.", THREE).read();
+        source.put(2, "Accepted. Reverses decision 2 of ADR-0001 for now.", "We do.")
+                .put(3, "Accepted. Supersedes decision 1 of ADR-0001.", "We do.").read();
+        source.answer(1, false);
+
+        assertEquals("1 CHANGED: 1 NO_LONGER_COUNTS by 3, 2 LEFT_OUT, 3 COUNTS", source.reports().getFirst());
+        assertEquals(List.of(), unclear(1));
+    }
+
+    @Test
+    void aReasonOfTheWholeRecordIsGivenAtEachDecisionThatCounts() {
+        source.put(1, "Accepted.", THREE).put(2, UNCLEAR, "We do.")
+                .put(3, "Accepted. Reverses decision 2 of ADR-0001 for now.", "We do.")
+                .put(4, "Accepted. Supersedes decision 1 of ADR-0001.", "We do.").read();
+        assertEquals(List.of(2, 3, 4), source.apple.reports().stream().map(r -> r.record().number()).toList());
+
+        source.answer(1, true);
+
+        assertEquals(List.of("2: ASKED 2 Supersedes ADR-0001 in part.",
+                "2: ASKED 3 Reverses decision 2 of ADR-0001 for now.",
+                "3: ASKED 2 Supersedes ADR-0001 in part."), unclear(1));
+        assertEquals(unclear(1), unclear(source.team().reports().getFirst()));
+    }
+
+    @Test
+    void aSentenceHasTheNumberOfTheRecordThatItIsFromAndAReasonWithoutOneHasNone() {
+        source.put(1, "draft", "Accepted. Withdrawn in part.", "We do.").read();
+        source.answer(1, true);
+        assertEquals(List.of("whole: STATUSES", "whole: ITSELF 1 Withdrawn in part."), unclear(1));
+
+        source.put(1, "Accepted.", "We do.").put(2, "Accepted. Supersedes ADR-0001.", "We do.").read();
+        source.put(2, "Accepted.", "We do.").read();
+        source.answer(1, true);
+        assertEquals(List.of("whole: HAD_REPLACED 2 Supersedes ADR-0001."), unclear(1));
+    }
+
+    @Test
+    void ofTooManyReasonsOnlyThatIsGiven() {
+        source.put(1, "Accepted.", "We do.").put(2, "Accepted. " + IntStream.range(0, 21)
+                .mapToObj(n -> "Reverses ADR-0001 in part " + n + ".").collect(Collectors.joining(" ")), "We do.")
+                .read();
+        source.answer(1, true);
+
+        assertEquals(List.of("whole: MANY"), unclear(1));
+    }
+
+    @Test
+    void aNewReasonAfterAYesIsNotGiven() {
+        source.put(1, "Accepted.", "We do.").put(2, UNCLEAR, "We do.").read();
+        source.answer(1, true);
+        assertEquals(1, unclear(1).size());
+
+        source.put(3, "Accepted. Reverses ADR-0001 for now.", "We do.").read();
+
+        assertEquals(List.of("2 NEW: whole COUNTS", "3 NEW: whole COUNTS"), source.reports());
+        assertEquals(List.of(), source.apple.reports().stream().flatMap(r -> unclear(r).stream()).toList());
+    }
+
+    /** Both sources have a record 1 that a record 2 makes unclear. */
+    @Test
+    void aSentenceOfAnotherSourceNeverShows() {
+        source.configure(source(TEAM), source(OF_APPLE), source(OF_BANANA));
+        var parts = List.of("this", "that", "those");
+        var keys = List.of(TEAM, OF_APPLE, OF_BANANA);
+        for (var i = 0; i < keys.size(); i++) {
+            source.put(1, "Accepted.", "We do.")
+                    .put(2, "Accepted. Supersedes ADR-0001 for " + parts.get(i) + ".", "We do.").readOnce(keys.get(i));
+            var question = source.owner.sources().get(i).questions().getFirst();
+            source.owner.answer(question.id(), question.entry(), true);
+        }
+
+        assertEquals(List.of("team 1", "team 2", "apples 1", "apples 2"), names(source.apple.reports()));
+        assertEquals(List.of(List.of("whole: ASKED 2 Supersedes ADR-0001 for this."), List.of(),
+                        List.of("whole: ASKED 2 Supersedes ADR-0001 for that."), List.of()),
+                source.apple.reports().stream().map(RecordsTest::unclear).toList());
+    }
+
+    @Test
+    void aPublicProjectGetsReasonsOnlyFromASourceThatIsOpenToIt() {
+        source.put(1, "Accepted.", "We do.").put(2, UNCLEAR, "We do.").read();
+        source.answer(1, true);
+        source.desks.setPublic(APPLE, true);
+        assertEquals(List.of(), source.apple.reports());
+
+        source.configure(new Source(TEAM, true, Optional.empty()));
+        assertEquals(List.of("whole: ASKED 2 Supersedes ADR-0001 in part."), unclear(1));
+    }
+
+    @Test
+    void aYesToAMissingFileGivesThisAndWhatWasStillOpen() {
+        source.put(1, "Accepted.", THREE).read();
+        source.put(2, UNCLEAR, "We do.").put(3, "Accepted. Supersedes decision 1 of ADR-0001.", "We do.").read();
+        source.answer(1, true);
+        source.remove(1).read();
+        assertEquals(List.of(), source.reports());
+        source.answer(1, true);
+
+        assertEquals("1 CHANGED: 1 NO_LONGER_COUNTS by 3, 2 COUNTS, 3 COUNTS", source.reports().getFirst());
+        assertEquals(List.of("2: ASKED 2 Supersedes ADR-0001 in part.", "2: NO_FILE",
+                "3: ASKED 2 Supersedes ADR-0001 in part.", "3: NO_FILE"), unclear(1));
+    }
+
+    /** The words are those of the last report, but the yes was about what is unclear now. */
+    @Test
+    void aYesToAMissingFileWithNewerWordsGivesTheReasonsThatItWasAbout() {
+        source.put(1, "Accepted.", THREE).read();
+        source.put(1, "Accepted.", "1. One.\n2. Zwei.\n3. Three.").put(2, UNCLEAR, "We do.").read();
+        source.remove(1).read();
+        source.answer(1, true);
+
+        assertEquals("1 NEW: 1 COUNTS, 2 COUNTS, 3 COUNTS", source.reports().getFirst());
+        assertEquals(text(1, "active", "Accepted.", THREE), source.apple.reports().getFirst().record().text());
+        assertEquals(List.of("1: ASKED 2 Supersedes ADR-0001 in part.", "1: NO_FILE",
+                "2: ASKED 2 Supersedes ADR-0001 in part.", "2: NO_FILE",
+                "3: ASKED 2 Supersedes ADR-0001 in part.", "3: NO_FILE"), unclear(1));
+    }
+
+    @Test
+    void aReportWithoutAListGetsEveryReasonOfTheListThatCameLaterOnce() {
+        source.put(1, "Accepted.", "We do.").read();
+        source.put(1, "Accepted.", "1. One.\n2. Two.").put(2, UNCLEAR, "We do.")
+                .put(3, "Accepted. Reverses decisions 1 and 2 of ADR-0001 for now.", "We do.").read();
+        source.remove(1).read();
+        source.answer(1, true);
+
+        assertEquals("1 NEW: whole COUNTS", source.reports().getFirst());
+        assertEquals(List.of("whole: ASKED 2 Supersedes ADR-0001 in part.", "whole: NO_FILE",
+                "whole: ASKED 3 Reverses decisions 1 and 2 of ADR-0001 for now."), unclear(1));
+    }
+
+    /** A decision that is gone from the text stands as the whole record does, and one that waited gets nothing. */
+    @Test
+    void aReportWithAListGetsTheReasonsOfTheWholeRecordIfTheListIsGone() {
+        source.put(1, "Accepted.", "1. One.\n2. Two.")
+                .put(2, "Accepted. Reverses decision 2 of ADR-0001 for now.", "We do.").read();
+        source.put(1, "Accepted.", "We do.").put(2, UNCLEAR, "We do.").read();
+        source.remove(1).read();
+        source.answer(1, true);
+
+        assertEquals("1 NEW: 1 COUNTS, 2 WAITS", source.reports().getFirst());
+        assertEquals(List.of("1: ASKED 2 Supersedes ADR-0001 in part.", "1: NO_FILE"), unclear(1));
+    }
+
+    /** Decision 2 was never reported, so a yes to the missing file leaves it out, and 1 gets nothing of it. */
+    @Test
+    void whatAYesToAMissingFileLeavesOutGivesNoReasons() {
+        source.put(1, "Accepted.", "1. One.").read();
+        source.put(1, "Accepted.", "1. Eins.\n2. Two.")
+                .put(2, "Accepted. Reverses decision 2 of ADR-0001 for now.", "We do.")
+                .put(3, "Accepted. Reverses decision 1 of ADR-0001 for now.", "We do.").read();
+        source.remove(1).read();
+        source.answer(1, true);
+
+        assertEquals("1 NEW: 1 COUNTS", source.reports().getFirst());
+        assertEquals(List.of("1: NO_FILE", "1: ASKED 3 Reverses decision 1 of ADR-0001 for now."), unclear(1));
+    }
+
+    // What is in a question
 
     @Test
     void aQuestionHasEveryReasonInPlainWordsWithItsSentence() {
