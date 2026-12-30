@@ -90,6 +90,8 @@ A rule has the priority P0 or P2. This is only an order: P0 comes first, and the
 
 A long answer comes in parts, and each part tells the agent how to get the next one.
 
+In an answer, the text of a rule begins behind `Rule: `, and every further line of its text, reason, source, paths or replaced part begins with two spaces. So a line that begins without two spaces is from Kiblet, or a quoted line with `> ` that Kiblet named, and no text of a rule can pass for the next rule.
+
 The source of a rule for all projects is shown to every private project. So do not put anything secret into it. A public project gets only rules that are allowed in public, without their source.
 
 ## Decision records

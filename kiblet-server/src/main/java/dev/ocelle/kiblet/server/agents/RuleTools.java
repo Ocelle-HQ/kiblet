@@ -96,14 +96,16 @@ final class RuleTools {
         var content = rule.content();
         return Stream.of(
                 Stream.of("\n" + content.priority() + " rule " + rule.rule().value() + ", version " + rule.number()
-                        + " (" + rule.version().value() + ")", content.text(), "Why: " + content.reason()),
+                        + " (" + rule.version().value() + ")", "Rule: " + Values.indented(content.text()),
+                        "Why: " + Values.indented(content.reason())),
                 Stream.of("For all projects.").filter(_ -> content.reach() instanceof Reach.AllProjects),
                 Stream.of("For kinds: " + sorted(content.kinds())).filter(_ -> !content.kinds().isEmpty()),
-                Stream.of("For paths: " + content.paths().stream().sorted().collect(joining(", ")))
+                Stream.of("For paths: " + Values.indented(content.paths().stream().sorted().collect(joining(", "))))
                         .filter(_ -> !content.paths().isEmpty()),
-                links(content.links(), Link.ComesFrom.class).map(link -> "Source: " + link.text()),
+                links(content.links(), Link.ComesFrom.class).map(link -> "Source: " + Values.indented(link.text())),
                 links(content.links(), Link.Replaces.class).map(link -> link.part()
-                        .map(part -> "Replaces a part of version " + link.version().value() + ": " + part)
+                        .map(part -> "Replaces a part of version " + link.version().value() + ": "
+                                + Values.indented(part))
                         .orElseGet(() -> "Replaces version " + link.version().value())),
                 links(content.links(), Link.Contradicts.class).map(link -> "Contradicts rule " + link.rule().value()))
                 .flatMap(lines -> lines).collect(joining("\n"));

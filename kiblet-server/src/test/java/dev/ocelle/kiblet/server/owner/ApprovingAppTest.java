@@ -112,7 +112,7 @@ class ApprovingAppTest extends WithRecords {
         assertFalse(asAgent(project, "get_rules", Map.of()).contains(MARKUP));
         proves();
         assertEquals("in-force", done("approveVersion", first, null).at("/version/state").asString());
-        assertTrue(asAgent(project, "get_rules", Map.of()).contains("\n" + MARKUP + "\nWhy: " + MARKUP));
+        assertTrue(asAgent(project, "get_rules", Map.of()).contains("\nRule: " + MARKUP + "\nWhy: " + MARKUP));
 
         // The app shows a proposal, the agent proposes again, and the owner saves a changed text all the same.
         var second = agent.proposeVersion(rule, content(new ProjectId(project), "Use spaces."));

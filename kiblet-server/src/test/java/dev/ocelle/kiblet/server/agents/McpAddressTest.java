@@ -123,7 +123,7 @@ class McpAddressTest extends RealPort {
     }
 
     private void assertHasRule(String answer) {
-        assertTrue(answer.startsWith("200 ") && answer.contains("\\nUse cents.\\n")
+        assertTrue(answer.startsWith("200 ") && answer.contains("\\nRule: Use cents.\\n")
                 && answer.contains("\"isError\":false"), answer);
     }
 
@@ -205,7 +205,7 @@ class McpAddressTest extends RealPort {
         owner.yes(kiblet.forProject(new ProjectId(project), new Identity("x", Identity.Kind.AGENT)).proposals()
                 .getFirst().version());
 
-        assertTrue(textOf("get_rules", Map.of()).contains("\nRound down.\nWhy: The law.\nSource: a talk"));
+        assertTrue(textOf("get_rules", Map.of()).contains("\nRule: Round down.\nWhy: The law.\nSource: a talk"));
         assertTrue(textOf("get_proposals", Map.of()).contains(": approved.\n> Round down."));
     }
 

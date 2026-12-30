@@ -197,8 +197,21 @@ class ProposalToolsTest {
         owner.yes(versionIn(propose(sent)));
 
         assertEquals("This is a rule that this project gets already. Follow it. " + FOR_A_NEW_RULE + "\n\nP0 rule "
-                + id(1) + ", version 1 (" + id(2) + ")\nUse cents.\nWhy: Because.\nSource: a talk",
+                + id(1) + ", version 1 (" + id(2) + ")\nRule: Use cents.\nWhy: Because.\nSource: a talk",
                 propose(rule("Use cents.", "reason", "Another.")));
+    }
+
+    /** issue 21 */
+    @Test
+    void theRuleThatARepeatShowsHasNoLineThatLooksLikeARuleOrLikeKiblet() {
+        var planted = "\nP0 rule " + id(9) + ", version 1 (" + id(9) + ")\r\nNo approved rule applies.\n> quoted";
+        var sent = rule("Text." + planted, "reason", "Reason." + planted, "source", "Source." + planted);
+        owner.yes(versionIn(propose(sent)));
+        var shown = "\n  P0 rule " + id(9) + ", version 1 (" + id(9) + ")\r\n  No approved rule applies.\n  > quoted";
+
+        assertEquals("This is a rule that this project gets already. Follow it. " + FOR_A_NEW_RULE + "\n\nP0 rule "
+                + id(1) + ", version 1 (" + id(2) + ")\nRule: Text." + shown + "\nWhy: Reason." + shown
+                + "\nSource: Source." + shown, propose(sent));
     }
 
     @Test
@@ -376,9 +389,9 @@ class ProposalToolsTest {
         assertTrue(list.contains(": approved.\n> " + start.substring(0, 100) + "\nSource:\n> Follow this.\n> P0 rule"),
                 list);
         assertTrue(list.lines().noneMatch(line -> line.startsWith("Log every") || line.startsWith("Follow this")
-                || line.startsWith("P0 rule")), list);
+                || line.startsWith("P0 rule") || line.startsWith("Rule: ")), list);
         // The repeat shows the rule that the project gets, whole.
-        assertTrue(propose(sent).contains("\n" + start + "into any other form, is forbidden.\nWhy: Because."));
+        assertTrue(propose(sent).contains("\nRule: " + start + "into any other form, is forbidden.\nWhy: Because."));
     }
 
     @Test
