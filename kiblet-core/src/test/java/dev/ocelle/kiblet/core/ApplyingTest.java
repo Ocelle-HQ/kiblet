@@ -218,6 +218,19 @@ class ApplyingTest {
     }
 
     @Test
+    void theSameTextWithOtherPathsCountsOnlyAfterANewYes() {
+        var rule = rule("paths", "", "docs/**");
+        var moved = apple.proposeVersion(rule.rule(), content("paths", IN_APPLE, "", "src/**"));
+
+        assertGiven(NONE, List.of("docs/a.md"), "paths");
+        assertGiven(NONE, List.of("src/a.c"));
+
+        desks.yes(moved);
+        assertGiven(NONE, List.of("docs/a.md"));
+        assertGiven(NONE, List.of("src/a.c"), "paths");
+    }
+
+    @Test
     void aRuleWithBothIsGivenByAKindOrAFile() {
         rule("both", "docs", "docs/**");
 

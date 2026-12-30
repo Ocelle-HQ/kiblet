@@ -56,6 +56,22 @@ class LookTest {
     }
 
     @Test
+    void theWaitingVersionsOfEveryRuleThatEndsAreShown() {
+        var old = desks.inForce("old", IN_APPLE);
+        var other = desks.inForce("other", IN_APPLE);
+        var oldWaiting = owner.proposeVersion(old.rule(), content("old, better", IN_APPLE));
+        var otherWaiting = owner.proposeVersion(other.rule(), content("other, better", IN_APPLE));
+        var waiting = owner.proposeRule(content("both", IN_APPLE, whole(old), whole(other)));
+
+        assertEquals(look(waiting, Optional.empty(), named(old, other), named(oldWaiting, otherWaiting),
+                named(old, other)), owner.look(waiting.version()));
+
+        desks.yes(waiting);
+        assertEquals(List.of(State.OUTDATED, State.OUTDATED),
+                Stream.of(oldWaiting, otherWaiting).map(desks::state).toList());
+    }
+
+    @Test
     void aPartAndAContradictionEndNothingButAreShown() {
         var partly = desks.inForce("partly", IN_APPLE);
         var inForce = desks.inForce("in force", IN_APPLE);

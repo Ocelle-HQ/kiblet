@@ -189,6 +189,21 @@ class AnswerAddressesTest extends WithRules {
         assertEquals(State.WAITING, stored(waiting).state());
     }
 
+    @Test
+    void severalVersionsAtOnceGetNoYes() throws Exception {
+        var project = project();
+        var first = proposed(project);
+        var second = proposed(project);
+        var both = "{\"versions\":[\"" + text(first) + "\",\"" + text(second) + "\"]}";
+
+        assertCode(400, "bad-request", asOwner(put(first, APPROVAL), both));
+        // Not through ask, which allows no address that is not in the file.
+        assertCode(404, "not-found", sendWith(both, "POST /owner/approvals", JSON, bearer(proven())));
+
+        assertEquals(List.of(State.WAITING, State.WAITING),
+                List.of(stored(first).state(), stored(second).state()));
+    }
+
     // The no
 
     @Test

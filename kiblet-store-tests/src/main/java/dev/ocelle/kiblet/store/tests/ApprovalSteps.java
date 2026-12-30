@@ -10,6 +10,7 @@ import dev.ocelle.kiblet.core.GivenRule;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.Link;
+import dev.ocelle.kiblet.core.Look;
 import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.OwnerDesk;
 import dev.ocelle.kiblet.core.Preview;
@@ -31,25 +32,27 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
- * What the steps of one random history that approve something must keep to: public projects get exactly what the
- * preview showed before the step, and nothing comes into force or is approved for public projects that the step did
- * not name.
+ * What the steps of one random history that approve something must keep to: a yes ends exactly what the look showed
+ * before the step, public projects get exactly what the preview showed, and nothing comes into force or is approved for
+ * public projects that the step did not name.
  */
 final class ApprovalSteps {
 
     /** What the histories with a fixed seed have to reach. */
     static final List<String> EVERYTHING = List.of("wrote a rule", "wrote a version", "wrote, shown as public",
-            "yes, shown as public", "no to many: rejected", "no to many: not rejected", "preview of one that waited",
-            "preview of one in force", "preview of one that replaces another",
+            "yes, shown as public", "yes that outdates in another rule", "no to many: rejected",
+            "no to many: not rejected", "preview of one that waited", "preview of one in force",
+            "preview of one that replaces another",
             "preview for all that names a private project", "left out, can appear: true",
             "left out, can appear: false");
 
     private static final ProjectId LATER = new ProjectId("later");
 
     /** A version with what the owner was shown of it before a step. */
-    private record Shown(Version version, List<Preview> previews) {}
+    private record Shown(Version version, Look look, List<Preview> previews) {}
 
     private final Kiblet kiblet;
     private final OwnerDesk owner;
@@ -79,7 +82,7 @@ final class ApprovalSteps {
     private Optional<Shown> look(VersionId id, List<Rule> rules) {
         try {
             var previews = owner.preview(id);
-            return Optional.of(new Shown(versions(rules, is(id)).get(id), previews));
+            return Optional.of(new Shown(versions(rules, is(id)).get(id), owner.look(id), previews));
         } catch (Refused _) {
             return Optional.empty();
         }
@@ -90,6 +93,9 @@ final class ApprovalSteps {
         onlyWhatTheStepNamed(step, before, after);
         var earlier = approved;
         approved = Optional.empty();
+        if (step instanceof Step.AnswerVersion answer && answer.yes() || step instanceof Step.AnswerShown) {
+            endsWhatWasShown(shown.orElseThrow());
+        }
         switch (step) {
             case Step.AnswerVersion answer when answer.yes() -> approved = shown;
             case Step.AnswerShown answer when answer.shownPublic() -> {
@@ -117,6 +123,18 @@ final class ApprovalSteps {
                 // Nothing more to count.
             }
         }
+    }
+
+    private void endsWhatWasShown(Shown before) {
+        var approval = owner.history().reversed().stream().map(Entry::act)
+                .filter(Act.Approved.class::isInstance).map(Act.Approved.class::cast).findFirst().orElseThrow();
+        var look = before.look();
+        assertEquals(before.version().id(), approval.version(), "what was approved");
+        assertEquals(Stream.concat(look.inForce().stream(), look.ends().stream().map(Look.Named::version))
+                .map(Version::id).collect(toSet()), approval.replaced(), "what the yes replaced");
+        assertEquals(look.outdates().stream().map(other -> other.version().id()).collect(toSet()),
+                approval.outdated(), "what the yes outdated");
+        countIf(!look.outdates().isEmpty(), "yes that outdates in another rule");
     }
 
     private static void onlyWhatTheStepNamed(Step step, List<Rule> before, List<Rule> after) {
