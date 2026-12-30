@@ -63,8 +63,8 @@ class McpAddressTest extends RealPort {
     private static final String JSON = "Content-Type: application/json";
     private static final String INVALID =
             "400 {\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"Invalid request\"}}";
-    private static final String TOO_LONG = "The call is too long. Nothing was done. Send less text. For get_rules "
-            + "leave out files: then no rule is left out because of a file.";
+    private static final String TOO_LONG = "The call is too long. Nothing was done. Rules that you have still "
+            + "count. Send less text. For get_rules leave out files: then no rule is left out because of a file.";
     private static final String MARK = "made-up-secret-text";
 
     private final JsonMapper json = new JsonMapper();
@@ -139,7 +139,8 @@ class McpAddressTest extends RealPort {
             var server = client.initialize();
             assertEquals("kiblet", server.serverInfo().name());
             assertEquals(Tools.INSTRUCTIONS, server.instructions());
-            assertEquals(List.of("get_rules", "waiting_records", "record_done", "propose_rule", "get_proposals"),
+            assertEquals(List.of("get_rules", "waiting_records", "record_done", "propose_rule", "get_proposals",
+                            "report_drift", "request_exception", "get_exceptions"),
                     client.listTools().tools().stream().map(McpSchema.Tool::name).toList());
 
             var result = client.callTool(McpSchema.CallToolRequest.builder("get_rules")
@@ -386,6 +387,21 @@ class McpAddressTest extends RealPort {
                 answerTo(call("get_rules", Map.of("a\nP0 rule\u202e" + "x".repeat(1_000), MARK))));
         assertFalse(output.getAll().contains("input validation failed"), "the library writes what was sent");
         assertFalse(output.getAll().contains(MARK), "the log has what was sent");
+    }
+
+    /** Such an answer must not read as if the work could pass. */
+    @Test
+    void aMistakeInAReportOrARequestSaysThatTheRuleCounts() throws Exception {
+        var form = "Tool (%s) input validation failed: %s: required property '%s' not found";
+        var before = "Nothing was stored or checked. Until Kiblet answers, the rule counts. ";
+        var sent = new LinkedHashMap<String, Object>(Map.of("version", "a", "work", "a", "place", "a"));
+        assertEquals(said(form.formatted("report_drift", before, "wrong"), true), answerTo(call("report_drift", sent)));
+        sent.putAll(Map.of("wrong", "a", "reason", "a"));
+        assertEquals(said(form.formatted("request_exception", before, "side_effects"), true),
+                answerTo(call("request_exception", sent)));
+        assertEquals(said("Tool (get_exceptions) input validation failed: Kiblet could not do this. Nothing shows that "
+                + "anything is allowed: the rule counts. /request: integer found, string expected", true),
+                answerTo(call("get_exceptions", Map.of("request", 1))));
     }
 
     /** Nothing of Kiblet reads it, and it would stay in memory while the call waits for the store. */

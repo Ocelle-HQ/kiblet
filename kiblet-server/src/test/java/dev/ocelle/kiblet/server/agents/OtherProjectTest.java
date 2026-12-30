@@ -5,11 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.AskAnswer;
+import dev.ocelle.kiblet.core.Case;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.OwnerDesk;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Proposal;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.server.access.RealPort;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 class OtherProjectTest extends RealPort {
 
     /** Those that store something last, so that the lists do not change meanwhile. */
-    private static final List<Tools.Tool> TOOLS = Tools.all(new ProposalLimits(Instant::now)).stream()
+    private static final List<Tools.Tool> TOOLS = Tools.all(Instant::now).stream()
             .sorted(Comparator.comparing(Tools.Tool::changes)).toList();
     private static final String MADE_UP = "11111111-2222-4333-8444-555555555555";
 
@@ -127,7 +130,7 @@ class OtherProjectTest extends RealPort {
                 }
             }
         }
-        assertEquals(identifiers.size() * 15, asked);
+        assertEquals(identifiers.size() * 28, asked);
     }
 
     /** The answer without the value that was sent, and without the names of what was stored now. */
@@ -154,7 +157,11 @@ class OtherProjectTest extends RealPort {
         var forAll = desk.proposeRule(Twins.rule("Theirs, for all.", new Reach.AllProjects()));
         var rejected = desk.proposeRule(Twins.rule("Theirs, rejected.", new Reach.AllProjects()));
         owner.no(rejected.version());
-        var identifiers = Stream.of(forThem, forAll, rejected).flatMap(OtherProjectTest::identifiersOf).toList();
+        var asked = (AskAnswer.Waits) desk.askException(forThem.version(), new Case("needed", "needed"), "needed",
+                new RequestTexts("needed", "needed", Optional.empty()), _ -> { });
+        owner.yes(asked.id());
+        var identifiers = Stream.concat(Stream.of(forThem, forAll, rejected).flatMap(OtherProjectTest::identifiersOf),
+                Stream.of(asked.id().value().toString())).toList();
 
         kiblet.forProject(mine, new Identity("my key", Identity.Kind.AGENT))
                 .proposeRule(Twins.rule("Mine.", new Reach.OneProject(mine)));
@@ -163,6 +170,8 @@ class OtherProjectTest extends RealPort {
         // The other project does get an answer of its own with them.
         assertTrue(agentOf(theirs).ask("propose_rule", Map.of("text", "New.", "reason", "Because.", "new_version_of",
                 identifiers.getFirst())).contains("Proposed as rule "));
+        assertTrue(agentOf(theirs).ask("get_exceptions", Map.of("request", identifiers.getLast()))
+                .contains(": approved."));
     }
 
     /** The shared server has no source, so this is on the tools alone. */

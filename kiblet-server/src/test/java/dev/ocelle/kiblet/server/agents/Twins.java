@@ -137,7 +137,7 @@ final class Twins {
                     .map(key -> new Source(key, key.equals(OPEN) || key.equals(OF_OTHER), Optional.empty())).toList();
             var visible = new Kiblet(store, () -> NOW, () -> new UUID(1, ++lastId), sources);
             hidden = new Kiblet(store, () -> NOW.minusSeconds(hiddenIds.size()), this::hiddenId, sources);
-            tools = Tools.all(new ProposalLimits(() -> now));
+            tools = Tools.all(() -> now);
             var person = new Identity("Robin Example", Identity.Kind.PERSON);
             var agent = new Identity("key of the shop", Identity.Kind.AGENT);
             owner = visible.forOwner(person);

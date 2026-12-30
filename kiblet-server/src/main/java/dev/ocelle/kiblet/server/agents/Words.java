@@ -18,10 +18,17 @@ import java.util.stream.Stream;
 /** The sentences for what is refused or fails, and the form of text that is not a rule. */
 final class Words {
 
-    static final String TOO_LONG = "The call is too long. Nothing was done. Send less text. For get_rules leave out "
-            + "files: then no rule is left out because of a file.";
+    static final String TOO_LONG = "The call is too long. Nothing was done. Rules that you have still count. Send "
+            + "less text. For get_rules leave out files: then no rule is left out because of a file.";
     static final String BUSY = "Kiblet is busy with other calls of this project. Nothing was done, and no rules were "
-            + "given. Try again in a minute, with fewer calls at once.";
+            + "given. Rules that you have still count. Try again in a minute, with fewer calls at once.";
+    /** Before what is wrong, for the tools that store a drift report or a request. */
+    static final String NOT_CHECKED = "Nothing was stored or checked. Until Kiblet answers, the rule counts. ";
+    /** Before what is wrong, for {@code get_exceptions}. */
+    static final String NOTHING_ALLOWED = "Kiblet could not do this. Nothing shows that anything is allowed: the rule "
+            + "counts. ";
+    private static final String NOT_CONFIRMED = "Kiblet could not confirm this. Until Kiblet answers, the rule counts. "
+            + "Send the same again later: it is not stored twice.";
     private static final String NOTHING_STORED = "Kiblet could not do this. Nothing was stored. Try again later.";
     private static final String OUTCOME_UNKNOWN = "Kiblet could not confirm this. Send the same proposal again later: "
             + "it will not be stored twice.";
@@ -128,17 +135,22 @@ final class Words {
 
     /** @param outcomeUnknown whether nobody can tell if the store has changed */
     static String storeFailed(String tool, boolean outcomeUnknown) {
-        if (RuleTools.NAME.equals(tool)) {
-            return NO_RULES;
-        }
-        if (!outcomeUnknown) {
-            return NOTHING_STORED;
-        }
-        return "record_done".equals(tool) ? DONE_UNKNOWN : OUTCOME_UNKNOWN;
+        return switch (tool) {
+            case RuleTools.NAME, ExceptionTools.LIST -> failed(tool);
+            case ExceptionTools.REPORT, ExceptionTools.ASK -> outcomeUnknown ? failed(tool)
+                    : NOT_CHECKED + "Sending the same again is safe.";
+            case "record_done" -> outcomeUnknown ? DONE_UNKNOWN : NOTHING_STORED;
+            default -> outcomeUnknown ? OUTCOME_UNKNOWN : NOTHING_STORED;
+        };
     }
 
     static String failed(String tool) {
-        return RuleTools.NAME.equals(tool) ? NO_RULES : FAILED;
+        return switch (tool) {
+            case RuleTools.NAME -> NO_RULES;
+            case ExceptionTools.LIST -> NOTHING_ALLOWED + "Try again in a minute.";
+            case ExceptionTools.REPORT, ExceptionTools.ASK -> NOT_CONFIRMED;
+            default -> FAILED;
+        };
     }
 
     /** For an error of the library, whose own words can hold details from inside. */

@@ -130,5 +130,92 @@
       "additionalProperties": false
     },
     "annotations": {"readOnlyHint": true}
+  },
+  {
+    "name": "report_drift",
+    "description": "Say that work breaks a rule, before you send it back or let it pass. The answer says what to do. Report only what this work adds or changes, not what was there already. One report for each break.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "From get_rules, in brackets behind the rule."
+        },
+        "work": {
+          "type": "string",
+          "description": "The full address of the pull request, such as https://git.example/shop/pull/42; without one, of the ticket and the name of the repository; else a name with the repository. If Kiblet showed this very work before, copy it exactly."
+        },
+        "place": {
+          "type": "string",
+          "description": "One file from the root of the repository, without a line number, such as src/export/Csv.java. If the drift is in no file, a short name such as commit message."
+        },
+        "wrong": {
+          "type": "string",
+          "description": "The one break: what the work does that the rule does not allow, in one or two sentences. At most 500 characters."
+        }
+      },
+      "additionalProperties": false,
+      "required": ["version", "work", "place", "wrong"]
+    },
+    "annotations": {"readOnlyHint": false}
+  },
+  {
+    "name": "request_exception",
+    "description": "Ask a person to allow one break, in this work and at this place only. Report it with report_drift first: the answer shows what was already asked. Until a person says yes, the rule counts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "From get_rules, in brackets behind the rule."
+        },
+        "work": {
+          "type": "string",
+          "description": "The full address of the pull request, such as https://git.example/shop/pull/42; without one, of the ticket and the name of the repository; else a name with the repository. If Kiblet showed this very work before, copy it exactly."
+        },
+        "place": {
+          "type": "string",
+          "description": "One file from the root of the repository, without a line number, such as src/export/Csv.java. If the drift is in no file, a short name such as commit message."
+        },
+        "wrong": {
+          "type": "string",
+          "description": "The one break: what the work does that the rule does not allow, in one or two sentences. At most 500 characters. A yes allows only this. One request for each break."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why this is right here."
+        },
+        "side_effects": {
+          "type": "string",
+          "description": "What else this changes or risks."
+        },
+        "refutation": {
+          "type": "string",
+          "description": "What a second agent found when it tried to show that the reason is wrong. Without it, the person sees that nobody tried."
+        }
+      },
+      "additionalProperties": false,
+      "required": ["version", "work", "place", "wrong", "reason", "side_effects"]
+    },
+    "annotations": {"readOnlyHint": false}
+  },
+  {
+    "name": "get_exceptions",
+    "description": "See the exceptions that this project asked for, and the answers.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "string",
+          "description": "The identifier of one request, to see all of it."
+        },
+        "more": {
+          "type": "string",
+          "description": "The value from the last answer, for the next part."
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": true}
   }
 ]

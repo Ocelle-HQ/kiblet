@@ -35,7 +35,8 @@ class TurnsTest {
     private static final ProjectId OTHER = new ProjectId("other");
     private static final Tools.Answer DONE = new Tools.Answer("Done.", false);
     private static final Tools.Answer BUSY = new Tools.Answer("Kiblet is busy with other calls of this project. "
-            + "Nothing was done, and no rules were given. Try again in a minute, with fewer calls at once.", true);
+            + "Nothing was done, and no rules were given. Rules that you have still count. Try again in a minute, with "
+            + "fewer calls at once.", true);
 
     private static final Supplier<Tools.Answer> NEVER = () -> {
         throw new AssertionError("it ran");

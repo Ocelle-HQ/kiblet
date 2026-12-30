@@ -16,6 +16,7 @@ import dev.ocelle.kiblet.server.agents.Tools.Tool;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /** The tool for the rules that apply. */
@@ -53,7 +54,9 @@ final class RuleTools {
                 applying.kindsNotNamed().stream().map(RuleTools::kindsNotUsed),
                 applying.filesNotNamed().stream().map(RuleTools::filesNotUsed))
                 .flatMap(lines -> lines).collect(joining("\n"));
-        return Parts.of(NAME, head, applying.rules().stream().map(RuleTools::shown).toList(),
+        return Parts.of(NAME, head, applying.rules().stream().map(rule -> shown(rule)
+                        + Optional.ofNullable(applying.exceptions().get(rule.version()))
+                                .map(ExceptionTools::behindRule).orElse("")).toList(),
                 (String) sent.get("more"));
     }
 

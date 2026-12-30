@@ -131,4 +131,9 @@ class QuotedTest {
         assertEquals(line.replace("\u202e", "[U+202E]"),
                 String.join("", lines.stream().map(one -> one.substring(2)).toList()));
     }
+
+    @Test
+    void aNamedValueStandsBehindItsName() {
+        assertEquals("Work:\n> one\n> Work:\n> [U+202E]", Quoted.named("Work:", "one\r\nWork:\n\u202e"));
+    }
 }
