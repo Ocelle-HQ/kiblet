@@ -50,6 +50,11 @@ class LayoutTest {
         return new Layout(realFiles().subList(0, 1), file -> resource("layout/" + file));
     }
 
+    /** The layout before there were requests for an exception and drift reports. */
+    static Layout withoutExceptions() {
+        return new Layout(realFiles().subList(0, 2), file -> resource("layout/" + file));
+    }
+
     private static List<String> realFiles() {
         return resource("layout/files.txt").lines().toList();
     }

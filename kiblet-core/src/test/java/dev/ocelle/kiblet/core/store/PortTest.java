@@ -11,13 +11,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.ocelle.kiblet.core.Answer;
+import dev.ocelle.kiblet.core.Case;
 import dev.ocelle.kiblet.core.Content;
+import dev.ocelle.kiblet.core.DriftReport;
+import dev.ocelle.kiblet.core.ExceptionId;
+import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.Signed;
 import dev.ocelle.kiblet.core.State;
+import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.Failure;
@@ -159,6 +166,40 @@ class PortTest {
                 () -> new VisibleReport(SOURCE, null, entry, false),
                 () -> new VisibleReport(SOURCE, entry, null, false),
                 () -> new Mark(null, PERSON, at), () -> new Mark(none, null, at), () -> new Mark(none, PERSON, null));
+
+        for (var i = 0; i < constructors.size(); i++) {
+            var constructor = constructors.get(i);
+            assertThrows(NullPointerException.class, constructor::run, "constructor " + i);
+        }
+    }
+
+    @Test
+    void nothingAboutExceptionsMayBeMissing() {
+        var at = Instant.EPOCH;
+        var id = new ExceptionId(new UUID(0, 7));
+        var project = PROJECT.id();
+        var about = new Case("w", "p");
+        var none = Optional.<Answer>empty();
+        var never = Optional.<Signed>empty();
+        var report = new DriftReport(ONE, about, "x");
+        List<Runnable> constructors = List.of(
+                () -> new ExceptionId(null), () -> new Case(null, "p"), () -> new Case("w", null),
+                () -> new RequestTexts(null, "s", Optional.empty()), () -> new RequestTexts("r", null, Optional.empty()),
+                () -> new RequestTexts("r", "s", null), () -> new Signed(null, at), () -> new Signed(PERSON, null),
+                () -> new DriftReport(null, about, "x"), () -> new DriftReport(ONE, null, "x"),
+                () -> new DriftReport(ONE, about, null), () -> new StoredDrift(1, null, report, PERSON, at),
+                () -> new StoredDrift(1, project, null, PERSON, at), () -> new StoredDrift(1, project, report, null, at),
+                () -> new StoredDrift(1, project, report, PERSON, null),
+                () -> new ExceptionRequest(null, project, ONE, about, "x", PERSON, at, "d", none, never, false),
+                () -> new ExceptionRequest(id, null, ONE, about, "x", PERSON, at, "d", none, never, false),
+                () -> new ExceptionRequest(id, project, null, about, "x", PERSON, at, "d", none, never, false),
+                () -> new ExceptionRequest(id, project, ONE, null, "x", PERSON, at, "d", none, never, false),
+                () -> new ExceptionRequest(id, project, ONE, about, null, PERSON, at, "d", none, never, false),
+                () -> new ExceptionRequest(id, project, ONE, about, "x", null, at, "d", none, never, false),
+                () -> new ExceptionRequest(id, project, ONE, about, "x", PERSON, null, "d", none, never, false),
+                () -> new ExceptionRequest(id, project, ONE, about, "x", PERSON, at, null, none, never, false),
+                () -> new ExceptionRequest(id, project, ONE, about, "x", PERSON, at, "d", null, never, false),
+                () -> new ExceptionRequest(id, project, ONE, about, "x", PERSON, at, "d", none, null, false));
 
         for (var i = 0; i < constructors.size(); i++) {
             var constructor = constructors.get(i);

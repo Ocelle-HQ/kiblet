@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core.store;
 
+import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import java.time.Instant;
@@ -26,4 +27,16 @@ public interface OwnerChanges extends OwnerView {
      * Several entries may have one question.
      */
     void answer(Instant at, SourceKey source, Noticed now, boolean yes);
+
+    /**
+     * Shared: stores the answer to a request: {@code yes}, the owner of the call and {@code at}. The core calls it once
+     * for a request.
+     */
+    void answer(Instant at, ExceptionId request, boolean yes);
+
+    /**
+     * Shared: stores that the yes to a request was taken back, with the owner of the call and {@code at}. The answer
+     * stays. The core calls it once for a request, after a yes.
+     */
+    void withdraw(Instant at, ExceptionId request);
 }

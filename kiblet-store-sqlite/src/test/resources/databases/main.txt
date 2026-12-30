@@ -1,0 +1,47 @@
+# What the owner could read in main.sqlite, taken from the server that made it. The rule for example-shop has a source with a line end.
+project example-desk: Example desk, private, code
+project example-shop: Example shop, public, code docs
+version 04e0301c-cd71-44c6-81bb-00759f54ad14 of rule e0d2fe2e-1ee2-4295-8802-61f02371f015, number 1: in-force
+  for project example-desk, P2, kinds none, paths none
+  text: Names are short.
+  reason: Mistakes show early.
+  source: docs/adr/0002-names.md
+  proposed by Alice at 2026-12-30T15:47:15.830Z
+  answer: yes by Alice at 2026-12-30T15:47:15.832Z
+  for the public: none
+version 5d29a01e-ae3b-4471-8982-d2833704ee06 of rule 8fbac784-a817-4212-9205-b1355bb94634, number 1: in-force
+  for project example-shop, P2, kinds code, paths src/**
+  text: Logs are plain text.\nThey are kept for 30 days.
+  reason: Mistakes show early.
+  source: docs/adr/0001-logs.md\ndecision 1
+  proposed by Alice at 2026-12-30T15:47:15.784Z
+  answer: yes by Alice at 2026-12-30T15:47:15.786Z
+  for the public: Alice at 2026-12-30T15:47:15.787Z
+version 6dc27fdf-f031-482d-9d91-94c70b34e61b of rule f1c41ed4-8018-4c4c-a439-f98d524965c5, number 1: in-force
+  for all projects, P0, kinds none, paths none
+  text: Write the tests first.
+  reason: Mistakes show early.
+  source: none
+  proposed by Alice at 2026-12-30T15:47:15.639Z
+  answer: yes by Alice at 2026-12-30T15:47:15.649Z
+  for the public: Alice at 2026-12-30T15:47:15.744Z
+version bfff31e6-3acd-459d-ac21-d901449f14c3 of rule 4facabaf-dc7c-451a-8306-e19710ecfbf4, number 1: waiting
+  for project example-desk, P0, kinds none, paths none
+  text: Tests are fast.
+  reason: Slow tests are not run.
+  source: docs/adr/0003-tests.md
+  proposed by Example agent (882d6bec-e810-49a8-bea0-1b2ca5b1c106) at 2026-12-30T15:47:16.089Z
+  answer: none
+  for the public: none
+version d9cd8086-dd74-4573-ab70-831e7fa779d9 of rule ab86b339-4e67-4fb7-a787-42fb10d39e34, number 1: withdrawn
+  for project example-desk, P2, kinds none, paths none
+  text: Names are long.
+  reason: Mistakes show early.
+  source: none
+  proposed by Alice at 2026-12-30T15:47:15.874Z
+  answer: yes by Alice at 2026-12-30T15:47:15.879Z
+  for the public: none
+report 16f81382-c3b1-412c-a1b9-8bcaa9a30efa: new, records 1, docs/adr/0001-logs.md at 263b0ad4eea834c0fe92ab6297ce59556d51b63d, since 2026-12-30T15:47:14.014Z
+  text: ---\ntitle: "ADR-0001: Logs"\ndoc_status: active\nkind: ADR\n---\n\n## Status\n\nAccepted.\n\n## Decision\n\n1. Logs are plain text.\n2. Logs are kept for 30 days.\n
+report 1ca7c06d-695b-49a5-b46c-6adcfde8bbcc: new, records 2, docs/adr/0002-names.md at 263b0ad4eea834c0fe92ab6297ce59556d51b63d, since 2026-12-30T15:47:14.014Z
+  text: ---\ntitle: "ADR-0002: Names"\ndoc_status: active\nkind: ADR\n---\n\n## Status\n\nAccepted.\n\n## Decision\n\n1. Names are short.\n2. Names are English.\n

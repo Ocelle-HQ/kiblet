@@ -24,10 +24,11 @@ final class Memory {
 
     /**
      * The history in the order added, the records of each source, and the marks of each report, one for each project
-     * and one for the owner (no project). The values in the two maps never change; they are replaced.
+     * and one for the owner (no project). The values in the two maps never change; they are replaced. Then the
+     * requests for an exception and the drift reports.
      */
     record Data(List<Entry> entries, Map<SourceKey, Records> sources,
-            Map<EntryId, Map<Optional<ProjectId>, Mark>> marks) {
+            Map<EntryId, Map<Optional<ProjectId>, Mark>> marks, Exceptions exceptions) {
 
         Records records(SourceKey source) {
             return sources.getOrDefault(source, Records.NONE);
@@ -41,12 +42,13 @@ final class Memory {
         }
 
         private Data copy() {
-            return new Data(new ArrayList<>(entries), new HashMap<>(sources), new HashMap<>(marks));
+            return new Data(new ArrayList<>(entries), new HashMap<>(sources), new HashMap<>(marks),
+                    exceptions.copy());
         }
     }
 
     private final ReentrantLock lock = new ReentrantLock();
-    private Data data = new Data(new ArrayList<>(), new HashMap<>(), new HashMap<>());
+    private Data data = new Data(new ArrayList<>(), new HashMap<>(), new HashMap<>(), new Exceptions());
 
     /** Runs one call at a time. A call from inside a call is refused, as the port asks. */
     <T> T oneAtATime(Supplier<T> call) {

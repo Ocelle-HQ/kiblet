@@ -27,8 +27,8 @@ public final class Restore {
      * an older layout stays as it is; the next start upgrades it.
      *
      * @return the time of the last change, or nothing if there is none: the latest time of the last entry of the
-     *     history, the last state of a source and the last entry about a record, each in the order added, and of the
-     *     marks
+     *     history, the last state of a source, the last entry about a record, the last request for an exception and
+     *     the last drift report, each in the order added, and of the marks, the answers to requests and the withdrawals
      * @throws DatabaseRefused if it did not succeed; nothing that existed was changed
      */
     public static Optional<Instant> from(Path backup, Path database) {
@@ -128,6 +128,14 @@ public final class Restore {
             queries.add("SELECT at FROM record_entry ORDER BY seq DESC LIMIT 1");
             // Marks have no order.
             queries.add("SELECT at FROM report_mark ORDER BY at DESC LIMIT 1");
+        }
+        // One with the first two has no exceptions.
+        if (first(connection, "SELECT name FROM sqlite_schema WHERE name = 'exception_request'").isPresent()) {
+            queries.add("SELECT at FROM exception_request ORDER BY seq DESC LIMIT 1");
+            queries.add("SELECT at FROM drift_report ORDER BY seq DESC LIMIT 1");
+            // Like marks.
+            queries.add("SELECT at FROM exception_answer ORDER BY at DESC LIMIT 1");
+            queries.add("SELECT at FROM exception_withdrawal ORDER BY at DESC LIMIT 1");
         }
         var times = new ArrayList<Instant>();
         for (var query : queries) {

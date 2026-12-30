@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 package com.example.memorystore;
 
+import dev.ocelle.kiblet.core.DriftReport;
+import dev.ocelle.kiblet.core.ExceptionId;
+import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
@@ -98,5 +102,33 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
             case Reach.AllProjects all -> true;
             case Reach.OneProject one -> one.project().equals(asker);
         };
+    }
+
+    @Override
+    public List<ExceptionRequest> exceptions() {
+        return data.exceptions().of(asker, data.entries()).map(Exceptions.Asked::request).toList().reversed();
+    }
+
+    /** Only of a request that {@link #exceptions} gives. */
+    @Override
+    public Optional<RequestTexts> texts(ExceptionId request) {
+        return data.exceptions().of(asker, data.entries()).filter(asked -> asked.request().id().equals(request))
+                .map(Exceptions.Asked::texts).findFirst();
+    }
+
+    @Override
+    public boolean hasDrift(String digest) {
+        return data.exceptions().hasDrift(asker, data.entries(), digest);
+    }
+
+    @Override
+    public void ask(Instant at, Identity by, ExceptionId request, DriftReport about, RequestTexts texts,
+            String digest) {
+        data.exceptions().ask(data.entries().size(), asker, at, by, request, about, texts, digest);
+    }
+
+    @Override
+    public void drift(Instant at, Identity by, DriftReport report, String digest) {
+        data.exceptions().drift(data.entries().size(), asker, at, by, report, digest);
     }
 }

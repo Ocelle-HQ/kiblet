@@ -2,9 +2,15 @@
 package com.example.memorystore;
 
 import dev.ocelle.kiblet.core.Answer;
+import dev.ocelle.kiblet.core.ExceptionId;
+import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Project;
+import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Rule;
+import dev.ocelle.kiblet.core.Signed;
+import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -59,5 +65,31 @@ record OwnerSide(Memory.Data data, Identity owner) implements OwnerChanges {
     public void answer(Instant at, SourceKey source, Noticed now, boolean yes) {
         var answer = new Answer(yes, owner, at);
         data.sources().put(source, data.records(source).with(at, now, Optional.of(answer)));
+    }
+
+    @Override
+    public List<ExceptionRequest> exceptions() {
+        return data.exceptions().all(data.entries());
+    }
+
+    @Override
+    public Optional<RequestTexts> texts(ExceptionId request) {
+        return data.exceptions().asked().stream().filter(asked -> asked.request().id().equals(request))
+                .map(Exceptions.Asked::texts).findFirst();
+    }
+
+    @Override
+    public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+        return data.exceptions().drift(project, before, most);
+    }
+
+    @Override
+    public void answer(Instant at, ExceptionId request, boolean yes) {
+        data.exceptions().answer(request, new Answer(yes, owner, at));
+    }
+
+    @Override
+    public void withdraw(Instant at, ExceptionId request) {
+        data.exceptions().withdraw(request, new Signed(owner, at));
     }
 }

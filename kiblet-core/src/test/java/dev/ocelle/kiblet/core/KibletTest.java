@@ -136,6 +136,21 @@ class KibletTest {
                 return List.of();
             }
 
+            @Override
+            public List<ExceptionRequest> exceptions() {
+                return List.of();
+            }
+
+            @Override
+            public Optional<RequestTexts> texts(ExceptionId request) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+                return List.of();
+            }
+
             private <T> List<T> read(String list) {
                 if (list.equals(broken)) {
                     throw failure;

@@ -3,6 +3,9 @@ package dev.ocelle.kiblet.store.sqlite;
 
 import dev.ocelle.kiblet.core.Answer;
 import dev.ocelle.kiblet.core.Content;
+import dev.ocelle.kiblet.core.DriftReport;
+import dev.ocelle.kiblet.core.ExceptionId;
+import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.Owner;
@@ -11,9 +14,12 @@ import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.PublicPermission;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.Signed;
 import dev.ocelle.kiblet.core.State;
+import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
@@ -297,6 +303,32 @@ public final class SqliteStore implements Store {
             SourceRecords.mark(transaction, report, new Mark(Optional.of(asker), by, at));
         }
 
+        @Override
+        public List<ExceptionRequest> exceptions() {
+            return ExceptionRecords.requestsOf(transaction, asker);
+        }
+
+        @Override
+        public Optional<RequestTexts> texts(ExceptionId request) {
+            return ExceptionRecords.textsOf(transaction, asker, request);
+        }
+
+        @Override
+        public boolean hasDrift(String digest) {
+            return ExceptionRecords.hasDrift(transaction, asker, digest);
+        }
+
+        @Override
+        public void ask(Instant at, Identity by, ExceptionId request, DriftReport about, RequestTexts texts,
+                String digest) {
+            ExceptionRecords.ask(transaction, asker, at, by, request, about, texts, digest);
+        }
+
+        @Override
+        public void drift(Instant at, Identity by, DriftReport report, String digest) {
+            ExceptionRecords.drift(transaction, asker, at, by, report, digest);
+        }
+
         private boolean appliesToAsker(StoredVersion stored) {
             return switch (stored.version().content().reach()) {
                 case Reach.AllProjects() -> true;
@@ -352,6 +384,31 @@ public final class SqliteStore implements Store {
         @Override
         public void answer(Instant at, SourceKey source, Noticed now, boolean yes) {
             SourceRecords.answer(transaction, source, now, new Answer(yes, owner, at));
+        }
+
+        @Override
+        public List<ExceptionRequest> exceptions() {
+            return ExceptionRecords.requests(transaction);
+        }
+
+        @Override
+        public Optional<RequestTexts> texts(ExceptionId request) {
+            return ExceptionRecords.texts(transaction, request);
+        }
+
+        @Override
+        public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+            return ExceptionRecords.drift(transaction, project, before, most);
+        }
+
+        @Override
+        public void answer(Instant at, ExceptionId request, boolean yes) {
+            ExceptionRecords.answer(transaction, request, new Answer(yes, owner, at));
+        }
+
+        @Override
+        public void withdraw(Instant at, ExceptionId request) {
+            ExceptionRecords.withdraw(transaction, request, new Signed(owner, at));
         }
     }
 

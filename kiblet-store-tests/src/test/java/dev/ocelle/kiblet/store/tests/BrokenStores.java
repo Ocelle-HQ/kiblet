@@ -2,12 +2,17 @@
 package dev.ocelle.kiblet.store.tests;
 
 import dev.ocelle.kiblet.core.Content;
+import dev.ocelle.kiblet.core.DriftReport;
+import dev.ocelle.kiblet.core.ExceptionId;
+import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -26,6 +31,10 @@ import dev.ocelle.kiblet.core.store.VisibleReport;
 import dev.ocelle.kiblet.core.store.VisibleRule;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -34,10 +43,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /** Stores with one mistake each: a memory store with as little changed as possible. */
 final class BrokenStores {
@@ -114,9 +125,239 @@ final class BrokenStores {
                 isByAsker && (later.isEmpty() || !later.getLast().isPublic())));
     }
 
+    /** What was stored before the project became public stays there. */
+    static Supplier<Store> keepsWhatWasBeforePublic() {
+        return since((history, asker) -> 0);
+    }
+
+    /** What was there before the project became public comes back when it is private again. */
+    static Supplier<Store> bringsBackWhatWasBeforeWhenPrivateAgain() {
+        return since((history, asker) -> projects(history, asker).values().stream().reduce(false, (_, now) -> now)
+                ? becamePublic(history, asker).getLast() : 0);
+    }
+
+    static Supplier<Store> countsFromTheFirstTimeInPublic() {
+        return since((history, asker) -> becamePublic(history, asker).getFirst());
+    }
+
+    static Supplier<Store> countsFromEveryChangeOfAPublicProject() {
+        return since((history, asker) -> projects(history, asker).entrySet().stream()
+                .filter(Map.Entry::getValue).mapToInt(Map.Entry::getKey).reduce(0, (_, last) -> last));
+    }
+
+    /** A project that was public from the start counts as one that became public when it is private once. */
+    static Supplier<Store> countsFromTheLastTimeInPrivate() {
+        return since((history, asker) -> projects(history, asker).entrySet().stream()
+                .filter(project -> !project.getValue() && project.getKey() > 1).mapToInt(Map.Entry::getKey)
+                .reduce(becamePublic(history, asker).getLast(), Math::max));
+    }
+
+    static Supplier<Store> givesTheRequestsOfAllProjects() {
+        return askedByProjects((all, view) -> new ProjectWrapper(view) {
+            @Override
+            public List<ExceptionRequest> exceptions() {
+                return all.requests();
+            }
+        });
+    }
+
+    static Supplier<Store> givesTheTextsOfAnyRequest() {
+        return askedByProjects((all, view) -> new ProjectWrapper(view) {
+            @Override
+            public Optional<RequestTexts> texts(ExceptionId request) {
+                return Optional.ofNullable(all.texts().get(request));
+            }
+        });
+    }
+
+    /** {@code key}: what a digest is kept under. */
+    static Supplier<Store> findsDrift(BiFunction<ProjectId, String, String> key) {
+        var digests = new HashSet<String>();
+        return wrapped(store -> new FindsDrift(store, digests, key));
+    }
+
+    static Supplier<Store> ordersByTime() {
+        var newestTime = Comparator.comparing(ExceptionRequest::at).reversed();
+        return viewed(view -> new ProjectWrapper(view) {
+            @Override
+            public List<ExceptionRequest> exceptions() {
+                return view.exceptions().stream().sorted(newestTime).toList();
+            }
+        }, view -> new OwnerWrapper(view) {
+            @Override
+            public List<ExceptionRequest> exceptions() {
+                return view.exceptions().stream().sorted(newestTime).toList();
+            }
+
+            @Override
+            public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+                return view.drift(project, before, most).stream()
+                        .sorted(Comparator.comparing(StoredDrift::at).reversed()).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> losesAnAnswer() {
+        return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
+            @Override
+            public void answer(Instant at, ExceptionId request, boolean yes) {
+                // Forgotten.
+            }
+        });
+    }
+
+    static Supplier<Store> losesAWithdrawal() {
+        return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
+            @Override
+            public void withdraw(Instant at, ExceptionId request) {
+                // Forgotten.
+            }
+        });
+    }
+
+    static Supplier<Store> hidesFromAChangeWhatItAdded() {
+        return viewed(view -> {
+            var before = view.exceptions();
+            return new ProjectWrapper(view) {
+                @Override
+                public List<ExceptionRequest> exceptions() {
+                    return before;
+                }
+            };
+        }, OwnerWrapper::new);
+    }
+
+    /** Only these three questions of the owner; the rest of a view is from one moment. */
+    static Supplier<Store> asksAnewForTheExceptionsOfTheOwner() {
+        return wrapped(AsksAnewForTheExceptionsOfTheOwner::new);
+    }
+
+    /** The core decides what is the same, not the store. */
+    static Supplier<Store> storesTheSameRequestOnce() {
+        return viewed(view -> new ProjectWrapper(view) {
+            @Override
+            public void ask(Instant at, Identity by, ExceptionId request, DriftReport about, RequestTexts texts,
+                    String digest) {
+                if (view.exceptions().stream().noneMatch(other -> other.digest().equals(digest))) {
+                    super.ask(at, by, request, about, texts, digest);
+                }
+            }
+        }, OwnerWrapper::new);
+    }
+
+    static Supplier<Store> saysThatNothingIsFromBefore() {
+        return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
+            @Override
+            public List<ExceptionRequest> exceptions() {
+                return view.exceptions().stream().map(request -> new ExceptionRequest(request.id(), request.project(),
+                        request.version(), request.about(), request.wrong(), request.by(), request.at(),
+                        request.digest(), request.answer(), request.withdrawn(), false)).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> givesTheDriftOfAllProjects() {
+        return drifting((view, project, before, most) -> view.drift(Optional.empty(), before, most));
+    }
+
+    static Supplier<Store> givesTheFirstPageAgain() {
+        return drifting((view, project, before, most) -> view.drift(project, Optional.empty(), most));
+    }
+
+    static Supplier<Store> givesAPageThatIsTooLong() {
+        return drifting((view, project, before, most) -> view.drift(project, before, most + 1));
+    }
+
+    /** As an adapter may do that keeps everything in one table. */
+    static Supplier<Store> addsAnAnswerToTheHistory() {
+        return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
+            @Override
+            public void answer(Instant at, ExceptionId request, boolean yes) {
+                super.answer(at, request, yes);
+                add(at, new Act.AllowedInPublic(Samples.version(11)));
+            }
+        });
+    }
+
+    static Supplier<Store> cutsLongTextsOfARequest() {
+        return viewed(view -> new ProjectWrapper(view) {
+            @Override
+            public void ask(Instant at, Identity by, ExceptionId request, DriftReport about, RequestTexts texts,
+                    String digest) {
+                super.ask(at, by, request, about, new RequestTexts(texts.reason().substring(0,
+                        Math.min(texts.reason().length(), 65_535)), texts.sideEffects(), texts.refutation()), digest);
+            }
+        }, OwnerWrapper::new);
+    }
+
+    /** As an adapter may do that has only a text for it. */
+    static Supplier<Store> takesABlankRefutationForNone() {
+        return viewed(view -> new ProjectWrapper(view) {
+            @Override
+            public void ask(Instant at, Identity by, ExceptionId request, DriftReport about, RequestTexts texts,
+                    String digest) {
+                super.ask(at, by, request, about, new RequestTexts(texts.reason(), texts.sideEffects(),
+                        texts.refutation().filter(text -> !text.isEmpty())), digest);
+            }
+        }, OwnerWrapper::new);
+    }
+
     private static Supplier<Store> wrapped(UnaryOperator<Store> mistake) {
         var place = new MemoryStore.Place();
         return () -> mistake.apply(new MemoryStore(place));
+    }
+
+    private static Supplier<Store> viewed(Function<ProjectView, ProjectWrapper> ofAProject,
+            Function<OwnerView, OwnerWrapper> ofTheOwner) {
+        return wrapped(store -> new Viewed(store, ofAProject, ofTheOwner));
+    }
+
+    private static Supplier<Store> askedByProjects(BiFunction<All, ProjectView, ProjectView> mistake) {
+        return wrapped(store -> new AskedByProjects(store, mistake));
+    }
+
+    private static Supplier<Store> drifting(Drift mistake) {
+        return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
+            @Override
+            public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+                return mistake.read(view, project, before, most);
+            }
+        });
+    }
+
+    /** {@code mistake} says how many entries the history had when the requests of the asker began to count. */
+    private static Supplier<Store> since(BiFunction<List<Entry>, ProjectId, Integer> mistake) {
+        var stored = new HashMap<ExceptionId, Integer>();
+        return wrapped(store -> new Since(store, stored, mistake));
+    }
+
+    /** Whether the project was public after each entry about it, by the number of the entry. */
+    private static Map<Integer, Boolean> projects(List<Entry> history, ProjectId id) {
+        var found = new LinkedHashMap<Integer, Boolean>();
+        for (var index = 0; index < history.size(); index++) {
+            var project = switch (history.get(index).act()) {
+                case Act.ProjectMade made -> made.project();
+                case Act.ProjectChanged changed -> changed.project();
+                default -> null;
+            };
+            if (project != null && project.id().equals(id)) {
+                found.put(index + 1, project.isPublic());
+            }
+        }
+        return found;
+    }
+
+    /** The numbers of the entries that made the project public from private; 0 if there is none. */
+    private static List<Integer> becamePublic(List<Entry> history, ProjectId id) {
+        var found = new ArrayList<Integer>();
+        var isPrivate = false;
+        for (var project : projects(history, id).entrySet()) {
+            if (isPrivate && project.getValue()) {
+                found.add(project.getKey());
+            }
+            isPrivate = !project.getValue();
+        }
+        return found.isEmpty() ? List.of(0) : found;
     }
 
     private static Act withoutLinks(Act act) {
@@ -177,6 +418,141 @@ final class BrokenStores {
         }
     }
 
+    /** What a project reads and changes, passed on. {@code changes} is null in a question. */
+    private static class ProjectWrapper implements ProjectChanges {
+
+        final ProjectView view;
+        private final ProjectChanges changes;
+
+        ProjectWrapper(ProjectView view) {
+            this.view = view;
+            this.changes = view instanceof ProjectChanges inAChange ? inAChange : null;
+        }
+
+        @Override
+        public Optional<Project> project() {
+            return view.project();
+        }
+
+        @Override
+        public List<VisibleRule> rules() {
+            return view.rules();
+        }
+
+        @Override
+        public List<VisibleReport> reports() {
+            return view.reports();
+        }
+
+        @Override
+        public List<ExceptionRequest> exceptions() {
+            return view.exceptions();
+        }
+
+        @Override
+        public Optional<RequestTexts> texts(ExceptionId request) {
+            return view.texts(request);
+        }
+
+        @Override
+        public boolean hasDrift(String digest) {
+            return view.hasDrift(digest);
+        }
+
+        @Override
+        public void propose(Instant at, Identity by, Act.Proposed proposed) {
+            changes.propose(at, by, proposed);
+        }
+
+        @Override
+        public void dealtWith(Instant at, Identity by, EntryId report) {
+            changes.dealtWith(at, by, report);
+        }
+
+        @Override
+        public void ask(Instant at, Identity by, ExceptionId request, DriftReport about, RequestTexts texts,
+                String digest) {
+            changes.ask(at, by, request, about, texts, digest);
+        }
+
+        @Override
+        public void drift(Instant at, Identity by, DriftReport report, String digest) {
+            changes.drift(at, by, report, digest);
+        }
+    }
+
+    /** What the owner reads and changes, passed on. {@code changes} is null in a question. */
+    private static class OwnerWrapper implements OwnerChanges {
+
+        final OwnerView view;
+        private final OwnerChanges changes;
+
+        OwnerWrapper(OwnerView view) {
+            this.view = view;
+            this.changes = view instanceof OwnerChanges inAChange ? inAChange : null;
+        }
+
+        @Override
+        public List<Project> projects() {
+            return view.projects();
+        }
+
+        @Override
+        public List<Rule> rules() {
+            return view.rules();
+        }
+
+        @Override
+        public List<KnownSource> sources() {
+            return view.sources();
+        }
+
+        @Override
+        public List<Entry> history() {
+            return view.history();
+        }
+
+        @Override
+        public List<ExceptionRequest> exceptions() {
+            return view.exceptions();
+        }
+
+        @Override
+        public Optional<RequestTexts> texts(ExceptionId request) {
+            return view.texts(request);
+        }
+
+        @Override
+        public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+            return view.drift(project, before, most);
+        }
+
+        @Override
+        public void add(Instant at, Act act) {
+            changes.add(at, act);
+        }
+
+        @Override
+        public void dealtWith(Instant at, EntryId report) {
+            changes.dealtWith(at, report);
+        }
+
+        @Override
+        public void answer(Instant at, SourceKey source, Noticed now, boolean yes) {
+            changes.answer(at, source, now, yes);
+        }
+
+        @Override
+        public void answer(Instant at, ExceptionId request, boolean yes) {
+            changes.answer(at, request, yes);
+        }
+
+        @Override
+        public void withdraw(Instant at, ExceptionId request) {
+            changes.withdraw(at, request);
+        }
+    }
+
     private static final class ForgetsTheHistory extends Wrapper {
 
         ForgetsTheHistory(Store store) {
@@ -185,48 +561,23 @@ final class BrokenStores {
 
         @Override
         public <T> T ask(Owner asker, Function<OwnerView, T> question) {
-            return store.ask(asker, view -> question.apply(new Forgetful(view, null)));
+            return store.ask(asker, view -> question.apply(new Forgetful(view)));
         }
 
         @Override
         public <T> T change(Owner asker, Function<OwnerChanges, T> change) {
-            return store.change(asker, changes -> change.apply(new Forgetful(changes, changes)));
+            return store.change(asker, changes -> change.apply(new Forgetful(changes)));
         }
 
-        private record Forgetful(OwnerView view, OwnerChanges changes) implements OwnerChanges {
-            @Override
-            public List<Project> projects() {
-                return view.projects();
-            }
+        private static final class Forgetful extends OwnerWrapper {
 
-            @Override
-            public List<Rule> rules() {
-                return view.rules();
+            Forgetful(OwnerView view) {
+                super(view);
             }
 
             @Override
             public List<Entry> history() {
                 return List.of();
-            }
-
-            @Override
-            public void add(Instant at, Act act) {
-                changes.add(at, act);
-            }
-
-            @Override
-            public List<KnownSource> sources() {
-                return view.sources();
-            }
-
-            @Override
-            public void dealtWith(Instant at, EntryId report) {
-                changes.dealtWith(at, report);
-            }
-
-            @Override
-            public void answer(Instant at, SourceKey source, Noticed now, boolean yes) {
-                changes.answer(at, source, now, yes);
             }
         }
     }
@@ -280,70 +631,20 @@ final class BrokenStores {
 
         @Override
         public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
-            return store.change(asker, changes -> change.apply(new ProjectChanges() {
-                @Override
-                public Optional<Project> project() {
-                    return changes.project();
-                }
-
-                @Override
-                public List<VisibleRule> rules() {
-                    return changes.rules();
-                }
-
+            return store.change(asker, changes -> change.apply(new ProjectWrapper(changes) {
                 @Override
                 public void propose(Instant at, Identity by, Act.Proposed proposed) {
                     changes.propose(at, by, (Act.Proposed) mistake.apply(proposed));
-                }
-
-                @Override
-                public List<VisibleReport> reports() {
-                    return changes.reports();
-                }
-
-                @Override
-                public void dealtWith(Instant at, Identity by, EntryId report) {
-                    changes.dealtWith(at, by, report);
                 }
             }));
         }
 
         @Override
         public <T> T change(Owner asker, Function<OwnerChanges, T> change) {
-            return store.change(asker, changes -> change.apply(new OwnerChanges() {
-                @Override
-                public List<Project> projects() {
-                    return changes.projects();
-                }
-
-                @Override
-                public List<Rule> rules() {
-                    return changes.rules();
-                }
-
-                @Override
-                public List<Entry> history() {
-                    return changes.history();
-                }
-
+            return store.change(asker, changes -> change.apply(new OwnerWrapper(changes) {
                 @Override
                 public void add(Instant at, Act act) {
                     changes.add(at, mistake.apply(act));
-                }
-
-                @Override
-                public List<KnownSource> sources() {
-                    return changes.sources();
-                }
-
-                @Override
-                public void dealtWith(Instant at, EntryId report) {
-                    changes.dealtWith(at, report);
-                }
-
-                @Override
-                public void answer(Instant at, SourceKey source, Noticed now, boolean yes) {
-                    changes.answer(at, source, now, yes);
                 }
             }));
         }
@@ -360,21 +661,11 @@ final class BrokenStores {
 
         @Override
         public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
-            return store.ask(asker, view -> question.apply(new ProjectView() {
-                @Override
-                public Optional<Project> project() {
-                    return view.project();
-                }
-
+            return store.ask(asker, view -> question.apply(new ProjectWrapper(view) {
                 @Override
                 public List<VisibleRule> rules() {
                     view.rules().forEach(rule -> shown.put(rule.id(), rule));
                     return List.copyOf(shown.values());
-                }
-
-                @Override
-                public List<VisibleReport> reports() {
-                    return view.reports();
                 }
             }));
         }
@@ -394,36 +685,28 @@ final class BrokenStores {
         @Override
         public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
             var history = history();
-            return store.ask(asker, view -> question.apply(new Mistaken(asker, history, view, null)));
+            return store.ask(asker, view -> question.apply(new Mistaken(asker, history, view)));
         }
 
         @Override
         public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
             var history = history();
-            return store.change(asker, changes -> change.apply(new Mistaken(asker, history, changes, changes)));
+            return store.change(asker, changes -> change.apply(new Mistaken(asker, history, changes)));
         }
 
         private List<Entry> history() {
             return store.ask(new Owner(Samples.ALICE), OwnerView::history);
         }
 
-        private final class Mistaken implements ProjectChanges {
+        private final class Mistaken extends ProjectWrapper {
 
             private final ProjectId asker;
             private final List<Entry> history;
-            private final ProjectView view;
-            private final ProjectChanges changes;
 
-            Mistaken(ProjectId asker, List<Entry> history, ProjectView view, ProjectChanges changes) {
+            Mistaken(ProjectId asker, List<Entry> history, ProjectView view) {
+                super(view);
                 this.asker = asker;
                 this.history = history;
-                this.view = view;
-                this.changes = changes;
-            }
-
-            @Override
-            public Optional<Project> project() {
-                return view.project();
             }
 
             @Override
@@ -453,21 +736,59 @@ final class BrokenStores {
                         .map(Act.ProjectChanged.class::cast).map(Act.ProjectChanged::project)
                         .filter(project -> project.id().equals(asker)).toList();
             }
+        }
+    }
 
-            @Override
-            public List<VisibleReport> reports() {
-                return view.reports();
-            }
+    private static final class AsksAnewForTheExceptionsOfTheOwner extends Wrapper {
 
-            @Override
-            public void propose(Instant at, Identity by, Act.Proposed proposed) {
-                changes.propose(at, by, proposed);
-            }
+        AsksAnewForTheExceptionsOfTheOwner(Store store) {
+            super(store);
+        }
 
-            @Override
-            public void dealtWith(Instant at, Identity by, EntryId report) {
-                changes.dealtWith(at, by, report);
-            }
+        @Override
+        public <T> T ask(Owner asker, Function<OwnerView, T> question) {
+            return question.apply(store.ask(asker, view -> {
+                var projects = view.projects();
+                var rules = view.rules();
+                var sources = view.sources();
+                var history = view.history();
+                return new OwnerView() {
+                    @Override
+                    public List<Project> projects() {
+                        return projects;
+                    }
+
+                    @Override
+                    public List<Rule> rules() {
+                        return rules;
+                    }
+
+                    @Override
+                    public List<KnownSource> sources() {
+                        return sources;
+                    }
+
+                    @Override
+                    public List<Entry> history() {
+                        return history;
+                    }
+
+                    @Override
+                    public List<ExceptionRequest> exceptions() {
+                        return store.ask(asker, OwnerView::exceptions);
+                    }
+
+                    @Override
+                    public Optional<RequestTexts> texts(ExceptionId request) {
+                        return store.ask(asker, later -> later.texts(request));
+                    }
+
+                    @Override
+                    public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+                        return store.ask(asker, later -> later.drift(project, before, most));
+                    }
+                };
+            }));
         }
     }
 
@@ -500,6 +821,21 @@ final class BrokenStores {
                 public List<VisibleReport> reports() {
                     return store.ask(asker, ProjectView::reports);
                 }
+
+                @Override
+                public List<ExceptionRequest> exceptions() {
+                    return store.ask(asker, ProjectView::exceptions);
+                }
+
+                @Override
+                public Optional<RequestTexts> texts(ExceptionId request) {
+                    return store.ask(asker, view -> view.texts(request));
+                }
+
+                @Override
+                public boolean hasDrift(String digest) {
+                    return store.ask(asker, view -> view.hasDrift(digest));
+                }
             }));
         }
 
@@ -526,6 +862,21 @@ final class BrokenStores {
                 @Override
                 public List<KnownSource> sources() {
                     return store.ask(asker, OwnerView::sources);
+                }
+
+                @Override
+                public List<ExceptionRequest> exceptions() {
+                    return store.ask(asker, OwnerView::exceptions);
+                }
+
+                @Override
+                public Optional<RequestTexts> texts(ExceptionId request) {
+                    return store.ask(asker, view -> view.texts(request));
+                }
+
+                @Override
+                public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+                    return store.ask(asker, view -> view.drift(project, before, most));
                 }
             }));
         }
@@ -637,27 +988,7 @@ final class BrokenStores {
 
         @Override
         public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
-            return store.change(asker, changes -> change.apply(new ProjectChanges() {
-                @Override
-                public Optional<Project> project() {
-                    return changes.project();
-                }
-
-                @Override
-                public List<VisibleRule> rules() {
-                    return changes.rules();
-                }
-
-                @Override
-                public List<VisibleReport> reports() {
-                    return changes.reports();
-                }
-
-                @Override
-                public void propose(Instant at, Identity by, Act.Proposed proposed) {
-                    changes.propose(at, by, proposed);
-                }
-
+            return store.change(asker, changes -> change.apply(new ProjectWrapper(changes) {
                 @Override
                 public void dealtWith(Instant at, Identity by, EntryId report) {
                     // Forgotten.
@@ -675,22 +1006,7 @@ final class BrokenStores {
 
         @Override
         public <T> T ask(Owner asker, Function<OwnerView, T> question) {
-            return store.ask(asker, view -> question.apply(new OwnerView() {
-                @Override
-                public List<Project> projects() {
-                    return view.projects();
-                }
-
-                @Override
-                public List<Rule> rules() {
-                    return view.rules();
-                }
-
-                @Override
-                public List<Entry> history() {
-                    return view.history();
-                }
-
+            return store.ask(asker, view -> question.apply(new OwnerWrapper(view) {
                 @Override
                 public List<KnownSource> sources() {
                     return view.sources().stream().map(BrokenStores::withoutAnswers).toList();
@@ -737,17 +1053,7 @@ final class BrokenStores {
 
         @Override
         public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
-            return store.ask(asker, view -> question.apply(new ProjectView() {
-                @Override
-                public Optional<Project> project() {
-                    return view.project();
-                }
-
-                @Override
-                public List<VisibleRule> rules() {
-                    return view.rules();
-                }
-
+            return store.ask(asker, view -> question.apply(new ProjectWrapper(view) {
                 @Override
                 public List<VisibleReport> reports() {
                     shown.addAll(view.reports());
@@ -778,17 +1084,7 @@ final class BrokenStores {
 
         @Override
         public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
-            return store.ask(asker, view -> question.apply(new ProjectView() {
-                @Override
-                public Optional<Project> project() {
-                    return view.project();
-                }
-
-                @Override
-                public List<VisibleRule> rules() {
-                    return view.rules();
-                }
-
+            return store.ask(asker, view -> question.apply(new ProjectWrapper(view) {
                 @Override
                 public List<VisibleReport> reports() {
                     var reports = new LinkedHashSet<>(view.reports());
@@ -832,6 +1128,139 @@ final class BrokenStores {
                 public void state(Instant at, SourceState state) {
                     changes.state(at, new SourceState(state.revision(), state.readSince(), state.failure(),
                             state.failingSince(), cut.apply(state.messages())));
+                }
+            }));
+        }
+    }
+
+    /** Every view goes through one of the two functions. */
+    private static final class Viewed extends Wrapper {
+
+        private final Function<ProjectView, ProjectWrapper> ofAProject;
+        private final Function<OwnerView, OwnerWrapper> ofTheOwner;
+
+        Viewed(Store store, Function<ProjectView, ProjectWrapper> ofAProject,
+                Function<OwnerView, OwnerWrapper> ofTheOwner) {
+            super(store);
+            this.ofAProject = ofAProject;
+            this.ofTheOwner = ofTheOwner;
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            return store.ask(asker, view -> question.apply(ofAProject.apply(view)));
+        }
+
+        @Override
+        public <T> T ask(Owner asker, Function<OwnerView, T> question) {
+            return store.ask(asker, view -> question.apply(ofTheOwner.apply(view)));
+        }
+
+        @Override
+        public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
+            return store.change(asker, changes -> change.apply(ofAProject.apply(changes)));
+        }
+
+        @Override
+        public <T> T change(Owner asker, Function<OwnerChanges, T> change) {
+            return store.change(asker, changes -> change.apply(ofTheOwner.apply(changes)));
+        }
+    }
+
+    private interface Drift {
+        List<StoredDrift> read(OwnerView view, Optional<ProjectId> project, Optional<Long> before, int most);
+    }
+
+    /** What the owner gets. */
+    private record All(List<ExceptionRequest> requests, Map<ExceptionId, RequestTexts> texts) {}
+
+    /** A question of a project can use what only the owner gets. */
+    private static final class AskedByProjects extends Wrapper {
+
+        private final BiFunction<All, ProjectView, ProjectView> mistake;
+
+        AskedByProjects(Store store, BiFunction<All, ProjectView, ProjectView> mistake) {
+            super(store);
+            this.mistake = mistake;
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            var all = store.ask(new Owner(Samples.ALICE), view -> new All(view.exceptions(), view.exceptions().stream()
+                    .collect(Collectors.toMap(ExceptionRequest::id,
+                            request -> view.texts(request.id()).orElseThrow()))));
+            return store.ask(asker, view -> question.apply(mistake.apply(all, view)));
+        }
+    }
+
+    /** Remembers when each request was stored, and shows a project its own by a wrong rule. */
+    private static final class Since extends Wrapper {
+
+        private final Map<ExceptionId, Integer> stored;
+        private final BiFunction<List<Entry>, ProjectId, Integer> mistake;
+
+        Since(Store store, Map<ExceptionId, Integer> stored, BiFunction<List<Entry>, ProjectId, Integer> mistake) {
+            super(store);
+            this.stored = stored;
+            this.mistake = mistake;
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            var since = mistake.apply(store.ask(new Owner(Samples.ALICE), OwnerView::history), asker);
+            var own = store.ask(new Owner(Samples.ALICE), OwnerView::exceptions).stream()
+                    .filter(request -> request.project().equals(asker) && stored.get(request.id()) >= since).toList();
+            return store.ask(asker, view -> question.apply(new ProjectWrapper(view) {
+                @Override
+                public List<ExceptionRequest> exceptions() {
+                    return own;
+                }
+            }));
+        }
+
+        @Override
+        public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
+            var entries = store.ask(new Owner(Samples.ALICE), OwnerView::history).size();
+            return store.change(asker, changes -> change.apply(new ProjectWrapper(changes) {
+                @Override
+                public void ask(Instant at, Identity by, ExceptionId request, DriftReport about, RequestTexts texts,
+                        String digest) {
+                    stored.put(request, entries);
+                    super.ask(at, by, request, about, texts, digest);
+                }
+            }));
+        }
+    }
+
+    /** Remembers digests itself, for ever. */
+    private static final class FindsDrift extends Wrapper {
+
+        private final Set<String> digests;
+        private final BiFunction<ProjectId, String, String> key;
+
+        FindsDrift(Store store, Set<String> digests, BiFunction<ProjectId, String, String> key) {
+            super(store);
+            this.digests = digests;
+            this.key = key;
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            return store.ask(asker, view -> question.apply(new ProjectWrapper(view) {
+                @Override
+                public boolean hasDrift(String digest) {
+                    return digests.contains(key.apply(asker, digest));
+                }
+            }));
+        }
+
+        @Override
+        public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
+            return store.change(asker, changes -> change.apply(new ProjectWrapper(changes) {
+                @Override
+                public void drift(Instant at, Identity by, DriftReport report, String digest) {
+                    digests.add(key.apply(asker, digest));
+                    super.drift(at, by, report, digest);
                 }
             }));
         }
