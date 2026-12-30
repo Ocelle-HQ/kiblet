@@ -64,20 +64,8 @@ class ReportAddresses {
 
         static Unclear of(WaitingReport.Why why) {
             var number = why.number();
-            return new Unclear(number.isPresent() ? number.getAsInt() : null, words(why), why.sentence().orElse(null));
-        }
-
-        private static String words(WaitingReport.Why why) {
-            var other = why.number().isPresent() ? "ADR-" + why.number().getAsInt() : "Another record";
-            return switch (why.kind()) {
-                case REPLACED -> other + " replaces it.";
-                case HAD_REPLACED -> other + " replaced it before, but does not any more.";
-                case ASKED -> other + " says something about it that is not clear.";
-                case STATUSES -> "The page status and the text of \"Status\" do not agree.";
-                case ITSELF -> "Its sentence is not clear, or the record that it names is missing or cannot be read.";
-                case NO_FILE -> "Its file is gone or broken, or two files have its number.";
-                case MANY -> "There are too many reasons to show each.";
-            };
+            return new Unclear(number.isPresent() ? number.getAsInt() : null, why.kind().words(number),
+                    why.sentence().orElse(null));
         }
     }
 

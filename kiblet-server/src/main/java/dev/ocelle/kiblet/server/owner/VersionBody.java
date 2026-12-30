@@ -15,7 +15,6 @@ import dev.ocelle.kiblet.core.Reason;
 import dev.ocelle.kiblet.core.WorkKind;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -69,7 +68,7 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
         var content = version.content();
         var project = content.reach() instanceof Reach.OneProject one ? projects.get(one.project()) : null;
         return new VersionBody(version.id().value(), named.rule().value(), version.number(),
-                version.state().name().toLowerCase(Locale.ROOT).replace('_', '-'), content.text(), content.reason(),
+                SourceBody.code(version.state()), content.text(), content.reason(),
                 content.priority().name(), project == null,
                 project == null ? null
                         : new InProject(project.id().value(), project.name(), project.isPublic()),
@@ -120,7 +119,7 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
     }
 
     static List<String> names(Set<Reason.Field> fields) {
-        return fields.stream().sorted().map(field -> field.name().toLowerCase(Locale.ROOT)).toList();
+        return fields.stream().sorted().map(SourceBody::code).toList();
     }
 
     /** The names of the fields of the content in which this one says something else than the other. */

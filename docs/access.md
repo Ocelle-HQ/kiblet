@@ -183,6 +183,45 @@ curl -sS -H @<(auth "$KEY") "$KIBLET/agents/demo"; echo
 
 The answer has the `project`, the `end` of the key, and `nameInHistory`: how the history names what is done with this key. The other one is `/agents/demo/mcp`: there the agent gets its rules, over MCP. [Connect an agent](agents.md) shows how to set it up. On any other address the same key gets `401` with `"code":"refused"`. All addresses of the owner are in [`openapi/owner.yaml`](../openapi/owner.yaml), and [Build an approving app](approving-app.md) tells how to use them.
 
+## Approve a rule by hand
+
+An agent gets a rule only after you approved it. An app of the owner can show you what waits. Without one, use these commands, in the shell where you [signed in](#sign-in-make-a-project-and-a-key).
+
+**1. List what waits**, and take the `id` of one version (not its `rule`). When `next` is not `null`, more wait: add `&after=` and its value.
+
+```bash
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/proposals?limit=100"; echo
+IFS= read -rp 'Id of the version: ' VERSION
+```
+
+**2. Prove that it is you.** Run the first line alone and type your password:
+
+```bash
+IFS= read -rsp 'Password: ' PASSWORD; echo
+```
+
+```bash
+printf '{"password":"%s"}' "$(json "$PASSWORD")" |
+  curl -sS -H @<(auth "$SIGNIN") -H 'Content-Type: application/json' --data-binary @- "$KIBLET/owner/proof"; echo
+unset PASSWORD
+```
+
+**3. Look at the version:**
+
+```bash
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/versions/$VERSION"; echo
+```
+
+Read all of it. `inForce` and `ends` are what your yes ends. If `hiddenCharacters` is not `[]`, the text has characters that you do not see here: do not approve it. [What must be on the screen](approving-app.md#what-must-be-on-the-screen-before-a-yes) explains every part.
+
+**4. Approve what you saw**, within 10 minutes of the proof:
+
+```bash
+curl -sS -X PUT -H @<(auth "$SIGNIN") "$KIBLET/owner/versions/$VERSION/approval"; echo
+```
+
+It worked if the answer has `"state":"in-force"`. To say no, write `rejection` in place of `approval`. For a public project, the rule also needs [a yes for public projects](approving-app.md#public-projects).
+
 ## Sign in once with each app before agents get access
 
 After a few wrong passwords, Kiblet makes the place they came from wait, longer each time, up to 15 minutes. The answer is then `429` with `"code":"wait"`. A place is mostly the address of a visitor. Visitors behind one address, such as those of one office, share one waiting time. So do all programs on Kiblet's own computer.
@@ -248,7 +287,7 @@ Then all visitors behind the proxy share one waiting time, and anyone who can re
 
 ## Web pages as apps
 
-A web page in a browser may use Kiblet only if you name its **origin** in `application.properties`, for example `kiblet.origins=https://app.example`. Apps that are not web pages need no setting.
+A web page in a browser may use Kiblet only if you name its **origin** in `application.properties`, for example `kiblet.origins=https://app.example`. Other apps need no setting, except those built on a web view: they send an origin too, such as `tauri://localhost`.
 
 Name exactly what the address bar shows at the start: the scheme, the host, and the port if there is one, with nothing after it. `http://localhost:5173` and `http://127.0.0.1:5173` are two origins. Several have a comma between them. A page behind the same proxy as Kiblet must be named too.
 
@@ -316,7 +355,7 @@ IFS= read -rp 'Rule: ' RULE
 curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/rules/$RULE/versions?limit=100"; echo
 ```
 
-`answer` and `publicApproval` say who answered and when. The name is that of the owner account, whoever used it, so look at the time `at`. **Some things are in no list:** a rejected proposal of a rule that was never in force, answered questions and reports marked as dealt with.
+`answer` and `publicApproval` say who answered and when. The name is that of the owner account, whoever used it, so look at the time `at`. A version that was withdrawn or replaced shows only its old approval: who withdrew it, and when, cannot be seen yet. **Some things are in no list:** a rejected proposal of a rule that was never in force, answered questions and reports marked as dealt with.
 
 What can be undone:
 

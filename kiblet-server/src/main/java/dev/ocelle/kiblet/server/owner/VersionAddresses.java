@@ -42,8 +42,9 @@ class VersionAddresses {
     }
 
     /**
-     * An identifier of a rule or a version as it was sent: in the usual form, in upper or lower case. Java also reads
-     * other texts as an identifier, by filling up and cutting off, so they would open what they do not name.
+     * An identifier of anything the owner can name, such as a rule or a question, as it was sent: in the usual form,
+     * in upper or lower case. Java also reads other texts as an identifier, by filling up and cutting off, so they
+     * would open what they do not name.
      */
     static Optional<UUID> identifier(String sent) {
         try {

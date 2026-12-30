@@ -18,6 +18,8 @@ POST /owner/sign-ins
      "end":"2026-12-30T18:55:01.676Z","passwordSetAt":"2026-12-30T06:50:06.851Z"}
 ```
 
+**If your app is a web page or is built on a web view,** its requests have an `Origin` header. Then each gets 401 `refused`, also with the right password or sign-in, until the setting `kiblet.origins` of the server names that origin, for example `kiblet.origins=tauri://localhost` ([more](access.md#web-pages-as-apps)). Or send the requests from the native side of your app, without that header. A page opened from `file://` has the origin `null`, which cannot be named: it never works.
+
 **2. List what waits.** The `priority` only orders: P0 comes before P2, also for agents. When `next` is not `null`, send it as `after` for the following page.
 
 ```text
@@ -45,7 +47,7 @@ GET /owner/versions/c7617e4e-4d44-4125-947b-fac227988181
      "inForce":null,"differs":[],"ends":[],"others":[]}
 ```
 
-**4. Say yes.** A yes needs a **fresh proof**: the owner types the password again, and that holds for 10 minutes. After the owner's click, and the proof if one was needed, **read step 3 again** and compare it with the screen: `version.state`, the project and whether it is public, `inForce`, `ends` and `others`. If one changed, show it again and ask again. Something can still change between this reading and the yes: a proposal that an agent makes just then in a rule that the yes ends is ended unseen. Send the yes with the identifier that is on the screen, no other. Without a proof:
+**4. Say yes.** A yes needs a **fresh proof**: the owner types the password again, and that holds for 10 minutes. Remember the `end` of the proof: Kiblet does not tell you later whether one still counts. If you do not know it, or it has passed, ask for the password first. Never send the yes to find out, because it can approve before the second look. After the owner's click and the proof, **read step 3 again** and compare it with the screen: `version.state`, the project and whether it is public, `inForce`, `ends` and `others`. If one changed, show it again and ask again. Something can still change between this reading and the yes: a proposal that an agent makes just then in a rule that the yes ends is ended unseen. Send the yes with the identifier that is on the screen, no other. If the proof has ended all the same, you get this; then begin again with the password:
 
 ```text
 PUT /owner/versions/c7617e4e-4d44-4125-947b-fac227988181/approval
@@ -75,7 +77,19 @@ A no is `PUT /owner/versions/{version}/rejection`; it needs no proof and cannot 
 2. **The complete `text`** and `reason`, nothing shortened, and all `paths`, `kinds` and `priority`. `kinds` (of work) and `paths` (files) say when agents get the rule: one that names neither is always given, one that names both when the kinds **or** the files fit, and in doubt an agent gets it. A rule for all projects can name kinds that a project does not have. That project then gets it for **all** work, so compare `kinds` with those of each project (`GET /owner/projects`) and warn. A path can be a pattern such as `src/**`. One that is not clear, for example with a space, a colon or a comma outside `{ }` in it, fits every file ([more](agents.md#which-rules-an-agent-gets)).
 3. **The project**, or that the rule is for all projects, and **who proposed it** (`proposedBy`; `agent: true` is an agent).
 4. **`source` and `links`.** A link `replaces` or `contradicts`; with a `part`, only that part is meant and the other version stays. A replacement can name fewer `paths` or `kinds` than the rule it replaces, and nothing warns: show old and new side by side. A `replaces` link without `part` whose version in `others` is not `in-force` makes the yes fail with `not-in-force` (unless an approved version of this rule replaced that one before), and `ends` does not show it.
-5. **`hiddenCharacters`.** It names the fields with characters that a screen normally does not show. An agent can hide data in them, and the yes would cover it. Warn, and show each one as a visible mark: control characters (Unicode class Cc, not tab, LF or CR LF), U+2028, U+2029, U+FFF9 to U+FFFB, the blank signs U+2800, U+13441, U+13442, U+16FE4 and U+1D159, the hieroglyph controls U+13430 to U+1343F, the 66 noncharacters (U+FDD0 to U+FDEF and the last two code points of each plane, such as U+FFFE and U+FFFF), an unusual space (class Zs) next to a space or tab, more than two spaces or tabs at the end of a line or of the text, and characters with the property `Default_Ignorable_Code_Point` (such as joiners, direction marks and tag characters) except where they only belong to an emoji. It does not look at names of projects or of who proposed, at titles in lists, at anything in a report (its `text` too), or at the `sentence` of a reason: mark such characters there too. Spaces and tabs inside a line do not count: make long rows of them visible. A single unusual space does not count either, and neither does a line end in `source` or in a path. Mark both: agents see these fields as they are, so what follows a line end there can look like a rule of its own.
+5. **`hiddenCharacters`.** It names the fields with characters that a screen normally does not show. An agent can hide data in them, and the yes would cover it. Warn, and show each one as a visible mark:
+   - control characters (Unicode class Cc, not tab, LF or CR LF), U+2028, U+2029 and U+FFF9 to U+FFFB
+   - the blank signs U+2800, U+13441, U+13442, U+16FE4 and U+1D159, and the hieroglyph controls U+13430 to U+1343F
+   - the 66 noncharacters: U+FDD0 to U+FDEF and the last two code points of each plane, such as U+FFFE and U+FFFF
+   - an unusual space (class Zs) next to a space or tab, and more than two spaces or tabs at the end of a line or of the text
+   - characters with the property `Default_Ignorable_Code_Point`, such as joiners, direction marks and tag characters, except where they only belong to an emoji
+
+   **An empty `hiddenCharacters` does not mean that a text is harmless.** It does not name the following, so mark them yourself:
+   - such characters in names of projects or of who proposed, in titles in lists, in anything of a report (its `text` too), and in the `sentence` of a reason
+   - long rows of spaces and tabs inside a line, and many empty lines in a row: show their number, so that nothing hides below them
+   - a single unusual space, and a line end in `source` or in a path: agents see these fields as they are, so what follows a line end there can look like a rule of its own
+   - right-to-left letters, which can change the order of what stands beside them: also keep the text direction of each field apart from the others
+   - words that mix scripts, such as an English word with a Cyrillic letter, and private-use or unassigned characters
 6. **That the project is public** (`project.public`, `appliesToPublicProject`), or, before a yes for public projects, the preview (below).
 
 ## Show text as text
@@ -170,7 +184,7 @@ Before a yes:
 - Say what a yes does. For a whole record it offers everything in it, and agents get it together with these reasons. If the file of the record is gone, a yes gives agents only what they had by the last report, which can be nothing: the `words` say so. A project that has dealt with that report is not told again.
 - `link` is not always a URL; it can be address, revision and file. Show it as text.
 
-The address is the answer: a yes cannot be narrowed by a field, and an unknown field there is ignored. A whole record in question can include a replaced decision; the question does not say so, and agents get it as one that no longer counts. After a yes, a later change of only other text of the record brings no new question: agents get the new text, marked as changed. A change of only comments, spaces, emphasis or other fields at the top of the file gets no mark ([what Kiblet compares](sources.md#decision)).
+The address is the answer: a yes cannot be narrowed by a field, and an unknown field there is ignored. A whole record in question can include a replaced decision; the question does not say so, and agents get it as one that no longer counts. After a yes, a later change of only other text of the record brings no new question: agents get the new text, marked as changed. A change of only comments, spaces, emphasis or other fields at the top of the file gets no mark ([what Kiblet compares](sources.md#a-record)).
 
 ## Reports and sources
 

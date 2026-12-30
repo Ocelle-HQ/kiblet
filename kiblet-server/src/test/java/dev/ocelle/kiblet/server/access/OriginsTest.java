@@ -173,7 +173,7 @@ class OriginsTest extends RealPort {
 
     @ParameterizedTest
     @ValueSource(strings = {"https://app.example", "http://localhost:3000", "http://[::1]:5173",
-            "https://app.example:80", "http://app.example:443", "capacitor://localhost",
+            "https://app.example:80", "http://app.example:443", "capacitor://localhost", "tauri://localhost",
             "https://xn--bcher-kva.example, https://b_c.example"})
     void aRightEntryIsAccepted(String setting) {
         assertTrue(new Origins(setting, clock).forNamedPages().isPresent());

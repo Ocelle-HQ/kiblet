@@ -17,7 +17,27 @@ public record Cause(Kind kind, OptionalInt other, Optional<String> sentence) imp
      * NO_FILE: the file is gone or broken, or two files have the number. MANY: more than {@link #LIMIT} reasons;
      * the sentence gives their number and a fingerprint.
      */
-    public enum Kind { REPLACED, HAD_REPLACED, ASKED, STATUSES, ITSELF, NO_FILE, MANY }
+    public enum Kind {
+        REPLACED, HAD_REPLACED, ASKED, STATUSES, ITSELF, NO_FILE, MANY;
+
+        /**
+         * What the owner reads about it, in a question and in a report. Agents get other words.
+         *
+         * @param number of the other record; only the first three kinds name it
+         */
+        public String words(OptionalInt number) {
+            var other = number.isPresent() ? "ADR-" + number.getAsInt() : "Another record";
+            return switch (this) {
+                case REPLACED -> other + " replaces it.";
+                case HAD_REPLACED -> other + " replaced it before, but does not any more.";
+                case ASKED -> other + " says something about it that is not clear.";
+                case STATUSES -> "The page status and the text of \"Status\" do not agree.";
+                case ITSELF -> "Its sentence is not clear, or the record that it names is missing or cannot be read.";
+                case NO_FILE -> "Its file is gone or broken, or two files have its number.";
+                case MANY -> "There are too many reasons to show each.";
+            };
+        }
+    }
 
     /** So many reasons a record can have, over all its points. */
     static final int LIMIT = 20;

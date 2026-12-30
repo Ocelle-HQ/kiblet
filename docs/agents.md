@@ -2,7 +2,7 @@
 
 An agent asks Kiblet which approved rules apply to its work, and follows them. It can also read new decision records and propose rules. With its key it can never approve one. Agents talk to Kiblet over MCP, a common way for agents to use other programs.
 
-An agent gets only rules that you approved. For that you need [an app of the owner](approving-app.md); there is none to download yet.
+An agent gets only rules that you approved. You approve [by hand with a few commands](access.md#approve-a-rule-by-hand), or with [an app of the owner](approving-app.md); there is none to download yet.
 
 If an agent runs on the same computer and under the same account as Kiblet, it can get around the key, and then approve as the owner. So first read [Which case is yours?](access.md#which-case-is-yours)
 

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: EUPL-1.2
 openapi: 3.1.0
 info:
-  title: Kiblet, the owner's door
+  title: Kiblet, the addresses of the owner
   version: "1"
   description: |
-    What an app of the owner can ask of Kiblet. All paths are relative to the address of your Kiblet. The agents'
-    door and the health address are not part of this file.
+    What an app of the owner can ask of Kiblet. All paths are relative to the address of your Kiblet. The
+    addresses of agents and of health are not part of this file.
 
     **Signing in.** Send `POST /owner/sign-ins` with the owner's password and the name of your app. The answer holds
     `signIn`, a secret that begins with `kiblet_signin_`. Send it with every other request in the header
@@ -35,6 +35,8 @@ info:
 
     **Answers that are not a success** are `application/problem+json` with a `code`. Decide by `status` and `code`,
     not by `title` or `detail`. New codes and new fields in answers can come: accept the ones you do not know.
+    New values of `priority`, `state`, `stands`, `hiddenCharacters` and the `kind` of a link or a report can come too:
+    show one that you do not know as it is, and never treat it as less strict than those you know.
     After a 503 a change may be stored all the same: look before you send it again. For a version read it first
     (`GET /owner/versions/{version}`), for a report the list, and then decide. For a question send the same answer again:
     if the first was stored, that is a repeat, or `question-answered` if the other answer counts. An answered
@@ -99,9 +101,9 @@ info:
     Anything else gets the refusal. A question that was answered gets `question-answered` also when the record has
     changed since, so a repeat is recognised before `record-changed`.
 
-    **Waiting for the store.** A change to a rule, a question or a report can wait for the store. The door is asked
-    again before anything is stored, so 401 `refused`, or 403 `fresh-proof-needed` where a proof is needed, can also
-    come after a wait; then nothing was stored.
+    **Waiting for the store.** A change to a rule, a question or a report can wait for the store. The sign-in
+    and the proof are checked again before anything is stored, so 401 `refused`, or 403 `fresh-proof-needed` where a
+    proof is needed, can also come after a wait; then nothing was stored.
 
     **Pages.** Some lists come in pages: `items`, and `next`, which is `null` on the last page. Send `next` as
     `after` to get the page that follows. `limit` is 1 to 100, 20 if left out. A page ends earlier when its texts

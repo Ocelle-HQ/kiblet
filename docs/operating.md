@@ -4,7 +4,7 @@ This page tells you where Kiblet keeps its data, how to make a backup and bring 
 
 You need Java 25 and the file `kiblet-server.jar`. `./gradlew verify` builds it into `kiblet-server/build/libs/`. Run the commands on this page as the same user that runs the server: nobody else can read Kiblet's files.
 
-You can run Kiblet, sign in, make projects and keys, back it up and restore it. It can follow your decision records: see [Sources](sources.md). [Agents](agents.md) can ask for approved rules and propose new ones. You approve and write rules with [an app of the owner](approving-app.md).
+You can run Kiblet, sign in, make projects and keys, back it up and restore it. It can follow your decision records: see [Sources](sources.md). [Agents](agents.md) can ask for approved rules and propose new ones. You approve rules [by hand](access.md#approve-a-rule-by-hand) or with [an app of the owner](approving-app.md).
 
 ## Where the data is
 
