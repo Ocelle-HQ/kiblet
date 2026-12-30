@@ -102,11 +102,12 @@ class WordsTest {
     void whatNoProposalMayHaveIsShownAsItsCode() {
         assertEquals("[U+0000][U+001B][31m[U+202E]abc[U+FEFF][U+E0041]",
                 Words.visible("\0\u001b[31m\u202eabc\ufeff\udb40\udc41"));
+        assertEquals("[U+13430][U+1343F][U+FFFE][U+FFFF]", Words.visible("\ud80d\udc30\ud80d\udc3f\ufffe\uffff"));
         assertEquals("[U+D83D]a[U+DE00]", Words.visible("\ud83da\ude00"));
         // The core allows two of these in a row.
         assertEquals("a\u200d\u200d[U+200D]b", Words.visible("a\u200d\u200d\u200db"));
         for (var usual : List.of("", " ", "\ta b\u00a0", "caf\u00e9 \u20ac \ud83d\ude00", "[U+2028]",
-                "x".repeat(9_999))) {
+                "x".repeat(9_999), "\ud80c\udc00")) {
             assertEquals(usual, Words.visible(usual));
         }
     }

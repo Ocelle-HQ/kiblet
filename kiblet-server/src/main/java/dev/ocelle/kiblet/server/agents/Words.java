@@ -22,12 +22,15 @@ final class Words {
             + "files: then no rule is left out because of a file.";
     static final String BUSY = "Kiblet is busy with other calls of this project. Nothing was done, and no rules were "
             + "given. Try again in a minute, with fewer calls at once.";
-    static final String NOTHING_STORED = "Kiblet could not do this. Nothing was stored. Try again later.";
-    static final String OUTCOME_UNKNOWN = "Kiblet could not confirm this. Send the same proposal again later: it will "
-            + "not be stored twice.";
+    private static final String NOTHING_STORED = "Kiblet could not do this. Nothing was stored. Try again later.";
+    private static final String OUTCOME_UNKNOWN = "Kiblet could not confirm this. Send the same proposal again later: "
+            + "it will not be stored twice.";
     private static final String DONE_UNKNOWN = "Kiblet could not confirm this. Call record_done again later with the "
             + "same values: that is safe.";
-    static final String FAILED = "Kiblet could not do this.";
+    private static final String FAILED = "Kiblet could not do this.";
+    /** For every failure of get_rules: it stores nothing, and an agent must not take it for "no rule applies". */
+    private static final String NO_RULES = "Kiblet could not do this. No rules were given. Try again in a minute. "
+            + "If it fails again, tell a person, and do not work without the rules.";
 
     private static final String ONLY_A_PERSON = " Only a person can change that.";
     private static final int LONGEST_SHOWN = 200;
@@ -104,9 +107,19 @@ final class Words {
         };
     }
 
-    /** When nobody can tell whether the store has changed. */
-    static String outcomeUnknown(String tool) {
+    /** @param outcomeUnknown whether nobody can tell if the store has changed */
+    static String storeFailed(String tool, boolean outcomeUnknown) {
+        if (RuleTools.NAME.equals(tool)) {
+            return NO_RULES;
+        }
+        if (!outcomeUnknown) {
+            return NOTHING_STORED;
+        }
         return "record_done".equals(tool) ? DONE_UNKNOWN : OUTCOME_UNKNOWN;
+    }
+
+    static String failed(String tool) {
+        return RuleTools.NAME.equals(tool) ? NO_RULES : FAILED;
     }
 
     /** For an error of the library, whose own words can hold details from inside. */

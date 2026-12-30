@@ -59,7 +59,8 @@ final class ProposalTools {
         return new Tool("propose_rule",
                 "Propose a rule, for example from a decision record. A person must approve it before it counts; do "
                         + "not wait for that. Sending the same proposal again is safe. A new version is the whole "
-                        + "rule: what you leave out is gone.",
+                        + "rule: what you leave out is gone. The priority is only an order: P0 comes before P2, "
+                        + "and both must be followed.",
                 PROPOSAL, true, (desk, sent) -> propose(desk, sent, limit));
     }
 

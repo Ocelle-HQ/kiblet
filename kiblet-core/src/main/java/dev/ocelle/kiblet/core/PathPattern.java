@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * The paths of one rule, divided once. How they match a file is section 3 of the contract
@@ -16,6 +17,10 @@ final class PathPattern {
 
     private static final int MAX_CHARACTERS = 4_000;
     private static final String ANY_DEPTH = "**";
+    /** As in {@code src/...}. */
+    private static final String ANY_BELOW_IN_GO = "...";
+    /** As in {@code A.java#L42} and {@code A.java#42}. */
+    private static final Pattern LINE = Pattern.compile("#[lL]?\\d");
     private static final String ANY_ONE = "*";
     private static final List<String> EVERY_FILE = List.of(ANY_DEPTH);
 
@@ -51,10 +56,10 @@ final class PathPattern {
     }
 
     private static List<String> divide(String pattern) {
-        if (hasCommaOutsideBraces(pattern)) {
+        var written = pattern.split("/", -1);
+        if (hasCommaOutsideBraces(pattern) || isUnclear(pattern)) {
             return EVERY_FILE;
         }
-        var written = pattern.split("/", -1);
         var parts = new ArrayList<String>();
         // Rule 2.
         if (written.length == 1) {
@@ -69,6 +74,19 @@ final class PathPattern {
             parts.add(read(part));
         }
         return parts;
+    }
+
+    /**
+     * Whether an entry, a pattern or a file that an agent names, can mean something else than one path. White space
+     * and some signs can part several entries or stand around one, and a character that nobody sees can stand at the
+     * end. A colon also comes before a place in a file, and in {@code C:/a} and an address.
+     */
+    static boolean isUnclear(String entry) {
+        return entry.codePoints().anyMatch(character -> ";|:\"`".indexOf(character) >= 0
+                        || TextRules.isInvisible(character))
+                || entry.startsWith("@") || entry.startsWith("'") || entry.endsWith("'")
+                || LINE.matcher(entry).find()
+                || List.of(entry.split("/")).contains(ANY_BELOW_IN_GO);
     }
 
     /** A comma is between braces only if both braces are there. */
@@ -92,7 +110,7 @@ final class PathPattern {
 
     /** Rule 7: such a part can go over a {@code /}, or say the opposite. */
     private static boolean canGoFurther(String part) {
-        return part.chars().anyMatch(character -> "|\\!".indexOf(character) >= 0)
+        return part.chars().anyMatch(character -> "\\!".indexOf(character) >= 0)
                 || part.contains("{,") || part.contains(",,") || part.contains(",}")
                 || !isBalanced(part);
     }
@@ -119,8 +137,7 @@ final class PathPattern {
             return ANY_DEPTH;
         }
         // Rule 6: tools read these differently.
-        if (part.chars().anyMatch(character -> character > 127 || "?[]{}()".indexOf(character) >= 0)
-                || !part.equals(part.strip())) {
+        if (part.chars().anyMatch(character -> character > 127 || "?[]{}()".indexOf(character) >= 0)) {
             return ANY_ONE;
         }
         return lowerAscii(part);

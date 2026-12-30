@@ -148,6 +148,7 @@ class McpAddressTest extends RealPort {
             assertEquals(false, result.isError());
             assertTrue(((McpSchema.TextContent) result.content().getFirst()).text().startsWith("""
                     1 approved rule applies. Follow it.
+                    This is for the kinds and files that you named. Ask again for others.
                     Kinds of work here: docs.
 
                     P0 rule """), result::toString);
@@ -465,8 +466,8 @@ class McpAddressTest extends RealPort {
                 .forProject(new ProjectId("test"), new Identity("agent", Identity.Kind.AGENT));
     }
 
-    private String answerOver(RuntimeException failure) {
-        var content = call("get_rules", Map.of()).getBytes(StandardCharsets.UTF_8);
+    private String answerOver(String tool, RuntimeException failure) {
+        var content = call(tool, Map.of()).getBytes(StandardCharsets.UTF_8);
         var answer = new McpAddress(InstantSource.system())
                 .message("test", new LongText(new AtomicReference<>(ByteBuffer.wrap(content))), deskOver(failure));
         return answer.getStatusCode().value() + " " + answer.getBody();
@@ -481,11 +482,18 @@ class McpAddressTest extends RealPort {
         library.addAppender(lines);
         library.setLevel(Level.TRACE);
         try {
-            assertEquals(said("Kiblet could not do this.", true), answerOver(new IllegalStateException(MARK)));
+            assertEquals(said("Kiblet could not do this.", true),
+                    answerOver("get_proposals", new IllegalStateException(MARK)));
             assertEquals(said("Kiblet could not do this. Nothing was stored. Try again later.", true),
-                    answerOver(new StoreFailed(MARK, false, null)));
+                    answerOver("get_proposals", new StoreFailed(MARK, false, null)));
+            for (var failure : List.of(new IllegalStateException(MARK), new StoreFailed(MARK, false, null),
+                    new StoreFailed(MARK, true, null))) {
+                assertEquals(said("Kiblet could not do this. No rules were given. Try again in a minute. If it fails "
+                        + "again, tell a person, and do not work without the rules.", true),
+                        answerOver("get_rules", failure));
+            }
             assertEquals(said("Kiblet could not confirm this. Send the same proposal again later: it will not be "
-                    + "stored twice.", true), answerOver(new StoreFailed(MARK, true, null)));
+                    + "stored twice.", true), answerOver("get_proposals", new StoreFailed(MARK, true, null)));
         } finally {
             library.setLevel(usual);
             library.detachAppender(lines);

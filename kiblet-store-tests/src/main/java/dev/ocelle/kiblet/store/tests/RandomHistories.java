@@ -98,8 +98,8 @@ public abstract class RandomHistories {
     private static final String HIDDEN_YES = "repeat in public of what has a hidden yes";
 
     /**
-     * Works whose files match a path of the generator only where the two are equal. No file below {@code docs} is
-     * among them, because a pattern of the generator matches those.
+     * Works whose files match a path of the generator only where the two are equal, or where the path has a space.
+     * No file below {@code docs} is among them, because a pattern of the generator matches those.
      */
     private static final List<Work> WORKS = List.of(
             new Work(List.of("java"), List.of("src")),
@@ -336,7 +336,9 @@ public abstract class RandomHistories {
         var byKind = !kinds.isEmpty() && (namedKinds.isEmpty() || !known.containsAll(kinds)
                 || !Collections.disjoint(kinds, namedKinds));
         var byFile = !content.paths().isEmpty()
-                && (namedFiles.isEmpty() || !Collections.disjoint(content.paths(), namedFiles));
+                && (namedFiles.isEmpty() || !Collections.disjoint(content.paths(), namedFiles)
+                        // It can be several patterns, so it matches every file.
+                        || content.paths().stream().anyMatch(path -> path.contains(" ")));
         return byKind || byFile;
     }
 

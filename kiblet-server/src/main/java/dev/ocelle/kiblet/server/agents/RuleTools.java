@@ -20,7 +20,7 @@ import java.util.stream.Stream;
 /** The tool for the rules that apply. */
 final class RuleTools {
 
-    private static final String NAME = "get_rules";
+    static final String NAME = "get_rules";
 
     static final Tool GET_RULES = new Tool(NAME,
             "Get the rules that a person approved for this project. Call it before you start work, and again when you "
@@ -36,7 +36,8 @@ final class RuleTools {
     private RuleTools() {}
 
     private static String rules(ProjectDesk desk, Map<String, Object> sent) {
-        var applying = desk.rulesFor(new Work(Tools.list(sent, "kinds"), Tools.list(sent, "files")));
+        var work = new Work(Tools.list(sent, "kinds"), Tools.list(sent, "files"));
+        var applying = desk.rulesFor(work);
         var count = applying.rules().size();
         var head = Stream.of(
                 Stream.of(switch (count) {
@@ -44,6 +45,7 @@ final class RuleTools {
                     case 1 -> "1 approved rule applies. Follow it.";
                     default -> count + " approved rules apply. Follow them.";
                 }),
+                named(work).map(named -> "This is for the " + named + " that you named. Ask again for others."),
                 Stream.of("Kinds of work here: "
                         + (applying.kinds().isEmpty() ? "none" : sorted(applying.kinds())) + "."),
                 applying.kindsNotNamed().stream().map(RuleTools::kindsNotUsed),
@@ -51,6 +53,13 @@ final class RuleTools {
                 .flatMap(lines -> lines).collect(joining("\n"));
         return Parts.of(NAME, head, applying.rules().stream().map(RuleTools::shown).toList(),
                 (String) sent.get("more"));
+    }
+
+    /** Said also when no rule applies, so that it says nothing about rules that are left out. */
+    private static Stream<String> named(Work work) {
+        var kinds = Stream.of("kinds").filter(_ -> !work.kinds().isEmpty());
+        var files = Stream.of("files").filter(_ -> !work.files().isEmpty());
+        return Stream.concat(kinds, files).reduce((one, other) -> one + " and " + other).stream();
     }
 
     private static String kindsNotUsed(NotNamed why) {
@@ -66,10 +75,11 @@ final class RuleTools {
             case NotNamed.TooMany(var limit) -> "You sent more than " + limit + ".";
             case NotNamed.Unusable(var first, var count) -> "Kiblet cannot use " + count + " of them. Write one file "
                     + "in each entry, from the root of the repository, with / between folders and without a line "
-                    + "number, such as src/app/Main.java. It cannot have \\, *, ?, {, .. or invisible characters, "
-                    + "and at most 50 parts and 1000 characters. Nor can it have white space, a line end, a comma or "
-                    + "a semicolon: Kiblet cannot tell such an entry from several files, so no rule is missing "
-                    + "because of it. " + asSent(first, count);
+                    + "number, such as src/app/Main.java. It cannot have \\, *, ?, {, |, :, .., ... or invisible "
+                    + "characters, no quotes around it and no @ before it, and at most 50 parts and 1000 "
+                    + "characters. Nor can it have white space, a line end, a comma or a semicolon: Kiblet cannot "
+                    + "tell such an entry from several files, so no rule is missing because of it. "
+                    + asSent(first, count);
         };
     }
 

@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.stream.IntStream;
+import java.util.regex.Pattern;
 
 /**
  * The rules that apply to a {@link Work}, and what of the work could not be used. Sections 1 and 2 of the contract
@@ -27,6 +27,8 @@ public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Op
     private static final int MAX_FILES = 200;
     private static final int MAX_FILE_CHARACTERS = 1_000;
     private static final int MAX_PARTS = 50;
+    /** A place in a file, as in {@code A.java(42)}. In a pattern, {@code [0-9]} means something else. */
+    private static final Pattern PLACE = Pattern.compile("[(\\[][\\d,:-]+[)\\]]$");
     private static final int SHOWN = 3;
     private static final int SHOWN_CHARACTERS = 200;
 
@@ -89,42 +91,19 @@ public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Op
     }
 
     private static boolean isUsable(String file) {
-        if (file.codePointCount(0, file.length()) > MAX_FILE_CHARACTERS || isPattern(file) || isOnAComputer(file)
-                || holdsSeveral(file)) {
+        if (file.codePointCount(0, file.length()) > MAX_FILE_CHARACTERS || isPattern(file) || file.startsWith("~")
+                || file.indexOf(',') >= 0) {
             return false;
         }
         var path = file.endsWith("/") ? file.substring(0, file.length() - 1) : file;
-        return !namesALine(path)
+        // A pattern for *.java would miss such an entry.
+        return !PathPattern.isUnclear(path) && !PLACE.matcher(path).find()
                 && path.split("/", -1).length <= MAX_PARTS && isPathOfARule(path);
-    }
-
-    /**
-     * White space, a line end, a comma or a semicolon can part several files, and a character that nobody sees can
-     * stand at the end of a name. A pattern for {@code *.java} would miss such an entry.
-     */
-    private static boolean holdsSeveral(String file) {
-        return file.codePoints().anyMatch(character -> character == ',' || character == ';'
-                || TextRules.isInvisible(character));
-    }
-
-    /**
-     * A colon or {@code #L} before a digit, as in {@code A.java:42-50} and {@code A.java#L42}: a pattern for
-     * {@code *.java} would miss it.
-     */
-    private static boolean namesALine(String path) {
-        return IntStream.range(1, path.length()).filter(index -> Character.isDigit(path.charAt(index)))
-                .anyMatch(digit -> path.charAt(digit - 1) == ':' || path.startsWith("#L", digit - 2));
     }
 
     /** Comparing two patterns could hide a rule. A {@code \} is no separator of parts here. */
     private static boolean isPattern(String file) {
         return file.chars().anyMatch(character -> "\\*?{".indexOf(character) >= 0);
-    }
-
-    /** Such as {@code ~/a} or {@code C:/a}. That {@code /a} is one shows as an empty part. */
-    private static boolean isOnAComputer(String file) {
-        return file.startsWith("~")
-                || file.length() > 1 && file.charAt(1) == ':' && Character.isLetter(file.charAt(0));
     }
 
     /** Whether the core accepts it as a path of a rule: no empty part, {@code .} or {@code ..}, no such character. */

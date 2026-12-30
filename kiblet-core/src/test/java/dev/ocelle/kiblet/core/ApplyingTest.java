@@ -79,7 +79,8 @@ class ApplyingTest {
         var parts = "a/".repeat(50);
         var long1001 = "a".repeat(1_001);
         var bad = List.of("", "/", "/a", "a//b", "a//", ".", "./a", "a/..", "a\\b", "src/*.c", "a?.c", "a/{b",
-                "~", "~/a", "C:/a", "c:a", parts + "a", long1001, "a\u0000b", "a\rb", "a\u202Eb",
+                "~", "~/a", "C:/a", "c:a", "https://git.example/a.c", "src/...", ".../a",
+                parts + "a", long1001, "a\u0000b", "a\rb", "a\u202Eb",
                 "a\u200D\u200D\u200Db", "   ", "a\uD800");
 
         for (var file : bad) {
@@ -94,7 +95,21 @@ class ApplyingTest {
         rule("java", "", "src/*.java");
         var bad = List.of(" src/A.java", "src/A.java ", "\tsrc/A.java", "src/A.java\n", "src/A.java\u00A0",
                 "src/A.java /", "src/A.java:42", "src/A.java:42:7", "src/A.java:7/", "src/A.java:42-50",
-                "src/A.java#L42", "src/A.java#L42-L50", "src/A.java:42,50", "src/a:42.java", "src/1:2.c");
+                "src/A.java#L42", "src/A.java#L42-L50", "src/A.java:42,50", "src/a:42.java", "src/1:2.c",
+                "src/A.java:L42", "src/A.java:foo", "src/A.java::foo", "src/A.java:", "src/A.java#42",
+                "src/A.java#l42", "src/A.java(42)", "src/A.java(42:7)", "src/A.java(42-50)", "src/A.java[42]",
+                "src/A.java(42)/");
+
+        for (var file : bad) {
+            assertApplying(NONE, List.of(file), Optional.empty(), unusable(1, file), "java");
+        }
+    }
+
+    @Test
+    void aFileWithSomethingAroundItOrBeforeItCannotBeUsed() {
+        rule("java", "", "src/*.java");
+        var bad = List.of("@src/A.java", "\"src/A.java\"", "'src/A.java'", "`src/A.java`", "'src/A.java",
+                "src/A.java'", "file:src/A.java");
 
         for (var file : bad) {
             assertApplying(NONE, List.of(file), Optional.empty(), unusable(1, file), "java");
@@ -108,6 +123,7 @@ class ApplyingTest {
         var bad = List.of("src/A.java\ndocs/a.md", "src/A.java\r\ndocs/a.md", "src/A.java\tdocs/a.md",
                 "src/A.java, docs/a.md", "src/A.java,\u00A0docs/a.md", "src/A.java,docs/a.md", "src/A.java;docs/a.md",
                 "src/A.java docs/a.md", "src/A.java\u00A0docs/a.md", "src/A.java\u3000docs/a.md", "My Docs/a.md",
+                "src/A.java|docs/a.md", "src/A.java:docs/a.md",
                 "src/A.java\u200B", "src/A.java\u200D",
                 "src/A.java\uFE0F", "src/A\u200Cb.java",
                 // These draw nothing, although Unicode calls them neither space nor ignorable.
@@ -122,9 +138,9 @@ class ApplyingTest {
     void aSignThatNamesNoLineCanBeUsed() {
         rule("java", "", "src/*.java");
 
-        assertApplying(NONE, List.of("src/a:b.java"), Optional.empty(), Optional.empty(), "java");
-        for (var file : List.of("src/42", "42", "src/a:", "src/C#/Lines.cs", "src/L42", "src/#42", "L42",
-                "#L", "4#L/2")) {
+        for (var file : List.of("src/42", "42", "src/C#/Lines.cs", "src/L42", "L42", "#L", "4#L/2", "src/#a",
+                "src/(42)/a.c", "src/f(x)", "src/()", "it's/a.c", "app/(group)/[id]/page.tsx",
+                "packages/@scope/x.ts")) {
             assertApplying(NONE, List.of(file, "src/A.java"), Optional.empty(), Optional.empty(), "java");
         }
     }
@@ -133,7 +149,7 @@ class ApplyingTest {
     void theFilesAtTheEdgeCanBeUsed() {
         rule("docs only", "", "docs/**");
         var fine = List.of("src/a.c", "src/", "a".repeat(998) + ".c", "a/".repeat(49) + "a.c",
-                "a/".repeat(50), "\uD83D\uDE00".repeat(998) + ".c", "a~/x.c", "ab:/x.c",
+                "a/".repeat(50), "\uD83D\uDE00".repeat(998) + ".c", "a~/x.c", "a.../x.c",
                 "src/[id]/(x)}.c");
 
         for (var file : fine) {
@@ -213,6 +229,25 @@ class ApplyingTest {
         desks.yes(rule);
 
         assertGiven(List.of("build"), List.of("src/a.c"), "unknown", "elsewhere");
+    }
+
+    @Test
+    void aRuleWithOneKnownAndOneUnknownKindIsGiven() {
+        desks.yes(desks.owner.proposeRule(DeskFixture.withKinds(content("mixed", EVERYWHERE, "", ""),
+                "docs", "tests")));
+
+        assertGiven(List.of("build"), List.of("src/a.c"), "mixed");
+    }
+
+    @Test
+    void aPathThatCanBeSeveralPatternsHidesNoRule() {
+        rule("lines", "", "*.java\n*.kt");
+        rule("spaces", "", "src/** lib/**");
+        rule("semicolon", "", "src/**;lib/**");
+        rule("go", "", "src/...");
+        rule("one", "", "src/**");
+
+        assertGiven(NONE, List.of("lib/A.kt"), "lines", "spaces", "semicolon", "go");
     }
 
     @Test

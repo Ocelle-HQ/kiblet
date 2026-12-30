@@ -111,10 +111,10 @@ final class Tools {
                 return new Answer(Words.of(refused.reason()), true);
             } catch (StoreFailed failure) {
                 LOG.error("The storage failed at {}", name, failure);
-                return new Answer(failure.outcomeUnknown() ? Words.outcomeUnknown(name) : Words.NOTHING_STORED, true);
+                return new Answer(Words.storeFailed(name, failure.outcomeUnknown()), true);
             } catch (RuntimeException failure) {
                 LOG.error("The tool {} failed", name, failure);
-                return new Answer(Words.FAILED, true);
+                return new Answer(Words.failed(name), true);
             }
         }
 

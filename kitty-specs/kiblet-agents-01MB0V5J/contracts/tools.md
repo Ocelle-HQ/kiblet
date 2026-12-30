@@ -30,7 +30,7 @@ Descriptions, first sentences (the rest is settled in the implementation within 
   `files`: Files that you will read or change, from the root of the repository, without line numbers. End a folder with `/`.
 - `waiting_records`: List what is new in this project's decision records and may need a rule. With `report` you get one of them.
 - `record_done`: Say that you proposed everything that this report needs, or that it needs nothing.
-- `propose_rule`: Propose a rule, for example from a decision record. A person must approve it before it counts; do not wait for that. Sending the same proposal again is safe. A new version is the whole rule: what you leave out is gone.
+- `propose_rule`: Propose a rule, for example from a decision record. A person must approve it before it counts; do not wait for that. Sending the same proposal again is safe. A new version is the whole rule: what you leave out is gone. The priority is only an order: P0 comes before P2, and both must be followed.
 - `get_proposals`: See what became of the rules proposed for this project. No need to check back while you work.
 
 ## 3. Answers
@@ -48,6 +48,7 @@ For kinds: server
 Source: https://git.example/acme/shop/blob/4f2a/docs/adr/0007-money.md
 ```
 
+- **For what.** If kinds or files were sent, the second line is `This is for the kinds and files that you named. Ask again for others.`, or only `kinds` or only `files`. It is there also when no rule applies, or when they could not be used, so it says nothing about rules that are left out.
 - **A rule** shows, when it has them, in this order: `For all projects.`, `For kinds:`, `For paths:`, `Source:`, `Replaces version <id>` (or `Replaces a part of version <id>: <part>`), `Contradicts rule <id>`.
 - **Parts.** Entries are put into a part until the next one would pass 20,000 characters, or less if the text before the part is long, so that the answer stays within 24,000; the first always goes in. The last of several parts says `Entries 15 to 31 of 31.` If something is left: `Entries 1 to 14 of 31. NOT COMPLETE: call get_rules again with the same arguments and more="14-9f2c41d07be3a856".` The value is the number of entries given and the first 16 digits of the SHA-256 of the text of all entries, exactly as they would be shown now. Kinds and paths are shown sorted. If it does not fit: `This has changed since your last call, or the arguments are different. Here is the beginning again.`
 - **Unclear.** After a decision that a person let count: `A person said that decision 2 counts, although this was not clear:` and for each reason its kind in fixed words. The sentence follows, quoted, with `ADR-12 says:` before it. `Look whether a part is replaced before you propose a rule.` comes once, at the end. These lines are entries like all others, so they count for the size of a part.
@@ -71,7 +72,8 @@ Source: https://git.example/acme/shop/blob/4f2a/docs/adr/0007-money.md
 | Wrong or unknown argument | a tool error with the words of the SDK's check, cut after 500 characters; it names only what was sent and the tool's own arguments |
 | A `Reason` of the core | tool error: what is wrong and what to do, for each reason by a `switch` without a default, so that a new reason does not compile until it has words |
 | The limit | tool error: which limit, when the next is possible (UTC), and not to mark an unfinished report as done |
-| Store failed, nothing stored | `Kiblet could not do this. Nothing was stored. Try again later.` |
-| Store failed, outcome unknown | `Kiblet could not confirm this. Send the same proposal again later: it will not be stored twice.` For `record_done`: `Kiblet could not confirm this. Call record_done again later with the same values: that is safe.` |
+| `get_rules` failed, whatever the cause | `Kiblet could not do this. No rules were given. Try again in a minute. If it fails again, tell a person, and do not work without the rules.` The cause is only in the log |
+| Another tool: store failed, nothing stored | `Kiblet could not do this. Nothing was stored. Try again later.` |
+| Another tool: store failed, outcome unknown | `Kiblet could not confirm this. Send the same proposal again later: it will not be stored twice.` For `record_done`: `Kiblet could not confirm this. Call record_done again later with the same values: that is safe.` |
 | Another method than POST, another content | 405 and 415 of the access mission; the address declares `application/json` |
-| Anything else thrown by a tool | `Kiblet could not do this.` The cause is only in the log |
+| Anything else thrown by another tool | `Kiblet could not do this.` The cause is only in the log |
