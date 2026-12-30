@@ -1,0 +1,53 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-30T14:39:28.918704Z",
+      "decision_id": "01MB3P8K4PT0V3BJRMF1CJMC5M",
+      "final_answer": "Option 1: the same case is the same piece of work and the same place, both written the same, in the same project and for the same version of the rule. A yes for a file in pull request 42 does not count for the same file in pull request 50.",
+      "input_key": "same-case",
+      "mission_id": "01MB3P6E280MECTFGTYNS93BC2",
+      "mission_slug": "kiblet-exceptions-01MB3P6E",
+      "opened_by": "cli",
+      "options": [
+        "Same piece of work and same place, both written the same",
+        "Only the same place",
+        "Kiblet compares nothing; the agent decides"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "When are two cases the same case, so that a yes counts?",
+      "rationale": null,
+      "resolved_at": "2026-12-30T14:41:42.589998Z",
+      "resolved_by": null,
+      "slot_key": "same-case",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-30T14:48:42.319091Z",
+      "decision_id": "01MB3PSFJFVV75V0920CB11KKH",
+      "final_answer": "Only what the request describes. Set by the orchestrator of the programme, not by the operator, who is told and can still turn it. A second, different break of the same rule in the same work and place gets a request and an answer of its own.",
+      "input_key": "yes_covers",
+      "mission_id": "01MB3P6E280MECTFGTYNS93BC2",
+      "mission_slug": "kiblet-exceptions-01MB3P6E",
+      "opened_by": "cli",
+      "options": [
+        "Only what the request describes, as the agent reads it (recommended)",
+        "Every break of this rule at this place in this work"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Does a yes also cover another break of the same rule at the same place in the same work?",
+      "rationale": null,
+      "resolved_at": "2026-12-30T14:53:27.668777Z",
+      "resolved_by": null,
+      "slot_key": "plan.exceptions.what-a-yes-covers",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MB3P6E280MECTFGTYNS93BC2",
+  "version": 1
+}
