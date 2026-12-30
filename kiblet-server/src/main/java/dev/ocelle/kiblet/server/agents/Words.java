@@ -95,6 +95,8 @@ final class Words {
             case Reason.RecordChanged _ -> "The record has changed since. Call waiting_records for the list as it is "
                     + "now.";
             case Reason.QuestionAnswered _ -> "A person has answered this question already. There is nothing to do.";
+            case Reason.VersionExists _ -> "There is a version with this identifier already." + ONLY_A_PERSON;
+            case Reason.NeedsSeparateYes _ -> "This needs a yes of its own for public projects." + ONLY_A_PERSON;
         };
     }
 

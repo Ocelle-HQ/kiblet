@@ -50,7 +50,7 @@ class WordsTest {
             new Reason.UnknownReport(new EntryId(new UUID(0, 0xbad))),
             new Reason.UnknownSource(new SourceKey("hidden", "hidden", "hidden", "hidden", Optional.empty())),
             new Reason.UnknownQuestion(new QuestionId(new UUID(0, 0xbad))), new Reason.RecordChanged(),
-            new Reason.QuestionAnswered(ANSWER));
+            new Reason.QuestionAnswered(ANSWER), new Reason.VersionExists(HIDDEN), new Reason.NeedsSeparateYes());
 
     @Test
     void everyReasonHasASentenceThatHoldsNothingHidden() {

@@ -108,6 +108,9 @@ class ValuesTest {
     void nothingMayBeMissing() {
         var id = new UUID(0, 3);
         var content = content(null, Set.of(), Set.of(), List.of());
+        var version = new Version(VERSION, 1, content, PERSON, AT, Optional.empty(), State.WAITING,
+                Optional.empty(), Optional.empty());
+        var given = new GivenRule(RULE, VERSION, 1, content);
 
         assertMissing(() -> new Identity(null, Identity.Kind.PERSON), () -> new Identity("a", null),
                 () -> new Owner(null),
@@ -152,7 +155,16 @@ class ValuesTest {
                 () -> new Reason.AlreadyAnswered(new Answer(true, PERSON, AT), null),
                 () -> new Reason.NotNewest(null), () -> new Reason.UnknownReport(null),
                 () -> new Reason.UnknownSource(null), () -> new Reason.UnknownQuestion(null),
-                () -> new Reason.QuestionAnswered(null));
+                () -> new Reason.QuestionAnswered(null), () -> new Reason.VersionExists(null),
+                () -> new Look(null, version, Optional.empty(), List.of(), List.of(), List.of()),
+                () -> new Look(RULE, null, Optional.empty(), List.of(), List.of(), List.of()),
+                () -> new Look(RULE, version, null, List.of(), List.of(), List.of()),
+                () -> new Look(RULE, version, Optional.empty(), null, List.of(), List.of()),
+                () -> new Look(RULE, version, Optional.empty(), List.of(), null, List.of()),
+                () -> new Look(RULE, version, Optional.empty(), List.of(), List.of(), null),
+                () -> new Look.Named(null, version), () -> new Look.Named(RULE, null),
+                () -> new Preview(null, given, List.of()), () -> new Preview(Set.of(), null, List.of()),
+                () -> new Preview(Set.of(), given, null), () -> new Preview.LeftOut(null, true));
     }
 
     /** Table 5 of the contract: a refusal goes to a project too, so a new part needs a look first. */
@@ -172,7 +184,7 @@ class ValuesTest {
                 "ReachNotCovered(version)", "NotTheVersionInForce(inForce)", "AlreadyAnswered(answer,newest)",
                 "NotNewest(newest)", "RuleWithdrawn()", "RuleReplaced()", "AlreadyAllowed()", "UnknownReport(report)",
                 "UnknownSource(source)", "UnknownQuestion(question)", "RecordChanged()",
-                "QuestionAnswered(answer)"), reasons);
+                "QuestionAnswered(answer)", "VersionExists(version)", "NeedsSeparateYes()"), reasons);
         assertEquals("[TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, PROJECT_NAME, IDENTITY_NAME]",
                 Arrays.toString(Reason.Field.values()));
     }

@@ -54,6 +54,14 @@ class KibletTest {
                 refusal(() -> kiblet().forOwner(new Identity(" ", Identity.Kind.PERSON))));
     }
 
+    /** Otherwise the first change would fail, long after the mistake. */
+    @Test
+    void aDeskNeedsItsLastQuestion() {
+        var kiblet = kiblet();
+
+        assertThrows(NullPointerException.class, () -> kiblet.forOwner(ALICE, null));
+    }
+
     @Test
     void anEntryHasTheTimeInMillisecondsTheIdentityAndTheAsker() {
         var byProject = desks.apple.proposeRule(content("a", IN_APPLE));

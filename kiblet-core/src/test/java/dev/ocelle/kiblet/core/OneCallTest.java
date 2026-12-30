@@ -49,13 +49,16 @@ class OneCallTest {
 
     @Test
     void everyQuestionIsOneAsk() {
-        var rule = others.inForce("a", IN_APPLE).rule();
+        var inForce = others.inForce("a", IN_APPLE);
+        var rule = inForce.rule();
 
         assertCalls("1 asks, 0 changes", owner::projects);
         assertCalls("1 asks, 0 changes", owner::rulesInForce);
         assertCalls("1 asks, 0 changes", owner::waitingProposals);
         assertCalls("1 asks, 0 changes", owner::rules);
         assertCalls("1 asks, 0 changes", () -> owner.rule(rule));
+        assertCalls("1 asks, 0 changes", () -> owner.look(inForce.version()));
+        assertCalls("1 asks, 0 changes", () -> owner.preview(inForce.version()));
         assertCalls("1 asks, 0 changes", owner::history);
         assertCalls("1 asks, 0 changes", apple::project);
         assertCalls("1 asks, 0 changes", apple::rules);
@@ -80,6 +83,12 @@ class OneCallTest {
         assertCalls("0 asks, 1 changes", () -> owner.proposeVersion(inForce.rule(), content("e", IN_APPLE)));
         assertCalls("0 asks, 1 changes", () -> owner.yes(waiting));
         assertCalls("0 asks, 1 changes", () -> owner.no(rejected));
+        assertCalls("0 asks, 1 changes", () -> owner.no(List.of(waiting, rejected)));
+        assertCalls("0 asks, 1 changes", () -> owner.writeAndApprove(new VersionId(new UUID(8, 1)), Optional.empty(),
+                Optional.empty(), content("w", IN_APPLE), false));
+        others.setPublic(APPLE, true);
+        var shown = others.owner.proposeRule(content("s", IN_APPLE)).version();
+        assertCalls("0 asks, 1 changes", () -> owner.yes(shown, true));
         assertCalls("0 asks, 1 changes", () -> owner.allowInPublic(inForce.version()));
         assertCalls("0 asks, 1 changes", () -> owner.withdraw(inForce.version()));
         assertCalls("0 asks, 1 changes", () -> apple.proposeRule(content("f", IN_APPLE)));
@@ -118,6 +127,12 @@ class OneCallTest {
     void textIsCheckedBeforeTheStoreIsCalled() {
         assertCalls("0 asks, 0 changes", () -> assertThrows(Refused.class,
                 () -> owner.proposeRule(content(" ", IN_APPLE))));
+        var version = new VersionId(new UUID(8, 1));
+        Optional<RuleId> aNewRule = Optional.empty();
+        Optional<VersionId> nothingSeen = Optional.empty();
+        var blank = content(" ", IN_APPLE);
+        assertCalls("0 asks, 0 changes", () -> assertThrows(Refused.class,
+                () -> owner.writeAndApprove(version, aNewRule, nothingSeen, blank, false)));
         assertCalls("0 asks, 0 changes", () -> assertThrows(Refused.class,
                 () -> apple.proposeRule(content(" ", IN_APPLE))));
     }

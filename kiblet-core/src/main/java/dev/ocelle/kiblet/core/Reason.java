@@ -154,4 +154,12 @@ public sealed interface Reason {
             requireNonNull(answer);
         }
     }
+
+    record VersionExists(VersionId version) implements Reason {
+        public VersionExists {
+            requireNonNull(version);
+        }
+    }
+
+    record NeedsSeparateYes() implements Reason {}
 }
