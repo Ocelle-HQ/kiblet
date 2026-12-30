@@ -22,7 +22,7 @@ final class StoreHealth implements HealthIndicator {
     private static final Duration KEPT = Duration.ofSeconds(10);
     private static final Duration HANGS = Duration.ofSeconds(60);
     /** Who asks may give up early. */
-    private static final Duration PATIENCE = Duration.ofSeconds(3);
+    private static final Duration USUAL_PATIENCE = Duration.ofSeconds(3);
 
     private final Runnable check;
     private final Duration patience;
@@ -38,7 +38,7 @@ final class StoreHealth implements HealthIndicator {
         this(() -> {
             kiblet.checkStore();
             access.owner();
-        }, clock, PATIENCE);
+        }, clock, USUAL_PATIENCE);
     }
 
     /** @param patience how long a request waits for the check that it began, before it gets the last answer */

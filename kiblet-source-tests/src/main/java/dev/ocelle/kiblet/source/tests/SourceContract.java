@@ -57,7 +57,24 @@ public abstract class SourceContract {
 
         String path();
 
-        record File(String path, byte[] content) implements Given {}
+        /** Two files are equal if their bytes are. */
+        record File(String path, byte[] content) implements Given {
+
+            @Override
+            public boolean equals(Object other) {
+                return other instanceof File file && path.equals(file.path) && Arrays.equals(content, file.content);
+            }
+
+            @Override
+            public int hashCode() {
+                return 31 * path.hashCode() + Arrays.hashCode(content);
+            }
+
+            @Override
+            public String toString() {
+                return "File[path=" + path + ", " + content.length + " bytes]";
+            }
+        }
 
         record SymbolicLink(String path, String target) implements Given {}
 

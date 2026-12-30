@@ -174,10 +174,7 @@ final class StoreAdapters {
         } catch (Throwable e) {
             throw new AdapterRefused(refusal + reason(e), e);
         }
-        if (store == null) {
-            throw new AdapterRefused(refusal + "it gave none.");
-        }
-        return store;
+        return Optional.ofNullable(store).orElseThrow(() -> new AdapterRefused(refusal + "it gave none."));
     }
 
     private static String reason(Throwable thrown) {

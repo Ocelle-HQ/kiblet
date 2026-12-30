@@ -50,6 +50,7 @@ public abstract class RealPort {
     protected static final Duration TWELVE_HOURS = Duration.ofHours(12);
     protected static final ProjectId PROJECT = new ProjectId("test");
 
+    private static final Pattern CODE = Pattern.compile("\"code\":\"([^\"]*)\"");
     private static final Pattern LENGTH = Pattern.compile("(?i)\r\nContent-Length: (\\d+)\r\n");
 
     /** The whole answer as it came, without the date. */
@@ -127,7 +128,8 @@ public abstract class RealPort {
     }
 
     protected static String codeOf(Received answer) {
-        return answer.content().replaceFirst(".*\"code\":\"([^\"]*)\".*", "$1");
+        var code = CODE.matcher(answer.content());
+        return code.find() ? code.group(1) : answer.content();
     }
 
     /** @param request method and address, for example {@code GET /owner/projects} */

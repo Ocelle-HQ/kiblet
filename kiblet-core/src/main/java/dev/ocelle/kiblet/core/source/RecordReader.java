@@ -125,9 +125,10 @@ public final class RecordReader {
                 var next = i + 1 < end ? lines.get(i + 1) : "";
                 boolean goesOn = !next.isBlank() && isSpace(next.charAt(0));
                 var value = goesOn ? Optional.<String>empty() : value(trim(line.substring(after)));
-                if (fields.put(name, value) != null) {
+                if (fields.containsKey(name)) {
                     twice.add(name);
                 }
+                fields.put(name, value);
             }
         }
     }

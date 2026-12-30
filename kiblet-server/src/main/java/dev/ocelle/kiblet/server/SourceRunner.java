@@ -24,7 +24,7 @@ import org.slf4j.LoggerFactory;
  */
 final class SourceRunner implements AutoCloseable {
 
-    private static final int THREADS = 4;
+    private static final int THREAD_COUNT = 4;
     /** The most lines about files that one reading writes. */
     private static final int FILE_LINES = 20;
     /** How long closing waits for readings, after they were told to end. */
@@ -41,7 +41,7 @@ final class SourceRunner implements AutoCloseable {
     final List<Watched> sources;
     private final Runnable endReadings;
     /** It makes its threads only when there is work. */
-    final ScheduledThreadPoolExecutor threads = new ScheduledThreadPoolExecutor(THREADS,
+    final ScheduledThreadPoolExecutor threads = new ScheduledThreadPoolExecutor(THREAD_COUNT,
             Thread.ofPlatform().daemon().name("source-", 1).factory());
     volatile boolean stopping;
 
