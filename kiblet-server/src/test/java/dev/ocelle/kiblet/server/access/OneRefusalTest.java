@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
@@ -35,24 +36,26 @@ class OneRefusalTest extends RealPort {
             "/logout", "/login", "/test-without-a-door", "/actuator", "/actuator/", "/actuator/env",
             "/actuator/health/", "/actuator/health/liveness", "/actuator/health/storeHealth", "/favicon.ico");
 
-    private Received refusal() throws Exception {
-        var refusal = send("GET /agents/no-such-project");
+    private Received refusal;
+
+    @BeforeEach
+    void askForTheRefusal() throws Exception {
+        refusal = send("GET /agents/no-such-project");
         assertEquals(401, refusal.status());
-        return refusal;
     }
 
     private void assertRefused(String request, String... headers) throws Exception {
-        assertEquals(refusal(), send(request, headers), () -> request + " " + String.join(", ", headers));
+        assertEquals(refusal, send(request, headers), () -> request + " " + String.join(", ", headers));
     }
 
     @Test
     void theRefusalSaysNothing() throws Exception {
         assertEquals("{\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"code\":\"refused\"}",
-                refusal().content());
-        assertEquals("Bearer", refusal().header("WWW-Authenticate"));
-        assertEquals("application/problem+json", refusal().header("Content-Type"));
-        assertEquals(null, refusal().header("Set-Cookie"));
-        assertEquals(null, refusal().header("Vary"));
+                refusal.content());
+        assertEquals("Bearer", refusal.header("WWW-Authenticate"));
+        assertEquals("application/problem+json", refusal.header("Content-Type"));
+        assertEquals(null, refusal.header("Set-Cookie"));
+        assertEquals(null, refusal.header("Vary"));
     }
 
     /** What opens the doors, so that the other tests are not refused for another reason. */
@@ -150,7 +153,7 @@ class OneRefusalTest extends RealPort {
         assertRefused("TRACE /owner/test/asker", bearer(signIn()));
         assertRefused("TRACE /agents/test", bearer(key("test")));
         var head = send("HEAD /owner/test/asker");
-        assertEquals(refusal().head(), head.head());
+        assertEquals(refusal.head(), head.head());
     }
 
     /** These ask for another method than the one that the rule saw. */
@@ -175,7 +178,7 @@ class OneRefusalTest extends RealPort {
                 "/agents/test/..;/other", "/agents/test%00")) {
             var answer = send("GET " + address, key);
             // What Tomcat cannot read at all has a page of its own, the same without a key.
-            var expected = answer.status() == 400 ? send("GET " + address) : refusal();
+            var expected = answer.status() == 400 ? send("GET " + address) : refusal;
             assertEquals(expected, answer, address);
         }
         for (var address : List.of("/%6fwner/test/asker", "/owner/%74est/asker", "/owner//test/asker",
@@ -211,12 +214,12 @@ class OneRefusalTest extends RealPort {
         for (var method : List.of("POST", "PUT", "PATCH", "DELETE")) {
             for (var header : List.of("X-Test: 1", bearer(Secrets.newKey()), bearer(key("other")))) {
                 for (var address : List.of("/owner/test/content", "/agents/test/test/content", "/unknown")) {
-                    assertEquals(refusal(), sendWith("a=%zz&%=&_csrf=%", method + " " + address, form, header));
-                    assertEquals(refusal(), sendWith("{\"broken", method + " " + address,
+                    assertEquals(refusal, sendWith("a=%zz&%=&_csrf=%", method + " " + address, form, header));
+                    assertEquals(refusal, sendWith("{\"broken", method + " " + address,
                             "Content-Type: application/json", header));
                     // The rest of the content never comes. Whoever waits for it runs into the limit of the test.
-                    assertEquals(refusal(), send(method + " " + address, form, header, "Content-Length: 50"));
-                    assertEquals(refusal(), send(method + " " + address,
+                    assertEquals(refusal, send(method + " " + address, form, header, "Content-Length: 50"));
+                    assertEquals(refusal, send(method + " " + address,
                             "Content-Type: multipart/form-data; boundary=x", header, "Content-Length: 50"));
                 }
             }

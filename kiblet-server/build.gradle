@@ -33,7 +33,7 @@ tasks.named('test') {
     // The tests also open the database in their own process.
     // Many short starts: the second compiler of Java costs more than it saves.
     jvmArgs '--enable-native-access=ALL-UNNAMED', '-XX:TieredStopAtLevel=1'
-    // Only a class that asks for it runs its tests side by side: AdapterJarTest starts one server for each.
+    // Only a class that asks for it runs its tests side by side: those of the packaged jar, which start servers.
     systemProperty 'junit.jupiter.execution.parallel.enabled', 'true'
     systemProperty 'junit.jupiter.execution.parallel.config.strategy', 'fixed'
     systemProperty 'junit.jupiter.execution.parallel.config.fixed.parallelism', '4'

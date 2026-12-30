@@ -51,10 +51,14 @@ class AccessCrashTest {
         }
     }
 
+    /**
+     * Two changes with more than one statement, and one with a check in it. {@link SqliteAccessStoreTest} shows for
+     * every change that it is one transaction, and the kills show what SQLite makes of one.
+     */
     @Test
     void aKillAtAnyWriteOrAroundTheCommitLeavesTheChangeWholeOrNotAtAll() throws Exception {
         var kills = new ArrayList<Kill>();
-        for (var change : AccessChange.values()) {
+        for (var change : List.of(AccessChange.NEW_PASSWORD, AccessChange.ADD_SIGN_IN, AccessChange.ADD_KEY)) {
             kills.addAll(killsIn(change));
         }
         ChildProcess.forEach(kills.size(), index -> {

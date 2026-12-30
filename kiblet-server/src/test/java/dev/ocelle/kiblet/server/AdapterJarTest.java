@@ -98,10 +98,17 @@ class AdapterJarTest {
         assertFalse(output.contains(SECRET), output);
     }
 
+    /** A virtual thread that dies without memory ends nothing else: it serves one request, and the others go on. */
     @Test
-    void theNamedAdapterIsUsed() throws Exception {
+    void theNamedAdapterIsUsedAlsoWhenAVirtualThreadOfItDies() throws Exception {
         var place = new Place();
-        acme().writeTo(place.adapters.resolve("acme.jar"));
+        new AdapterJar(temp).adapter(ACME, NAMED_ACME, """
+                try {
+                    Thread.ofVirtual().start(() -> { throw new OutOfMemoryError("made up"); }).join();
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                """ + AdapterJar.OPENS).writeTo(place.adapters.resolve("acme.jar"));
 
         var output = place.starts(Map.of(), "--kiblet.adapters=adapters", "--kiblet.store=acme");
 
@@ -176,21 +183,6 @@ class AdapterJarTest {
         assertEquals(1, ended.code(), ended.output());
         assertTrue(ended.output().contains("Java has too little memory, and a thread of the server died."),
                 ended.output());
-    }
-
-    /** It serves one request, and the others go on. */
-    @Test
-    void aVirtualThreadThatDiesWithoutMemoryEndsNothingElse() throws Exception {
-        var place = new Place();
-        new AdapterJar(temp).adapter(ACME, NAMED_ACME, """
-                try {
-                    Thread.ofVirtual().start(() -> { throw new OutOfMemoryError("made up"); }).join();
-                } catch (InterruptedException e) {
-                    throw new IllegalStateException(e);
-                }
-                """ + AdapterJar.OPENS).writeTo(place.adapters.resolve("acme.jar"));
-
-        assertUses("acme", place.starts(Map.of("KIBLET_ADAPTERS", "adapters", "KIBLET_STORE", "acme")));
     }
 
     @Test

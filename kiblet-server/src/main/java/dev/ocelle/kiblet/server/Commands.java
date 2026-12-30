@@ -37,7 +37,7 @@ final class Commands {
 
     private final Terminal terminal;
     private final LongSupplier account;
-    final Passwords passwords;
+    private final Passwords passwords;
 
     /** {@code account} is the number of the account that runs this process. It is asked only on POSIX. */
     Commands(Terminal terminal, LongSupplier account, Passwords passwords) {

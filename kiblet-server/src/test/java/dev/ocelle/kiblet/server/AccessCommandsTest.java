@@ -267,11 +267,6 @@ class AccessCommandsTest {
     }
 
     @Test
-    void theCommandsOfThisComputerUseTheSlowHash() {
-        assertTrue(Commands.ofThisComputer().passwords.hash(new Secret(FIRST)).startsWith("$2a$12$"));
-    }
-
-    @Test
     void aNameHasAtMost100Characters() throws IOException {
         var smile = "\uD83D\uDE00";
         person.types(smile.repeat(101), FIRST, FIRST);

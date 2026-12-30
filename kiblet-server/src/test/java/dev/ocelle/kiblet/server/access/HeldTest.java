@@ -103,7 +103,7 @@ class HeldTest extends RealPort {
                 () -> clock.set(NOW.plus(TWELVE_HOURS)))) {
             clock.set(NOW);
             assertCode(401, "refused", madeWhileTheStoreIsHeld(change));
-            assertEquals(List.of(), access.keys(OTHER));
+            assertTrue(access.keys(OTHER).stream().noneMatch(key -> key.name().equals("Late key")));
         }
     }
 

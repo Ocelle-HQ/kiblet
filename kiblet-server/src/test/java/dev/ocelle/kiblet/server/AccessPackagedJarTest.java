@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.server.PackagedServer.Typed;
+import dev.ocelle.kiblet.store.sqlite.SqliteAccessStore;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
@@ -26,9 +27,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /** The owner, the commands on a real terminal and a restore, with the packaged jar. Few starts, as each costs time. */
 @EnabledOnOs(OS.LINUX)
+@Execution(ExecutionMode.CONCURRENT)
 class AccessPackagedJarTest {
 
     private static final Map<String, String> UTF_8 = Map.of("LC_ALL", "C.UTF-8");
@@ -90,6 +94,8 @@ class AccessPackagedJarTest {
         assertEquals(0, made.code(), made.output());
         assertTrue(made.output().contains("The owner account is made: " + accessFile), made.output());
         assertFalse(made.output().contains(FIRST), made.output());
+        var hash = SqliteAccessStore.open(accessFile).owner().orElseThrow().passwordHash();
+        assertTrue(hash.startsWith("$2a$12$"), "the slow hash: " + hash);
 
         var owner = secret(signIn(port, FIRST), "signIn");
         assertEquals(201, call(port, "POST /owner/projects", owner,

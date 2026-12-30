@@ -10,6 +10,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.SimpleCommandLinePropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -145,6 +148,36 @@ class ProxyTest extends RealPort {
     void aBrokenPlaceholderIsNamedButNotShown() {
         assertEquals("The setting kiblet.proxies has a ${...} in its value that cannot be replaced.",
                 assertThrows(BadSetting.class, () -> proxies("made-up-${nothing}")).getMessage());
+    }
+
+    /** With the settings as the server has them: from its command line, and by every spelling of a name. */
+    private static Proxies started(String... arguments) {
+        var settings = new StandardEnvironment();
+        settings.getPropertySources().addFirst(new SimpleCommandLinePropertySource(arguments));
+        ConfigurationPropertySources.attach(settings);
+        return new Proxies(settings);
+    }
+
+    /** Each of them would put what a visitor wrote in the place of its address. */
+    @ParameterizedTest
+    @ValueSource(strings = {"--server.tomcat.remoteip.remote-ip-header=X-Forwarded-For",
+            "--server.tomcat.remoteip.remoteIpHeader=X-Forwarded-For",
+            "--server.tomcat.remoteip.protocol-header=X-Forwarded-Proto", "--server.forward-headers-strategy=native",
+            "--server.forward-headers-strategy=FRAMEWORK", "--server.forward-headers-strategy="})
+    void anotherReaderOfForwardedAddressesStopsTheStart(String setting) {
+        started("--server.forward-headers-strategy=none");
+
+        assertEquals("The settings server.tomcat.remoteip.* and server.forward-headers-strategy cannot be used with "
+                + "Kiblet. Name your proxies in kiblet.proxies instead.",
+                assertThrows(BadSetting.class, () -> started(setting)).getMessage());
+    }
+
+    /** The value can be a secret, so it is not shown. */
+    @ParameterizedTest
+    @ValueSource(strings = {"server.tomcat.remoteip.remote-ip-header", "server.tomcat.remoteip.protocol-header"})
+    void aBrokenPlaceholderInASettingOfTomcatIsNamedButNotShown(String setting) {
+        assertEquals("The setting " + setting + " has a ${...} in its value that cannot be replaced.",
+                assertThrows(BadSetting.class, () -> started("--" + setting + "=made-up-${nothing}")).getMessage());
     }
 
     // On the real server

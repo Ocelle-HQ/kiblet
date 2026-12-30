@@ -10,6 +10,7 @@ import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.server.access.Passwords;
 import dev.ocelle.kiblet.server.access.RealPort;
 import dev.ocelle.kiblet.server.access.Secret;
+import dev.ocelle.kiblet.server.access.Secrets;
 import dev.ocelle.kiblet.server.access.TestAddresses;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.AfterAll;
@@ -48,10 +50,11 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 /**
  * Every address with good and broken requests and both commands, with the whole log at {@code TRACE}. Then no
- * password, key or sign-in is in the log, in an answer, in a file of either store or in a backup.
+ * password, key or sign-in is in the log, in an answer, in a file of either store or in a backup. Also, the server
+ * takes itself for one in a cloud.
  */
 @TestPropertySource(properties = {"logging.level.root=TRACE", "spring.mvc.log-request-details=true",
-        "kiblet.origins=https://app.example"})
+        "spring.main.cloud-platform=kubernetes", "kiblet.origins=https://app.example"})
 @ExtendWith(OutputCaptureExtension.class)
 @EnabledOnOs(OS.LINUX)
 class NoReadableSecretTest extends RealPort {
@@ -115,15 +118,26 @@ class NoReadableSecretTest extends RealPort {
         places.put("the backup, unpacked", unpacked);
         assertEquals(List.of(), found(places, secrets));
 
-        // A backup holds nothing of the access file, also not in a form that is no secret.
-        var account = access.owner().orElseThrow();
-        var stored = new ArrayList<>(List.of(account.passwordHash()));
+        // The log and a backup hold nothing of the access file, also not in a form that is no secret.
+        var stored = new ArrayList<>(List.of(HASH, access.owner().orElseThrow().passwordHash()));
+        secrets.stream().filter(secret -> secret.startsWith("kiblet_"))
+                .forEach(secret -> stored.add(Secrets.fingerprint(new Secret(secret)).value()));
+        assertTrue(stored.size() > 3, "no sign-in or key to look for");
         access.signIns().forEach(signIn -> stored.add(signIn.fingerprint().value()));
         access.keys(new ProjectId(MADE)).forEach(key -> stored.add(key.fingerprint().value()));
-        assertTrue(stored.size() > 2, "no sign-in or key to look for");
-        assertEquals(List.of(), found(Map.of("the backup", unpacked), stored));
+        assertEquals(List.of(), found(Map.of("the backup", unpacked, "the log", places.get("the log")), stored));
 
         theSearchFindsWhatIsPlanted();
+    }
+
+    /** Spring Boot would switch it on by itself in a cloud, and trust every private network. */
+    @Test
+    void nobodyCanInventAnAddress() throws Exception {
+        // The other test sets another password.
+        access.newPassword(HASH, NOW);
+
+        assertEquals("127.0.0.1", send("GET /owner/test/visitor", bearer(signIn()), "X-Forwarded-For: 192.0.2.7")
+                .content());
     }
 
     private void theSearchFindsWhatIsPlanted() throws IOException {
@@ -170,7 +184,10 @@ class NoReadableSecretTest extends RealPort {
         assertOk(200, send("GET /actuator/health"));
     }
 
-    /** Each address of the server, so that a new one is looked at without a change here. */
+    /**
+     * Each address of the server, so that a new one is looked at without a change here. No real one reads a form or
+     * cookies, so three of the addresses for tests are with them.
+     */
     private void everyAddressWithBrokenRequests() throws IOException {
         var signedIn = signIn(NEW_PASSWORD, "");
         var key = new Secret(secrets.get(secrets.size() - 2));
@@ -180,17 +197,20 @@ class NoReadableSecretTest extends RealPort {
                         .flatMap(method -> mapping.getKey().getPatternValues().stream()
                                 .map(path -> method + " " + path.replace("{project}", MADE)
                                         .replaceAll("\\{\\w+}", UUID.randomUUID().toString()))))
-                .sorted().toList();
+                .sorted().collect(Collectors.toCollection(ArrayList::new));
         assertTrue(requests.size() >= 13, requests.toString());
+        requests.addAll(List.of("POST /owner/test/content", "POST /owner/test/form", "GET /owner/test/cookies"));
         var content = "{\"password\":\"" + NEW_PASSWORD + "\",\"app\":\"App\",\"earlier\":\"" + signedIn.text()
                 + "\",\"name\":\"" + key.text() + "\"";
-        var form = "password=" + NEW_PASSWORD + "&earlier=" + signedIn.text();
+        var form = "secret=" + NEW_PASSWORD + "&earlier=" + signedIn.text();
         var multipart = "--x\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\n" + NEW_PASSWORD
                 + "\r\n--x--";
         var basic = "Authorization: Basic " + Base64.getEncoder().encodeToString(bytes("owner:" + NEW_PASSWORD));
         for (var request : requests) {
             for (var asker : List.of(bearer(signedIn), bearer(key))) {
                 answer(sendWith(content, request, asker, JSON));
+                answer(sendWith("{\"password\":" + NEW_PASSWORD, request, asker, JSON));
+                answer(sendWith("{\"number\":\"" + NEW_PASSWORD + "\"}", request, asker, JSON));
                 answer(sendWith("[" + content + "}]", request, asker, JSON));
                 answer(sendWith(content + ",\"end\":\"" + NEW_PASSWORD + "\",\"kinds\":\"" + key.text() + "\"}",
                         request, asker, JSON));
@@ -203,6 +223,8 @@ class NoReadableSecretTest extends RealPort {
                 answer(send(request, asker.replace(":", " :")));
                 answer(send(request, asker + "\u0001"));
                 answer(send(request, asker, asker));
+                answer(send(request, asker, "Connection: Upgrade, HTTP2-Settings", "Upgrade: h2c",
+                        "HTTP2-Settings: AAMAAABkAAQAAP__"));
                 answer(send(request, asker, "Origin: https://other.example"));
             }
             answer(sendWith(content + "}", request, basic, JSON));

@@ -21,8 +21,6 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -131,37 +129,17 @@ class AccessConfigurationTest {
         assertRefused(output, "all in small letters, and nothing after them.", "--kiblet.origins=*");
     }
 
+    /** {@code ProxyTest} has the other refusals of proxies. */
     @Test
     void aWrongProxyStopsTheStart(CapturedOutput output) {
         assertRefused(output, "or a network of them, for example 192.0.2.0/24.", "--kiblet.proxies=10.1/16");
     }
 
-    /** Each of them would put what a visitor wrote in the place of its address. */
-    @ParameterizedTest
-    @ValueSource(strings = {"--server.tomcat.remoteip.remote-ip-header=X-Forwarded-For",
-            "--server.tomcat.remoteip.remoteIpHeader=X-Forwarded-For",
-            "--server.tomcat.remoteip.protocol-header=X-Forwarded-Proto", "--server.forward-headers-strategy=native",
-            "--server.forward-headers-strategy=FRAMEWORK", "--server.forward-headers-strategy="})
-    void anotherReaderOfForwardedAddressesStopsTheStart(String setting, CapturedOutput output) {
-        assertRefused(output, "Name your proxies in kiblet.proxies instead.", setting);
-    }
-
     /** One connection of it carries 100 requests, and the memory is counted for one each. */
-    @ParameterizedTest
-    @ValueSource(strings = {"--server.http2.enabled=true", "--server.http2.enabled=on"})
-    void http2StopsTheStart(String setting, CapturedOutput output) {
+    @Test
+    void http2StopsTheStart(CapturedOutput output) {
         assertRefused(output, "Kiblet cannot be started with server.http2.enabled. A proxy before it can speak HTTP/2 "
-                + "to the outside.", setting);
-    }
-
-    /** The value can be a secret, so it is not shown. */
-    @ParameterizedTest
-    @ValueSource(strings = {"server.tomcat.remoteip.remote-ip-header", "server.tomcat.remoteip.protocol-header"})
-    void aBrokenPlaceholderInASettingOfTomcatIsNamedButNotShown(String setting, CapturedOutput output) {
-        assertRefused(output, "The setting " + setting + " has a ${...} in its value that cannot be replaced.",
-                "--" + setting + "=made-up-${nothing}");
-
-        assertEquals(List.of(), lines(output, "made-up"));
+                + "to the outside.", "--server.http2.enabled=on");
     }
 
     @Test
