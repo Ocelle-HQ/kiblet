@@ -25,6 +25,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -325,7 +326,7 @@ class NoReadableSecretTest extends RealPort {
     }
 
     /**
-     * Each secret as it is, without its prefix, as a form sends it, and as base64 wherever it starts inside a longer
+     * Each secret with or without its prefix, as a form sends it, and as base64 wherever it starts inside a longer
      * text. Anywhere in a line or a file.
      */
     private static List<String> found(Map<String, byte[]> places, List<String> secrets) {
@@ -334,8 +335,9 @@ class NoReadableSecretTest extends RealPort {
             // One char for each byte, so that bytes which are no text do no harm.
             var text = new String(content, StandardCharsets.ISO_8859_1);
             for (var secret : secrets) {
-                var forms = new ArrayList<>(List.of(secret, secret.replaceFirst("^kiblet_[a-z]+_", ""),
-                        URLEncoder.encode(secret, StandardCharsets.UTF_8)));
+                // Each form once: the places are long. What has the secret with its prefix has it without, too.
+                var bare = secret.replaceFirst("^kiblet_[a-z]+_", "");
+                var forms = new HashSet<>(List.of(bare, URLEncoder.encode(bare, StandardCharsets.UTF_8)));
                 for (var before = 0; before < 3; before++) {
                     var raw = bytes(" ".repeat(before) + secret);
                     for (var encoder : List.of(Base64.getEncoder(), Base64.getUrlEncoder())) {

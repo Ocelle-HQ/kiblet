@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.server.access;
 
-import dev.ocelle.kiblet.server.owner.Problem;
+import dev.ocelle.kiblet.server.problem.Problem;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.Inet4Address;
 import java.net.InetAddress;

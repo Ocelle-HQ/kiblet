@@ -2,7 +2,7 @@
 
 A source is a folder with decision records on one branch of a git repository. Kiblet reads it again and again and notices when a record is new, changed or replaced. Where that is not clear, it asks a person instead of guessing. Nothing in a source ever changes a rule.
 
-In its log you see what Kiblet noticed, as numbers. An agent sees the reports of its project over MCP: see [Connect an agent](agents.md#decision-records). There is no way yet to show the questions, or to answer one.
+In its log you see what Kiblet noticed, as numbers. An agent sees the reports of its project over MCP: see [Connect an agent](agents.md#decision-records). An [app of the owner](approving-app.md#questions-about-records) shows the questions and the reports, and answers a question.
 
 ## Connect a repository
 

@@ -138,12 +138,12 @@ public final class TextRules {
     }
 
     /** The 66 code points that Unicode never gives a meaning. */
-    private static boolean isNoncharacter(int codePoint) {
+    static boolean isNoncharacter(int codePoint) {
         return codePoint >= 0xFDD0 && codePoint <= 0xFDEF || (codePoint & 0xFFFE) == 0xFFFE;
     }
 
     /** They arrange Egyptian hieroglyphs. A program can show nothing for them. */
-    private static boolean isHieroglyphControl(int codePoint) {
+    static boolean isHieroglyphControl(int codePoint) {
         return codePoint >= 0x13430 && codePoint <= 0x1343F;
     }
 

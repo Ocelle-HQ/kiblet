@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -38,6 +39,7 @@ class AccessPackagedJarTest {
     private static final Map<String, String> UTF_8 = Map.of("LC_ALL", "C.UTF-8");
     private static final String FIRST = "made-up first password with ä";
     private static final String SECOND = "made-up second password";
+    private static final String RULE = "Write the made-up tests first.";
     private static final String NO_TERMINAL = "The password is asked on a terminal, and there is none here.";
 
     @TempDir
@@ -78,8 +80,11 @@ class AccessPackagedJarTest {
                     assertHealthUp(port);
                     assertRefused(call(port, "GET /agents/demo", withdrawnKey, null));
                     assertEquals(200, call(port, "GET /agents/demo", keptKey, null).statusCode());
+                    // Before the sign-in, which writes into it.
+                    assertArrayEquals(access, Files.readAllBytes(accessFile));
+                    var rules = call(port, "GET /owner/rules", secret(signIn(port, SECOND), "signIn"), null);
+                    assertTrue(rules.body().contains(RULE), rules.body());
                 });
-        assertArrayEquals(access, Files.readAllBytes(accessFile));
     }
 
     private void beforeTheRestore(int port) throws Exception {
@@ -105,6 +110,11 @@ class AccessPackagedJarTest {
         keptKey = secret(call(port, "POST /owner/projects/demo/keys", owner, key), "key");
         var second = call(port, "POST /owner/projects/demo/keys", owner, key);
         withdrawnKey = secret(second, "key");
+
+        var rule = call(port, "PUT /owner/versions/" + UUID.randomUUID(), owner, """
+                {"rule":null,"inForce":null,"text":"%s","reason":"Mistakes show early.","priority":"P2",\
+                "kinds":[],"paths":[],"source":null,"links":[],"project":"demo"}""".formatted(RULE));
+        assertEquals(200, rule.statusCode(), rule.body());
 
         var backup = jar.run(folder, UTF_8, "backup", "kiblet.db", "before.kiblet.gz");
         assertEquals(0, backup.code(), backup.output());

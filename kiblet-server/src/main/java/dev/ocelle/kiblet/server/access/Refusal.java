@@ -80,7 +80,7 @@ final class Refusal implements AuthenticationEntryPoint, AccessDeniedHandler, Au
         write(response, HttpStatus.UNAUTHORIZED, "refused");
     }
 
-    /** In the shape of {@link dev.ocelle.kiblet.server.owner.Problem}. */
+    /** In the shape of {@link dev.ocelle.kiblet.server.problem.Problem}. */
     private static void write(HttpServletResponse response, HttpStatus status, String code) throws IOException {
         var content = """
                 {"type":"about:blank","title":"%s","status":%d,"code":"%s"}"""

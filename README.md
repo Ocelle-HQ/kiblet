@@ -6,7 +6,7 @@ Kiblet is a memory layer for coding agents. It keeps your team's rules, has a pe
 
 ## Status
 
-Kiblet is a small server. By default it keeps its data in files on your computer. One person, the owner, can sign in, make projects and give agents keys. Agents can ask over MCP which approved rules apply to their work, read what is new in the decision records, and propose rules; [Connect an agent](docs/agents.md) explains how. Approving exists in the program, but there is no way yet to do it from outside, so for now every proposal waits. Kiblet can make and restore backups, and answers a health request. It can follow the decision records in a git repository and says in its log what is new, changed or replaced; [Sources](docs/sources.md) explains how. There is no release.
+Kiblet is a small server. By default it keeps its data in files on your computer. One person, the owner, can sign in, make projects and give agents keys. Agents can ask over MCP which approved rules apply to their work, read what is new in the decision records, and propose rules; [Connect an agent](docs/agents.md) explains how. The owner approves them [by hand with a few commands](docs/access.md#approve-a-rule-by-hand), or with an app; there is no app yet, and [Build an approving app](docs/approving-app.md) explains how to make one. Kiblet can make and restore backups, and answers a health request. It can follow the decision records in a git repository and says in its log what is new, changed or replaced; [Sources](docs/sources.md) explains how. There is no release.
 
 ## Build and test
 

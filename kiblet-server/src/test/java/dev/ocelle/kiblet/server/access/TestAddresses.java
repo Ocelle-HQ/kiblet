@@ -6,7 +6,7 @@ import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.Reason;
 import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.store.StoreFailed;
-import dev.ocelle.kiblet.server.owner.Problem;
+import dev.ocelle.kiblet.server.problem.Problem;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -74,7 +74,7 @@ public class TestAddresses {
     /** One permit for each request whose content the server begins to read. */
     static final Semaphore READING = new Semaphore(0);
 
-    /** One permit for each request that is behind the doors and goes to an address whose content can be missing. */
+    /** One permit for each request that is behind the door of the owner. */
     static final Semaphore ENTERED = new Semaphore(0);
 
     @Bean
@@ -88,7 +88,7 @@ public class TestAddresses {
                         ENTERED.release();
                         return true;
                     }
-                }).addPathPatterns("/owner/test/optional", "/owner/test/long");
+                }).addPathPatterns("/owner/**");
             }
         };
     }

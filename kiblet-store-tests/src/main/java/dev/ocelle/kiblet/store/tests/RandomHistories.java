@@ -156,7 +156,8 @@ public abstract class RandomHistories {
                         Stream.of(State.values()).map(state -> "state " + state),
                         FIELDS.keySet().stream().map(field -> "only " + field),
                         Stream.of(ProposalState.values()).map(state -> "repeat " + state),
-                        Stream.of(STARTED_AFRESH, STAYED_PUBLIC, PRIVATE_AGAIN, LEFT_OUT, HIDDEN_YES))
+                        Stream.of(STARTED_AFRESH, STAYED_PUBLIC, PRIVATE_AGAIN, LEFT_OUT, HIDDEN_YES),
+                        ApprovalSteps.EVERYTHING.stream())
                 .flatMap(names -> names)
                 .filter(name -> !NOT_BY_RULES.contains(name) && !TOO_BIG.contains(name))
                 .filter(name -> !counts.containsKey(name)).toList();
@@ -223,10 +224,12 @@ public abstract class RandomHistories {
         try (var store = newPlace().get()) {
             var kiblet = new Kiblet(store, numbers, numbers);
             var owner = kiblet.forOwner(READER);
+            var approvals = new ApprovalSteps(kiblet, READER, counts);
             eachStep(history, "", numbered -> {
                 numbers.startStep(numbered.number());
                 modelNumbers.startStep(numbered.number());
                 var before = model.rules();
+                approvals.before(numbered.step(), before);
                 var expected = model.play(numbered.step(), modelNumbers, modelNumbers);
                 count(counts, numbered.step(), expected, before, model);
 
@@ -239,6 +242,7 @@ public abstract class RandomHistories {
                 if (!(expected instanceof Reason)) {
                     assertEquals(model.rulesInForce(), owner.rulesInForce(), "the rules in force");
                     assertEquals(model.waitingProposals(), owner.waitingProposals(), "the waiting proposals");
+                    approvals.after(numbered.step(), reply, before, model.rules());
                 }
                 assertEquals(model.rulesFor(NOWHERE), rules(kiblet, NOWHERE), "the rules of " + NOWHERE);
                 assertEquals(model.proposalsOf(NOWHERE), proposals(kiblet, NOWHERE), "the proposals of " + NOWHERE);
@@ -534,6 +538,10 @@ public abstract class RandomHistories {
                 case Step.AnswerVersion answer -> isOfOthers(answer.version());
                 case Step.Withdraw withdraw -> isOfOthers(withdraw.version());
                 case Step.AllowInPublic allow -> isOfOthers(allow.version());
+                case Step.AnswerShown answer -> isOfOthers(answer.version());
+                // Without the others, a version of theirs is unknown, and the rest is still rejected.
+                case Step.NoToMany many -> many.versions().stream().allMatch(this::isOfOthers);
+                case Step.WriteAndApprove write -> isOfOthers(write.id()) || isOfOthers(proposal(write));
             };
         }
 
@@ -567,6 +575,9 @@ public abstract class RandomHistories {
                 case Step.AnswerVersion answer -> answer.yes() && versions(_ -> true).stream()
                         .anyMatch(version -> version.id().equals(answer.version())
                                 && !isForAnother(version.content().reach()));
+                case Step.AnswerShown answer ->
+                        tiesOthersToCompared(new Step.AnswerVersion(answer.by(), answer.version(), true));
+                case Step.WriteAndApprove write -> tiesOthersToCompared(proposal(write));
                 default -> false;
             };
         }
@@ -587,6 +598,9 @@ public abstract class RandomHistories {
             }
             if (!planned.isEmpty()) {
                 return planned.removeFirst().get();
+            }
+            if (!versions(_ -> true).isEmpty() && chance(25)) {
+                return approval();
             }
             var kind = random.nextInt(100);
             if (kind < 2) {
@@ -882,6 +896,64 @@ public abstract class RandomHistories {
 
         private <T> T one(List<T> values) {
             return values.get(random.nextInt(values.size()));
+        }
+
+        // The owner's answers in one step.
+
+        private Step approval() {
+            // The approval for public projects at once after a yes, so that a preview from before the yes counts.
+            if (model.history().getLast().act() instanceof Act.Approved(var version, _, _) && chance(60)) {
+                return new Step.AllowInPublic(person(), version);
+            }
+            if (publicProjects().isEmpty() && chance(50)) {
+                return new Step.SetPublic(person(), project(), true);
+            }
+            var ended = versions(this::waitedWhenItsRuleEnded);
+            if (!ended.isEmpty() && chance(50)) {
+                return new Step.AnswerShown(person(), one(ended).id(), chance(50));
+            }
+            return switch (random.nextInt(5)) {
+                case 0 -> new Step.NoToMany(person(), Stream.generate(() -> version(inState(State.WAITING)))
+                        .limit(1 + random.nextInt(3)).toList());
+                case 1, 2 -> new Step.AnswerShown(person(), version(inState(State.WAITING)
+                        .and(version -> chance(20) || isForAPublicProject(version.content().reach()))), chance(80));
+                default -> writeAndApprove();
+            };
+        }
+
+        private Step writeAndApprove() {
+            var rule = chance(50) ? Optional.<Rule>empty() : Optional.of(one(model.rules()));
+            var known = publicProjects();
+            var content = rule.isEmpty()
+                    ? content(known.isEmpty() || chance(40) ? Optional.empty() : Optional.of(one(known)))
+                    : withOneChange(Optional.empty(), contentKnown(Optional.empty(), rule.get()));
+            var inForce = rule.flatMap(existing -> existing.versions().stream().filter(inState(State.IN_FORCE))
+                    .findFirst()).map(Version::id);
+            var seen = chance(90) ? inForce : Optional.of(version(_ -> true)).filter(_ -> chance(50));
+            return new Step.WriteAndApprove(person(), chance(95) ? new VersionId(madeUp()) : version(_ -> true),
+                    chance(97) ? rule.map(Rule::id) : Optional.of(new RuleId(madeUp())), seen,
+                    sometimesWrong(content), chance(isForAPublicProject(content.reach()) ? 70 : 10));
+        }
+
+        /** Few versions are like this, and only they are refused because of what happened to their rule. */
+        private boolean waitedWhenItsRuleEnded(Version version) {
+            return version.state() == State.OUTDATED
+                    && model.rules().stream().anyMatch(rule -> rule.versions().getLast().equals(version));
+        }
+
+        private List<ProjectId> publicProjects() {
+            return model.projects().stream().filter(Project::isPublic).map(Project::id).toList();
+        }
+
+        private boolean isForAPublicProject(Reach reach) {
+            return reach instanceof Reach.OneProject one && publicProjects().contains(one.project());
+        }
+
+        /** The same content as a proposal of the owner: it has the same ties to other rules. */
+        private static Step proposal(Step.WriteAndApprove write) {
+            return write.rule().isPresent()
+                    ? new Step.ProposeVersion(write.by(), Optional.empty(), write.rule().get(), write.content())
+                    : new Step.ProposeRule(write.by(), Optional.empty(), write.content());
         }
     }
 }

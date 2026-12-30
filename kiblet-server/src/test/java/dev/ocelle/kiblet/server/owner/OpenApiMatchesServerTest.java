@@ -3,17 +3,19 @@ package dev.ocelle.kiblet.server.owner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.ocelle.kiblet.server.access.Doors;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
+import tools.jackson.databind.JsonNode;
 
-@TestPropertySource(properties = "made-up.server=projects")
+@ServerWithProjects
 class OpenApiMatchesServerTest extends AgainstTheFile {
 
     @Autowired
@@ -36,6 +38,41 @@ class OpenApiMatchesServerTest extends AgainstTheFile {
     @Test
     void theFileAndTheServerHaveTheSameAddresses() {
         assertEquals(operations().keySet(), ofTheServer());
+    }
+
+    /** An app can rely on every field of a success. */
+    @Test
+    void everyFieldOfASuccessIsRequired() {
+        operations().forEach((request, place) -> FILE.at(place + "/responses").properties().stream()
+                .filter(status -> status.getKey().startsWith("2"))
+                .forEach(status -> assertAllRequired(request, status.getValue())));
+    }
+
+    private static void assertAllRequired(String request, JsonNode node) {
+        if (node.has("$ref")) {
+            var named = node.get("$ref").asString();
+            // A problem has only the data of its code.
+            if (!"#/components/schemas/ItemProblem".equals(named)) {
+                assertAllRequired(request, FILE.at(named.substring(1)));
+            }
+            return;
+        }
+        if (node.path("properties").isObject()) {
+            var required = node.path("required").valueStream().map(JsonNode::asString).toList();
+            assertEquals(new TreeSet<>(node.get("properties").propertyNames()), new TreeSet<>(required),
+                    request + " " + node);
+        }
+        node.forEach(child -> assertAllRequired(request, child));
+    }
+
+    /** A query in the request, and content that is left out where the file lets it be. */
+    @Test
+    void aQueryAndContentThatIsLeftOutAreAsTheFileSays() throws Exception {
+        var version = "PUT /owner/versions/" + UUID.randomUUID();
+
+        checkContent(version + "/approval", "");
+        assertThrows(AssertionError.class, () -> checkContent(version, ""), "this content is required");
+        assertEquals(200, ask("GET /owner/projects?limit=1", "", bearer(signIn())).status());
     }
 
     @Test

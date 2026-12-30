@@ -121,6 +121,9 @@ final class Model {
                 case Step.AnswerVersion answer -> answer(answer, clock);
                 case Step.Withdraw withdraw -> withdraw(withdraw, clock);
                 case Step.AllowInPublic allow -> allowInPublic(allow, clock);
+                case Step.AnswerShown answer -> answerShown(answer, clock);
+                case Step.NoToMany many -> noToMany(many, clock);
+                case Step.WriteAndApprove write -> writeAndApprove(write, clock, ids);
             };
         } catch (Refused refused) {
             return refused.reason();
@@ -557,5 +560,71 @@ final class Model {
         if (refused) {
             throw new Refused(reason);
         }
+    }
+
+    // The owner's answers in one step: contracts/core.md of the mission kiblet-approval-01MB0TRN.
+
+    private Object writeAndApprove(Step.WriteAndApprove step, InstantSource clock, Supplier<UUID> ids) {
+        owner(step.by());
+        var content = step.content();
+        TextRules.check(content);
+        refuseIf(versions.stream().anyMatch(version -> version.id.equals(step.id())),
+                new Reason.VersionExists(step.id()));
+        var earlier = step.rule().map(this::of).orElse(List.of());
+        step.rule().ifPresent(rule -> refuseIf(earlier.isEmpty(), new Reason.UnknownRule(rule)));
+        var inForce = earlier.stream().filter(Known::inForce).findFirst();
+        refuseIf(!inForce.map(version -> version.id).equals(step.seenInForce()),
+                new Reason.NotTheVersionInForce(inForce.map(version -> version.id)));
+        refuseIf(inForce.isPresent() && inForce.get().content.equals(content), new Reason.Unchanged());
+        step.rule().ifPresent(rule -> refuseIf(content.links().stream().anyMatch(link -> names(link, rule)),
+                new Reason.OwnRule()));
+        checkForEveryone(content, replaces -> step.rule().isPresent()
+                && isKept(Optional.empty(), step.rule().get(), replaces.version()));
+        refuseIf(step.shownPublic() && !(isForAPublicProject(content)
+                && earlier.stream().allMatch(version -> version.content.reach().equals(content.reach()))),
+                new Reason.NeedsSeparateYes());
+
+        var written = add(step.rule().orElseGet(() -> new RuleId(ids.get())), step.by(), Optional.empty(), content,
+                clock, () -> step.id().value());
+        answer(new Step.AnswerVersion(step.by(), step.id(), true), clock);
+        if (step.shownPublic()) {
+            allowInPublic(new Step.AllowInPublic(step.by(), step.id()), clock);
+        }
+        return written;
+    }
+
+    private Object answerShown(Step.AnswerShown step, InstantSource clock) {
+        owner(step.by());
+        var version = existing(step.version());
+        refuseUnlessWaiting(version);
+        refuseImpossibleReplacements(version.content,
+                replaces -> isKept(Optional.empty(), version.rule, replaces.version()));
+        refuseIf(step.shownPublic() && !(isForAPublicProject(version.content) && of(version.rule).stream()
+                .allMatch(other -> other.content.reach().equals(version.content.reach()))),
+                new Reason.NeedsSeparateYes());
+
+        answer(new Step.AnswerVersion(step.by(), step.version(), true), clock);
+        if (step.shownPublic()) {
+            allowInPublic(new Step.AllowInPublic(step.by(), step.version()), clock);
+        }
+        return Step.DONE;
+    }
+
+    private boolean isForAPublicProject(Content content) {
+        return content.reach() instanceof Reach.OneProject one && isPublic(one.project());
+    }
+
+    /** One after the other; the refusal of one is only its own. */
+    private Object noToMany(Step.NoToMany step, InstantSource clock) {
+        owner(step.by());
+        var refused = new HashMap<VersionId, Reason>();
+        for (var id : step.versions().stream().distinct().toList()) {
+            try {
+                answer(new Step.AnswerVersion(step.by(), id, false), clock);
+            } catch (Refused refusal) {
+                refused.put(id, refusal.reason());
+            }
+        }
+        return refused;
     }
 }

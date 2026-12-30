@@ -14,7 +14,10 @@ import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -25,12 +28,12 @@ import java.util.function.Supplier;
 /**
  * What a person can do and read as the owner. Made by {@link Kiblet#forOwner}.
  *
- * <p>Each change checks and writes in one transaction. It either adds exactly one entry to the history, with the
- * time and this person, or throws {@link Refused} and leaves everything as it was. Each method lists its refusals
- * in the order in which they are checked; the first that applies is given. A method that takes text first checks
- * text, limits and the form of paths, before the store is called: field by field in the order of
- * {@link Reason.Field}, and within one field {@code TooMany}, {@code TooLong}, {@code BadCharacter},
- * {@code Blank}, {@code BadPath}.
+ * <p>Each change checks and writes in one transaction. It either adds all its entries to the history, with the time
+ * and this person, or throws {@link Refused} and leaves everything as it was. That is exactly one entry, unless the
+ * method says something else. Each method lists its refusals in the order in which they are checked; the first that
+ * applies is given. A method that takes text first checks text, limits and the form of paths, before the store is
+ * called: field by field in the order of {@link Reason.Field}, and within one field {@code TooMany},
+ * {@code TooLong}, {@code BadCharacter}, {@code Blank}, {@code BadPath}.
  *
  * <p>A method that acts on a version takes the identifier of exactly the version that the person saw.
  *
@@ -48,13 +51,16 @@ public final class OwnerDesk {
     private final Supplier<UUID> ids;
     private final Records records;
     private final Owner owner;
+    private final Runnable allowed;
 
-    OwnerDesk(Store store, InstantSource clock, Supplier<UUID> ids, Records records, Owner owner) {
+    OwnerDesk(Store store, InstantSource clock, Supplier<UUID> ids, Records records, Owner owner,
+            Runnable allowed) {
         this.store = store;
         this.clock = clock;
         this.ids = ids;
         this.records = records;
         this.owner = owner;
+        this.allowed = allowed;
     }
 
     /**
@@ -150,6 +156,54 @@ public final class OwnerDesk {
     }
 
     /**
+     * Stores a version that the owner wrote together with its yes: entries for the proposal, for the approval and,
+     * with {@code shownPublic}, for the approval for public projects. A version of the rule that waits becomes
+     * outdated and is no reason to refuse, also if it has the same content: an agent could otherwise stop the owner.
+     *
+     * @param id a new identifier for the version, never used before
+     * @param rule empty for a new rule
+     * @param seenInForce the version of the rule in force that the person saw; empty if none was
+     * @param shownPublic as in {@link #yes(VersionId, boolean)}
+     * @throws Refused text and limits; {@code VersionExists} if the identifier is taken; {@code UnknownRule} if there
+     *     is no such rule; {@code NotTheVersionInForce} if another version is in force than the one seen;
+     *     {@code Unchanged} if the content equals the version in force; {@code OwnRule}, and then all others, as
+     *     {@link #proposeVersion}; {@code NeedsSeparateYes} as {@link #yes(VersionId, boolean)}
+     */
+    public Proposal writeAndApprove(VersionId id, Optional<RuleId> rule, Optional<VersionId> seenInForce,
+            Content content, boolean shownPublic) {
+        TextRules.check(content);
+        return inChange(changes -> {
+            var act = written(changes, id, rule, seenInForce, content);
+            changes.add(now(), act);
+            // What is left to check is what every yes checks.
+            approve(changes, id, shownPublic);
+            return new Proposal(act.rule(), id, act.number());
+        });
+    }
+
+    /** On its own, so that all the rules it reads are free again before the approval reads them once more. */
+    private Act.Proposed written(OwnerChanges changes, VersionId id, Optional<RuleId> rule,
+            Optional<VersionId> seenInForce, Content content) {
+        var rules = ProposalRules.ofOwner(changes.rules());
+        if (rules.version(id).isPresent()) {
+            throw new Refused(new Reason.VersionExists(id));
+        }
+        if (rule.isPresent() && !rules.hasRule(rule.get())) {
+            throw new Refused(new Reason.UnknownRule(rule.get()));
+        }
+        var inForce = rule.flatMap(existing -> rules.inState(State.IN_FORCE, existing));
+        if (!inForce.map(Known::id).equals(seenInForce)) {
+            throw new Refused(new Reason.NotTheVersionInForce(inForce.map(Known::id)));
+        }
+        if (inForce.map(Known::content).equals(Optional.of(content))) {
+            throw new Refused(new Reason.Unchanged());
+        }
+        rule.ifPresent(existing -> rules.checkNoLinkToOwnRule(existing, content));
+        checkTargets(changes, rules, content);
+        return rules.next(rule.orElseGet(() -> new RuleId(ids.get())), id, content);
+    }
+
+    /**
      * Approves exactly this version: it is in force from now on. In the same change the version of its rule that
      * was in force is replaced, and so is each version that this one replaces as a whole. A version that waits in
      * a rule replaced in this way becomes outdated.
@@ -161,20 +215,51 @@ public final class OwnerDesk {
      *     still possible.
      */
     public void yes(VersionId version) {
-        change(changes -> {
-            var stored = changes.rules();
-            var rule = ruleOf(stored, version);
-            var content = waiting(rule, version).content();
-            var rules = ProposalRules.ofOwner(stored);
-            var replaced = new HashSet<VersionId>();
-            var outdated = new HashSet<VersionId>();
-            for (var old : rules.replacedAsWhole(content, rules.replacedSoFar(rule.id()))) {
-                replaced.add(old.id());
-                rules.inState(State.WAITING, old.rule()).map(Known::id).ifPresent(outdated::add);
-            }
-            rules.inState(State.IN_FORCE, rule.id()).map(Known::id).ifPresent(replaced::add);
-            return new Act.Approved(version, replaced, outdated);
+        yes(version, false);
+    }
+
+    /**
+     * As {@link #yes(VersionId)}. With {@code shownPublic} the version is also approved for public projects, in the
+     * same change and with an entry of its own.
+     *
+     * @param shownPublic the person was shown that the rule is for one project and that this project is public
+     * @throws Refused as {@link #yes(VersionId)}; then, only with {@code shownPublic}, {@code NeedsSeparateYes}
+     *     unless every version of the rule is for the same one project and that project is public now
+     */
+    public void yes(VersionId version, boolean shownPublic) {
+        inChange(changes -> {
+            approve(changes, version, shownPublic);
+            return null;
         });
+    }
+
+    /** The one way in which a version comes into force. */
+    private void approve(OwnerChanges changes, VersionId version, boolean shownPublic) {
+        var stored = changes.rules();
+        var rule = ruleOf(stored, version);
+        var content = waiting(rule, version).content();
+        var rules = ProposalRules.ofOwner(stored);
+        var replaced = new HashSet<VersionId>();
+        var outdated = new HashSet<VersionId>();
+        for (var old : rules.replacedAsWhole(content, rules.replacedSoFar(rule.id()))) {
+            replaced.add(old.id());
+            rules.inState(State.WAITING, old.rule()).map(Known::id).ifPresent(outdated::add);
+        }
+        rules.inState(State.IN_FORCE, rule.id()).map(Known::id).ifPresent(replaced::add);
+        if (shownPublic && !isForOnePublicProject(changes, rule)) {
+            throw new Refused(new Reason.NeedsSeparateYes());
+        }
+        changes.add(now(), new Act.Approved(version, replaced, outdated));
+        if (shownPublic) {
+            changes.add(now(), new Act.AllowedInPublic(version));
+        }
+    }
+
+    /** Looks at every version, so that a rule that was ever for something else needs its own yes for the public. */
+    private static boolean isForOnePublicProject(OwnerView view, Rule rule) {
+        var reaches = rule.versions().stream().map(version -> version.content().reach()).distinct().toList();
+        return reaches.size() == 1 && reaches.getFirst() instanceof Reach.OneProject one
+                && existing(view, one.project()).isPublic();
     }
 
     /**
@@ -186,6 +271,29 @@ public final class OwnerDesk {
         change(changes -> {
             waiting(ruleOf(changes.rules(), version), version);
             return new Act.Rejected(version);
+        });
+    }
+
+    /**
+     * Rejects each of these versions that waits, for good, all in one change and with one entry for each. One that
+     * cannot be rejected does not stop the others, so nothing may be added at all.
+     *
+     * @param versions one that is named twice counts once
+     * @return why a version was not rejected, for each such version: the reasons of {@link #no(VersionId)}
+     */
+    public Map<VersionId, Reason> no(List<VersionId> versions) {
+        return inChange(changes -> {
+            var rules = changes.rules();
+            var notRejected = new LinkedHashMap<VersionId, Reason>();
+            for (var version : new LinkedHashSet<>(versions)) {
+                try {
+                    waiting(ruleOf(rules, version), version);
+                    changes.add(now(), new Act.Rejected(version));
+                } catch (Refused refused) {
+                    notRejected.put(version, refused.reason());
+                }
+            }
+            return notRejected;
         });
     }
 
@@ -259,13 +367,48 @@ public final class OwnerDesk {
                 .orElseThrow(() -> new Refused(new Reason.UnknownRule(id))));
     }
 
+    /**
+     * A version, whatever its state, with what a yes to it would do now. A whole replacement that is no longer
+     * possible is not refused here: it ends nothing.
+     *
+     * <p>All of it is as things are now. A waiting version of another rule that wants to replace a version that this
+     * yes ends is not named: it stays waiting, but a yes to it is refused from then on. And a proposal for a rule in
+     * {@code ends} that is made after this look becomes outdated with the yes without having been shown.
+     *
+     * @throws Refused {@code UnknownVersion}
+     */
+    public Look look(VersionId version) {
+        return store.ask(owner, view -> Look.of(view.rules(), version));
+    }
+
+    /**
+     * What public projects get of this version right after a yes and the approval for public projects, or after the
+     * approval alone if it is in force. Projects that get the same share one entry. A rule for all projects also has
+     * what a public project gets that is made later, and names a private project that would get something else than
+     * that if it became public. A whole replacement that is no longer possible is not refused
+     * here.
+     *
+     * @throws Refused {@code UnknownVersion}; {@code NotInForce} if the version neither waits nor is in force
+     */
+    public List<Preview> preview(VersionId version) {
+        return store.ask(owner, view -> Preview.of(view.projects(), view.rules(), version));
+    }
+
     /** Every change that was ever made, in the order in which it was made, which is not always that of the times. */
     public List<Entry> history() {
         return store.ask(owner, OwnerView::history);
     }
 
+    /** The only way to the store for a change, so that none forgets to ask whether it is still allowed. */
+    private <T> T inChange(Function<OwnerChanges, T> change) {
+        return store.change(owner, changes -> {
+            allowed.run();
+            return change.apply(changes);
+        });
+    }
+
     private void change(Function<OwnerChanges, Act> decide) {
-        store.change(owner, changes -> {
+        inChange(changes -> {
             var act = decide.apply(changes);
             changes.add(now(), act);
             return act;
@@ -273,7 +416,7 @@ public final class OwnerDesk {
     }
 
     private Proposal propose(Function<OwnerChanges, Act.Proposed> decide) {
-        return store.change(owner, changes -> {
+        return inChange(changes -> {
             var act = decide.apply(changes);
             changes.add(now(), act);
             return new Proposal(act.rule(), act.version(), act.number());
@@ -307,16 +450,16 @@ public final class OwnerDesk {
         return find(view, id).orElseThrow(() -> new Refused(new Reason.UnknownProject(id)));
     }
 
-    private static Rule ruleOf(List<Rule> rules, VersionId version) {
+    static Rule ruleOf(List<Rule> rules, VersionId version) {
         return rules.stream().filter(rule -> rule.versions().stream().anyMatch(v -> v.id().equals(version)))
                 .findFirst().orElseThrow(() -> new Refused(new Reason.UnknownVersion(version)));
     }
 
-    private static Version find(Rule rule, VersionId id) {
+    static Version find(Rule rule, VersionId id) {
         return rule.versions().stream().filter(version -> version.id().equals(id)).findFirst().orElseThrow();
     }
 
-    private static Optional<VersionId> inState(Rule rule, State state) {
+    static Optional<VersionId> inState(Rule rule, State state) {
         return rule.versions().stream().filter(version -> version.state() == state).map(Version::id).findFirst();
     }
 
@@ -338,7 +481,7 @@ public final class OwnerDesk {
         throw new Refused(last.state() == State.WITHDRAWN ? new Reason.RuleWithdrawn() : new Reason.RuleReplaced());
     }
 
-    private static Version newest(Rule rule) {
+    static Version newest(Rule rule) {
         return rule.versions().stream().max(Comparator.comparingInt(Version::number)).orElseThrow();
     }
 
@@ -375,7 +518,7 @@ public final class OwnerDesk {
      *     other decisions count now than in it
      */
     public void dealtWith(EntryId report) {
-        store.change(owner, changes -> {
+        inChange(changes -> {
             records.dealtWith(changes, now(), report);
             return null;
         });
@@ -393,7 +536,7 @@ public final class OwnerDesk {
      *     whatever changed
      */
     public void answer(QuestionId question, EntryId seen, boolean yes) {
-        store.change(owner, changes -> {
+        inChange(changes -> {
             records.answer(changes, now(), ids, question, seen, yes);
             return null;
         });

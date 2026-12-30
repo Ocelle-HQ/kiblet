@@ -7,6 +7,7 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyO
 import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -49,5 +50,10 @@ class DoorsArchitectureTest {
                 .and().doNotHaveFullyQualifiedName(SERVER + "Commands")
                 .should().dependOnClassesThat(belongToAnyOf(AccessStore.class, SqliteAccessStore.class))
                 .check(ALL);
+    }
+
+    @Test
+    void thePackagesOfTheServerDoNotUseEachOtherInACircle() {
+        slices().matching(SERVER + "(*)..").should().beFreeOfCycles().check(ALL);
     }
 }

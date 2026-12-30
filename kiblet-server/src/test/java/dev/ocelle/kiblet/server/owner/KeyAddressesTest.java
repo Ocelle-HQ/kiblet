@@ -20,12 +20,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@TestPropertySource(properties = "made-up.server=projects")
+@ServerWithProjects
 class KeyAddressesTest extends AgainstTheFile {
 
     private static final Instant END = NOW.plus(Duration.ofDays(30));

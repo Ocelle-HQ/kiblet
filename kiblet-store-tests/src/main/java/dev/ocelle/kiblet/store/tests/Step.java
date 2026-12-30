@@ -9,6 +9,7 @@ import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -92,6 +93,30 @@ sealed interface Step {
         public Object perform(Kiblet kiblet) {
             kiblet.forOwner(by).allowInPublic(version);
             return DONE;
+        }
+    }
+
+    /** A yes with the words about the public project, or, with false, without them. */
+    record AnswerShown(Identity by, VersionId version, boolean shownPublic) implements Step {
+        @Override
+        public Object perform(Kiblet kiblet) {
+            kiblet.forOwner(by).yes(version, shownPublic);
+            return DONE;
+        }
+    }
+
+    record NoToMany(Identity by, List<VersionId> versions) implements Step {
+        @Override
+        public Object perform(Kiblet kiblet) {
+            return kiblet.forOwner(by).no(versions);
+        }
+    }
+
+    record WriteAndApprove(Identity by, VersionId id, Optional<RuleId> rule, Optional<VersionId> seenInForce,
+            Content content, boolean shownPublic) implements Step {
+        @Override
+        public Object perform(Kiblet kiblet) {
+            return kiblet.forOwner(by).writeAndApprove(id, rule, seenInForce, content, shownPublic);
         }
     }
 }

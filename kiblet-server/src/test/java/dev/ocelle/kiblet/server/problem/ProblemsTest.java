@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-package dev.ocelle.kiblet.server.owner;
+package dev.ocelle.kiblet.server.problem;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -21,12 +21,13 @@ import dev.ocelle.kiblet.server.access.RealPort;
 import java.io.EOFException;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.apache.catalina.connector.ClientAbortException;
@@ -36,6 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
 
@@ -59,46 +61,63 @@ class ProblemsTest extends RealPort {
     @Test
     void everyReasonOfTheCoreHasItsAnswer() {
         var version = new VersionId(new UUID(0, 1));
-        var expected = new LinkedHashMap<Reason, String>();
-        expected.put(new Reason.BadCharacter(Field.PROJECT_NAME, 3, 7), "422 bad-character {field=name, position=3}");
-        expected.put(new Reason.TooLong(Field.IDENTITY_NAME, 100), "422 too-long {field=name, limit=100}");
-        expected.put(new Reason.TooMany(Field.KINDS, 50), "422 too-many {field=kinds, limit=50}");
-        expected.put(new Reason.Blank(Field.TEXT), "422 blank {field=text}");
-        expected.put(new Reason.BadPath("made-up"), "422 bad-path {}");
-        expected.put(new Reason.ProposalTooLong(40_000), "422 proposal-too-long {limit=40000}");
+        // Map.of takes no null.
+        var withoutNewest = new HashMap<String, Object>();
+        withoutNewest.put("newest", null);
+        withoutNewest.put("answer", Map.of("approved", false, "by", "Test Owner", "at", NOW));
+        var expected = new LinkedHashMap<Reason, List<Object>>();
+        expected.put(new Reason.BadCharacter(Field.PROJECT_NAME, 3, 7),
+                List.of(422, "bad-character", Map.of("field", "name", "position", 3)));
+        expected.put(new Reason.TooLong(Field.IDENTITY_NAME, 100),
+                List.of(422, "too-long", Map.of("field", "name", "limit", 100)));
+        expected.put(new Reason.TooMany(Field.KINDS, 50),
+                List.of(422, "too-many", Map.of("field", "kinds", "limit", 50)));
+        expected.put(new Reason.Blank(Field.TEXT), List.of(422, "blank", Map.of("field", "text")));
+        expected.put(new Reason.BadPath("made-up"), List.of(422, "bad-path", Map.of()));
+        expected.put(new Reason.ProposalTooLong(40_000), List.of(422, "proposal-too-long", Map.of("limit", 40_000)));
         // Only a project is refused for this, never the owner.
-        expected.put(new Reason.TooMuchNotApproved(5_000_000), "422 too-much-not-approved {}");
-        expected.put(new Reason.NotAPerson(), "422 not-a-person {}");
-        expected.put(new Reason.UnknownProject(new ProjectId("made-up")), "404 unknown-project {}");
-        expected.put(new Reason.ProjectExists(new ProjectId("made-up")), "409 project-exists {}");
-        expected.put(new Reason.UnknownKinds(Set.of(new WorkKind("made-up"))), "422 unknown-kinds {}");
-        expected.put(new Reason.UnknownRule(new RuleId(new UUID(0, 1))), "422 unknown-rule {}");
-        expected.put(new Reason.UnknownVersion(version), "422 unknown-version {}");
-        expected.put(new Reason.ReachNotAllowed(), "422 reach-not-allowed {}");
-        expected.put(new Reason.NewVersionsFromOwner(), "422 new-versions-from-owner {}");
-        expected.put(new Reason.Unchanged(), "422 unchanged {}");
-        expected.put(new Reason.OwnRule(), "422 own-rule {}");
-        expected.put(new Reason.NotInForce(version), "422 not-in-force {}");
-        expected.put(new Reason.ReachNotCovered(version), "422 reach-not-covered {}");
-        expected.put(new Reason.NotTheVersionInForce(Optional.empty()), "422 not-the-version-in-force {}");
-        expected.put(new Reason.AlreadyAnswered(new Answer(false, OWNER, NOW),
-                Optional.empty()), "422 already-answered {}");
-        expected.put(new Reason.NotNewest(version), "422 not-newest {}");
-        expected.put(new Reason.RuleWithdrawn(), "422 rule-withdrawn {}");
-        expected.put(new Reason.RuleReplaced(), "422 rule-replaced {}");
-        expected.put(new Reason.AlreadyAllowed(), "422 already-allowed {}");
-        expected.put(new Reason.UnknownReport(new EntryId(new UUID(0, 1))), "404 unknown-report {}");
+        expected.put(new Reason.TooMuchNotApproved(5_000_000), List.of(422, "too-much-not-approved", Map.of()));
+        expected.put(new Reason.NotAPerson(), List.of(422, "not-a-person", Map.of()));
+        expected.put(new Reason.UnknownProject(new ProjectId("made-up")), List.of(404, "unknown-project", Map.of()));
+        expected.put(new Reason.ProjectExists(new ProjectId("made-up")), List.of(409, "project-exists", Map.of()));
+        expected.put(new Reason.UnknownKinds(Set.of(new WorkKind("made-up"), new WorkKind("code"))),
+                List.of(422, "unknown-kinds", Map.of("kinds", List.of("code", "made-up"))));
+        expected.put(new Reason.UnknownRule(new RuleId(new UUID(0, 1))), List.of(404, "unknown-rule", Map.of()));
+        expected.put(new Reason.UnknownVersion(version), List.of(404, "unknown-version", Map.of()));
+        expected.put(new Reason.ReachNotAllowed(), List.of(422, "reach-not-allowed", Map.of()));
+        expected.put(new Reason.NewVersionsFromOwner(), List.of(422, "new-versions-from-owner", Map.of()));
+        expected.put(new Reason.Unchanged(), List.of(422, "unchanged", Map.of()));
+        expected.put(new Reason.OwnRule(), List.of(422, "own-rule", Map.of()));
+        expected.put(new Reason.NotInForce(version), List.of(409, "not-in-force", Map.of("version", version.value())));
+        expected.put(new Reason.ReachNotCovered(version),
+                List.of(422, "reach-not-covered", Map.of("version", version.value())));
+        expected.put(new Reason.NotTheVersionInForce(Optional.empty()),
+                List.of(409, "not-the-version-in-force", Collections.singletonMap("inForce", null)));
+        expected.put(new Reason.NotTheVersionInForce(Optional.of(version)),
+                List.of(409, "not-the-version-in-force", Map.of("inForce", version.value())));
+        expected.put(new Reason.AlreadyAnswered(new Answer(false, OWNER, NOW), Optional.empty()),
+                List.of(409, "already-answered", withoutNewest));
+        expected.put(new Reason.AlreadyAnswered(new Answer(true, OWNER, NOW), Optional.of(version)),
+                List.of(409, "already-answered", Map.of("newest", version.value(),
+                        "answer", Map.of("approved", true, "by", "Test Owner", "at", NOW))));
+        expected.put(new Reason.NotNewest(version), List.of(409, "not-newest", Map.of("newest", version.value())));
+        expected.put(new Reason.RuleWithdrawn(), List.of(409, "rule-withdrawn", Map.of()));
+        expected.put(new Reason.RuleReplaced(), List.of(409, "rule-replaced", Map.of()));
+        expected.put(new Reason.AlreadyAllowed(), List.of(422, "already-allowed", Map.of()));
+        expected.put(new Reason.UnknownReport(new EntryId(new UUID(0, 1))), List.of(404, "unknown-report", Map.of()));
         expected.put(new Reason.UnknownSource(new SourceKey("made-up", "/made-up", "main", ".", Optional.empty())),
-                "404 unknown-source {}");
-        expected.put(new Reason.UnknownQuestion(new QuestionId(new UUID(0, 1))), "404 unknown-question {}");
+                List.of(404, "unknown-source", Map.of()));
+        expected.put(new Reason.UnknownQuestion(new QuestionId(new UUID(0, 1))),
+                List.of(404, "unknown-question", Map.of()));
         expected.put(new Reason.QuestionAnswered(new Answer(true, OWNER, NOW)),
-                "409 question-answered {at=" + NOW + ", by=Test Owner, yes=true}");
-        expected.put(new Reason.RecordChanged(), "409 record-changed {}");
+                List.of(409, "question-answered", Map.of("at", NOW, "by", "Test Owner", "yes", true)));
+        expected.put(new Reason.RecordChanged(), List.of(409, "record-changed", Map.of()));
+        expected.put(new Reason.VersionExists(version), List.of(409, "version-exists", Map.of()));
+        expected.put(new Reason.NeedsSeparateYes(), List.of(409, "needs-separate-yes", Map.of()));
 
         expected.forEach((reason, answer) -> {
             var problem = Problem.of(reason);
-            assertEquals(answer, problem.status().value() + " " + problem.getMessage() + " "
-                    + new TreeMap<>(problem.data()));
+            assertEquals(answer, List.of(problem.status().value(), problem.getMessage(), problem.data()));
         });
         assertEquals(Arrays.stream(Reason.class.getPermittedSubclasses()).collect(Collectors.toSet()),
                 expected.keySet().stream().map(Object::getClass).collect(Collectors.toSet()));
@@ -118,6 +137,12 @@ class ProblemsTest extends RealPort {
         assertEquals(content("Not Found", 404, "unknown-project", Map.of()), Problem.unknownProject().content());
         assertEquals(Problem.of(new Reason.UnknownProject(new ProjectId("made-up"))).content(),
                 Problem.unknownProject().content());
+        assertEquals(content("Not Found", 404, "unknown-rule", Map.of()), Problem.unknownRule().content());
+        assertEquals(content("Not Found", 404, "unknown-version", Map.of()), Problem.unknownVersion().content());
+        assertEquals(content("Not Found", 404, "unknown-question", Map.of()), Problem.unknownQuestion().content());
+        assertEquals(content("Not Found", 404, "unknown-report", Map.of()), Problem.unknownReport().content());
+        assertEquals(content("Unprocessable Content", 422, "too-many", Map.of("field", "versions", "limit", 100)),
+                Problem.tooMany("versions", 100).content());
         assertEquals(content("Unprocessable Content", 422, "too-long", Map.of("field", "app", "limit", 100)),
                 Problem.of(new Reason.TooLong(Field.IDENTITY_NAME, 100)).inField("app").content());
 
@@ -158,7 +183,8 @@ class ProblemsTest extends RealPort {
         var closed = new ClientAbortException(new IOException("made-up: Broken pipe"));
 
         // Never a success, whoever still reads it.
-        for (var failure : List.of(closed, new AsyncRequestNotUsableException("made-up", closed))) {
+        for (var failure : List.of(closed, new HttpMessageNotWritableException("made-up", closed),
+                new AsyncRequestNotUsableException("made-up", closed))) {
             assertEquals(500, problems.other(failure).getStatusCode().value());
         }
         assertFalse(output.getAll().contains("made-up"), output.getAll());

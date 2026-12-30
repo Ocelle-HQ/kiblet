@@ -6,24 +6,39 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import dev.ocelle.kiblet.core.Content;
+import dev.ocelle.kiblet.core.Identity;
+import dev.ocelle.kiblet.core.Priority;
+import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.server.access.Secret;
 import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 
 /**
  * The real addresses behind the proof, with sign-ins and proofs that were given to the server only. No project here
  * has the identifier of an address of the tests.
  */
-@TestPropertySource(properties = "made-up.server=projects")
+@ServerWithProjects
 class FreshProofAtRealAddressesTest extends AgainstTheFile {
+
+    private static final Duration TEN_MINUTES = Duration.ofMinutes(10);
 
     /** What each of these addresses is sent. One that is new in the file needs a line here. */
     private static final Map<String, String> CONTENT = Map.of(
             "DELETE /owner/projects/{project}/public", "",
-            "POST /owner/projects/{project}/keys", "{\"name\":\"Example\",\"end\":\"2031-01-01T00:00:00Z\"}");
+            "POST /owner/projects/{project}/keys", "{\"name\":\"Example\",\"end\":\"2031-01-01T00:00:00Z\"}",
+            "PUT /owner/versions/{version}", "{\"rule\":null,\"inForce\":null,\"text\":\"Example\","
+                    + "\"reason\":\"Example\",\"priority\":\"P2\",\"kinds\":[],\"paths\":[],\"source\":null,"
+                    + "\"links\":[],\"project\":\"{project}\",\"shownPublic\":true}",
+            "PUT /owner/versions/{version}/approval", "{\"shownPublic\":true}",
+            "PUT /owner/versions/{version}/public-approval", "",
+            "PUT /owner/questions/{question}/accepted", "{\"seen\":\"{seen}\"}");
 
     private Secret signedIn() throws IOException {
         var answer = ask("POST /owner/sign-ins",
@@ -43,9 +58,51 @@ class FreshProofAtRealAddressesTest extends AgainstTheFile {
     }
 
     /** Everything that one of these addresses could have changed. */
-    private String state(String project, Secret signIn) throws IOException {
-        return ask("GET /owner/projects", "", bearer(signIn)).content()
-                + ask("GET /owner/projects/" + project + "/keys", "", bearer(signIn)).content();
+    private String state(Prepared prepared, Secret signIn) throws IOException {
+        var project = prepared.project();
+        var all = new StringBuilder();
+        for (var list : List.of("projects", "projects/" + project + "/keys", "proposals?project=" + project,
+                "rules?project=" + project)) {
+            var answer = ask("GET /owner/" + list, "", bearer(signIn));
+            assertEquals(200, answer.status(), answer.content());
+            all.append(answer.content());
+        }
+        if (prepared.question() != null) {
+            // It is there until it is answered.
+            all.append(ask("GET /owner/questions/" + prepared.question(), "", bearer(signIn)).content());
+        }
+        return all.toString();
+    }
+
+    /** @param question null if the address is not about one */
+    private record Prepared(String project, String request, String content, String question) {}
+
+    /** A request that needs only a proof to succeed. */
+    private Prepared prepared(String address) throws Exception {
+        var project = publicProject();
+        if (address.contains("/questions/")) {
+            var question = WithRecords.newQuestion(kiblet);
+            var id = question.id().value().toString();
+            return new Prepared(project, address.replace("{question}", id),
+                    CONTENT.get(address).replace("{seen}", question.entry().value().toString()), id);
+        }
+        var version = UUID.randomUUID().toString();
+        if (address.endsWith("approval")) {
+            var id = new ProjectId(project);
+            var proposal = kiblet.forProject(id, new Identity("Example agent", Identity.Kind.AGENT))
+                    .proposeRule(new Content("Example", "Example", Priority.P2, new Reach.OneProject(id), Set.of(),
+                            Set.of(), List.of())).version();
+            version = proposal.value().toString();
+            if (address.endsWith("/public-approval")) {
+                kiblet.forOwner(new Identity("Test Owner", Identity.Kind.PERSON)).yes(proposal);
+            }
+        }
+        return new Prepared(project, address.replace("{project}", project).replace("{version}", version),
+                CONTENT.get(address).replace("{project}", project), null);
+    }
+
+    private Received send(Prepared prepared, Secret signIn) throws IOException {
+        return ask(prepared.request(), prepared.content(), JSON, bearer(signIn));
     }
 
     @Test
@@ -55,19 +112,46 @@ class FreshProofAtRealAddressesTest extends AgainstTheFile {
                 .map(Map.Entry::getKey).toList();
         assertFalse(needProof.isEmpty());
         for (var address : needProof) {
-            var content = CONTENT.get(address);
-            assertNotNull(content, address);
-            var project = publicProject();
-            var request = address.replace("{project}", project);
+            assertNotNull(CONTENT.get(address), address);
+            clock.set(NOW);
+            var prepared = prepared(address);
+            var second = prepared(address);
             var signIn = signedIn();
-            var before = state(project, signIn);
+            var before = state(prepared, signIn);
 
-            assertCode(403, "fresh-proof-needed", ask(request, content, JSON, bearer(signIn)));
-            assertEquals(before, state(project, signIn), address);
+            assertCode(403, "fresh-proof-needed", send(prepared, signIn));
+            assertEquals(before, state(prepared, signIn), address);
 
             assertEquals(200, prove(signIn, PASSWORD).status());
-            assertEquals(2, ask(request, content, JSON, bearer(signIn)).status() / 100, address);
-            assertNotEquals(before, state(project, signIn), address);
+            clock.set(NOW.plus(TEN_MINUTES));
+            assertCode(403, "fresh-proof-needed", send(prepared, signIn));
+            assertEquals(before, state(prepared, signIn), address);
+
+            assertEquals(200, prove(signIn, PASSWORD).status());
+            assertEquals(2, send(prepared, signIn).status() / 100, address);
+            assertNotEquals(before, state(prepared, signIn), address);
+            // One proof is for everything in its ten minutes.
+            assertEquals(2, send(second, signIn).status() / 100, address);
+        }
+    }
+
+    @Test
+    void aYesThatWaitsForTheStoreCountsOnlyIfItsProofStillDoes() throws Exception {
+        for (var address : List.of("PUT /owner/versions/{version}", "PUT /owner/versions/{version}/approval",
+                "PUT /owner/versions/{version}/public-approval", "PUT /owner/questions/{question}/accepted")) {
+            clock.set(NOW);
+            var prepared = prepared(address);
+            var signIn = signedIn();
+            assertEquals(200, prove(signIn, PASSWORD).status());
+            var before = state(prepared, signIn);
+
+            assertCode(403, "fresh-proof-needed", whileTheStoreIsHeld(prepared.request(), prepared.content(), signIn,
+                    () -> clock.set(NOW.plus(TEN_MINUTES))));
+            assertEquals(before, state(prepared, signIn), address);
+
+            assertEquals(200, prove(signIn, PASSWORD).status());
+            assertEquals(address.contains("/questions/") ? 204 : 200, send(prepared, signIn).status(), address);
+            assertNotEquals(before, state(prepared, signIn), address);
         }
     }
 

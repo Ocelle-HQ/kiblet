@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: EUPL-1.2
 openapi: 3.1.0
 info:
-  title: Kiblet, the owner's door
+  title: Kiblet, the addresses of the owner
   version: "1"
   description: |
-    What an app of the owner can ask of Kiblet. All paths are relative to the address of your Kiblet. The agents'
-    door and the health address are not part of this file.
+    What an app of the owner can ask of Kiblet. All paths are relative to the address of your Kiblet. The
+    addresses of agents and of health are not part of this file.
 
     **Signing in.** Send `POST /owner/sign-ins` with the owner's password and the name of your app. The answer holds
     `signIn`, a secret that begins with `kiblet_signin_`. Send it with every other request in the header
@@ -31,12 +31,18 @@ info:
     **Waiting.** 429 `wait` means that nothing was checked. Wait for the seconds in `retryAfterSeconds` (also in the
     header `Retry-After`) and then try again. It comes after several wrong passwords, or when Kiblet is busy with
     other checks; the attempt does not count. A wait is at most 15 minutes. If it comes with `earlier`, you can try
-    once without it.
+    once without it, at once.
 
     **Answers that are not a success** are `application/problem+json` with a `code`. Decide by `status` and `code`,
     not by `title` or `detail`. New codes and new fields in answers can come: accept the ones you do not know.
-    After a 503 a change may be stored all the same: look before you send it again.
-    One answer has no code: the 403 to a web page of `kiblet.origins` that sends `HEAD`, `PATCH`, or an `OPTIONS` that
+    New values of `priority`, `state`, `stands`, `hiddenCharacters` and the `kind` of a link or a report can come too:
+    show one that you do not know as it is, and never treat it as less strict than those you know.
+    After a 503 a change may be stored all the same: look before you send it again. For a version read it first
+    (`GET /owner/versions/{version}`), for a report the list, and then decide. For a question send the same answer again:
+    if the first was stored, that is a repeat, or `question-answered` if the other answer counts. An answered
+    question is not shown any more (404 `unknown-question`). An identifier of a wrong form in an address is one that
+    does not exist: 404 with the `unknown-` code of the address, but 400 at `PUT /owner/versions/{version}`. One
+    answer has no code: the 403 to a web page of `kiblet.origins` that sends `HEAD`, `PATCH`, or an `OPTIONS` that
     asks for more than such a page may do. No address needs these methods.
 
     Besides the answers of each operation, a request that got in (and the sign-in) can get 404 `not-found` for an
@@ -45,7 +51,65 @@ info:
     A request without a usable sign-in gets 401 `refused` in all these cases.
 
     **What Kiblet ignores.** A field in the content that this file does not name changes nothing and is not reported: a
-    new project with `"public": true` is private.
+    new project with `"public": true` is private. Three addresses are different: `PUT /owner/versions/{version}`, its
+    `/approval` and its `/public-approval` refuse a field that this file does not name, also in a link, and a key that
+    is there twice, with 400. So nothing that an app means to say is dropped unseen. Their content has at most 262,144
+    bytes, all other content 16,384. `shownPublic` and `allProjects` are only `true` or `false`: `1`, `"true"` and
+    `""` are 400. At all other addresses a number, `true` or `false` where a text belongs is read as its text (so
+    `seen: 7` is 422, not 400), but not as a password, a sign-in or a time. A name in the query that this file does
+    not name is ignored too: with a misspelt filter the whole list comes. Send each name once.
+
+    **Rules and versions.** A rule has versions with a number; the text of a version never changes. Agents propose
+    versions, and each waits for the owner. A yes names exactly one version: there is no address that approves
+    several. A version that the owner said yes to is called approved. The texts of versions and records are plain
+    text, and nothing in them is rendered or removed: show them literally, not as HTML or Markdown.
+
+    **Characters that a screen does not show.** An agent can hide data in them, and a yes would cover it. So
+    `hiddenCharacters` names the fields that have some: joiners, selectors, control characters, blank signs, code points
+    that Unicode gives no meaning, unusual spaces in a row, and more than two spaces or tabs at the end of a line or of
+    the text. Show this before a yes. Some scripts, such as Persian, need such characters and are named too. An emoji does
+    not count, except the flags of England, Scotland and Wales. Ordinary spaces and tabs inside a line do not count
+    either, so an app should make long rows of them visible.
+
+    **shownPublic.** `true` says: the owner was shown that this rule is for one project and that this project is
+    public. Send it only if that was on the screen; Kiblet cannot check it. Then the yes also approves the version
+    for public projects, in the same step. Public projects never get the text of the source, and can get fewer links:
+    the preview shows what they get of a stored version, `public` of the answer what they get of a written one.
+
+    | Every version of the rule is for | `shownPublic` | Result |
+    |---|---|---|
+    | one project, public now | `true` | approved, and approved for public projects |
+    | one project, public now | left out or `false` | approved; no public project gets it until it is approved for them |
+    | anything else (a private project, all projects, not all the same project) | `true` | 409 `needs-separate-yes`; nothing changes |
+    | anything else | left out or `false` | approved |
+
+    **Sent again.** If a reply is lost, send the same request again. A request is a repeat if what it asks for is
+    already stored. Then the answer is the success, with the state as it is now, and nothing is added. So a success
+    says that the yes is stored, not that the version is still in force: look at `version.state` and `version.answer`.
+
+    | Request | Already stored when |
+    |---|---|
+    | `PUT /owner/versions/{version}` | a version with this identifier was written by the owner, has the same content, and is of the named rule, or the first of its rule if none is named |
+    | `PUT /owner/versions/{version}/approval` | the version was approved |
+    | these two with `shownPublic: true` | also: it has the approval for public projects |
+    | `PUT /owner/versions/{version}/rejection`, `POST /owner/rejections` | the version was rejected |
+    | `PUT /owner/versions/{version}/withdrawal` | the version is withdrawn |
+    | `PUT /owner/versions/{version}/public-approval` | the version has the approval for public projects |
+    | `PUT /owner/questions/{question}/accepted`, `/left-out` | the question has this answer |
+    | `PUT /owner/reports/{report}/dealt-with` | the owner has marked this report, and none of the reasons for its 404 holds |
+
+    Anything else gets the refusal. A question that was answered gets `question-answered` also when the record has
+    changed since, so a repeat is recognised before `record-changed`.
+
+    **Waiting for the store.** A change to a rule, a question or a report can wait for the store. The sign-in
+    and the proof are checked again before anything is stored, so 401 `refused`, or 403 `fresh-proof-needed` where a
+    proof is needed, can also come after a wait; then nothing was stored.
+
+    **Pages.** Some lists come in pages: `items`, and `next`, which is `null` on the last page. Send `next` as
+    `after` to get the page that follows. `limit` is 1 to 100, 20 if left out. A page ends earlier when its texts
+    pass 1,000,000 characters, but has at least one entry. Of several filters all must hold. Proposals and rules are
+    sorted by priority, then by rule; the versions of a rule newest first; questions and reports by the number of the
+    record, then the name of the source.
 
     **A web page as app.** Its own origin (scheme, host and port) must be named in the server's setting
     `kiblet.origins`, or each of its requests gets the refusal. The browser does not let
@@ -493,6 +557,697 @@ paths:
               example: {type: "about:blank", title: Not Found, status: 404, code: unknown-key}
         "500": {$ref: "#/components/responses/Failed"}
         "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/proposals:
+    get:
+      operationId: listProposals
+      summary: List what waits
+      description: |
+        The versions that wait for the owner, P0 first. Needs a sign-in. A version that was overtaken between two pages is
+        not listed any more; the newer one shows when the list is read from the start again.
+      parameters:
+        - {$ref: "#/components/parameters/FilterProject"}
+        - {$ref: "#/components/parameters/AllProjects"}
+        - {$ref: "#/components/parameters/FilterSource"}
+        - {$ref: "#/components/parameters/FilterProposedBy"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of versions.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VersionPage"}
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/rejections:
+    post:
+      operationId: rejectVersions
+      summary: Reject many versions
+      description: |
+        Rejects each of the named versions that waits. Needs a sign-in. One that cannot be rejected does not stop the others:
+        `items` says for each what happened. One that is named twice counts once. An empty list is 400. An identifier of a
+        wrong form is an unknown version: its item says `unknown-version` and gives it back as it was sent, and the others
+        are rejected all the same.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [versions]
+              properties:
+                versions:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: {type: string}
+            example: {"versions": ["a1b2c3d4-0000-4000-8000-000000000002", "a1b2c3d4-0000-4000-8000-000000000005"]}
+      responses:
+        "200":
+          description: What happened to each version.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Rejections"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "422":
+          description: |
+            More than 100 versions. Nothing was rejected.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/FieldProblem"}
+              examples:
+                too-many:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "too-many", "field": "versions", "limit": 100}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/rules:
+    get:
+      operationId: listRules
+      summary: List the rules
+      description: |
+        For each rule the version in force; with `ended=true` for each rule that ended the last one that was in force. Needs
+        a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Ended"}
+        - {$ref: "#/components/parameters/FilterProject"}
+        - {$ref: "#/components/parameters/AllProjects"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of versions, one for each rule.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VersionPage"}
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/rules/{rule}/versions:
+    get:
+      operationId: listRuleVersions
+      summary: List the versions of a rule
+      description: |
+        Every version of one rule, also those that were never in force, newest first. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Rule"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of versions.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VersionPage"}
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404":
+          description: |
+            There is no such rule.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                unknown-rule:
+                  value: {"type": "about:blank", "title": "Not Found", "status": 404, "code": "unknown-rule"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/versions/{version}:
+    get:
+      operationId: lookAtVersion
+      summary: Show a version and what a yes would do
+      description: |
+        One version with everything that the owner has to see before a yes. Needs a sign-in. No other field warns the owner:
+        what a yes touches is in `inForce`, `version.links`, `version.appliesToPublicProject`, `ends`, `others` and
+        `differs`. While `version.state` is `waiting`, a yes ends `inForce`; for a version in force, `inForce` is that
+        version itself.
+      parameters:
+        - {$ref: "#/components/parameters/Version"}
+      responses:
+        "200":
+          description: The version.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Look"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownVersion"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+    put:
+      operationId: writeAndApproveVersion
+      summary: Write a version and approve it
+      description: |
+        Stores a version that the owner wrote, and the yes to it, in one step or not at all. Needs a sign-in and a fresh
+        proof. It serves for a new rule by hand, a changed proposal and a new version of a rule.
+
+        The app makes `{version}`: a random UUID, one for each thing the owner saves, and sends the same one again after a
+        lost reply.
+
+        The content is the whole version, as the owner saw it. Every field must be sent, except `shownPublic`, and exactly
+        one of `project` and `allProjects: true`; `allProjects: false` beside `project` is the same as leaving it out, and
+        alone it is 400. To change a proposal send its own `rule`, also if nothing of that rule is in force yet (then
+        `inForce: null`): `rule: null` makes a new rule and would leave the proposal waiting. `inForce` is the
+        version of the rule in force that the owner saw, `null` if none was; if that is not so any more, the request is
+        refused. A version of the rule that waits does not stop it and becomes `outdated`, also one with the same text or one
+        that an agent proposed while the owner wrote: agents cannot block the owner, and the versions of the rule show it.
+
+        The yes ends the version of the rule in force and the versions that `replaces` links with `part: null` name,
+        and what waits in their rules (a link that an approved version of the rule had already has no new effect).
+        `public` of the answer says what public projects get.
+      x-fresh-proof: true
+      parameters:
+        - {$ref: "#/components/parameters/Version"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Write"
+            example: {"rule": null, "inForce": null, "text": "Write the tests first.", "reason": "Mistakes show early.", "priority": "P2", "kinds": ["code"], "paths": ["src"], "source": null, "links": [], "project": "example-shop"}
+      responses:
+        "200":
+          description: The version is approved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Answered"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "403": {$ref: "#/components/responses/FreshProofNeeded"}
+        "404":
+          description: |
+            Something that the content names does not exist.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                unknown-rule:
+                  value: {"type": "about:blank", "title": "Not Found", "status": 404, "code": "unknown-rule"}
+                unknown-version:
+                  value: {"type": "about:blank", "title": "Not Found", "status": 404, "code": "unknown-version"}
+                unknown-project:
+                  value: {"type": "about:blank", "title": "Not Found", "status": 404, "code": "unknown-project"}
+        "409":
+          description: |
+            Nothing was stored. `version-exists`: the identifier is taken by something else, or this version is
+            stored, but you sent `shownPublic: true` and it has no approval for public projects: then use
+            `/public-approval`. `not-the-version-in-force`: `inForce` is not what you sent; read it and show it to
+            the owner. `not-in-force`: `version`, which a `replaces` link names, is not in force.
+            `needs-separate-yes`: see *shownPublic*.
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                  - {$ref: "#/components/schemas/Problem"}
+                  - {$ref: "#/components/schemas/NotTheVersionInForceProblem"}
+                  - {$ref: "#/components/schemas/VersionProblem"}
+              examples:
+                version-exists:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "version-exists"}
+                not-the-version-in-force:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "not-the-version-in-force", "inForce": "a1b2c3d4-0000-4000-8000-000000000003"}
+                not-in-force:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "not-in-force", "version": "a1b2c3d4-0000-4000-8000-000000000005"}
+                needs-separate-yes:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "needs-separate-yes"}
+        "422":
+          description: |
+            The content is refused and nothing was stored. `unchanged`: it equals the version in force. `own-rule`: a link names
+            its own rule. `unknown-kinds`: `kinds` names those that the project has. `bad-path`: a path has an empty part, `.` or
+            `..`. `reach-not-covered`: `version`, which a link replaces as a whole, is for all projects or another project; `kinds`
+            and `paths` are not compared. `bad-character`: a control or invisible character that Kiblet refuses, or more than two
+            joiners and selectors in a row. `proposal-too-long`: all of its text together has more than `limit` characters (UTF-16
+            units). The others say `field`. Content with far more entries than the limits allow, such as 200 links, can get 400
+            instead of `too-many`.
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                  - {$ref: "#/components/schemas/Problem"}
+                  - {$ref: "#/components/schemas/VersionProblem"}
+                  - {$ref: "#/components/schemas/KindsProblem"}
+              examples:
+                unchanged:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "unchanged"}
+                own-rule:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "own-rule"}
+                reach-not-covered:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "reach-not-covered", "version": "a1b2c3d4-0000-4000-8000-000000000005"}
+                unknown-kinds:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "unknown-kinds", "kinds": ["code", "docs"]}
+                bad-character:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "bad-character", "field": "text", "position": 3}
+                blank:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "blank", "field": "reason"}
+                too-long:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "too-long", "field": "text", "limit": 10000}
+                too-many:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "too-many", "field": "paths", "limit": 50}
+                bad-path:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "bad-path"}
+                proposal-too-long:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "proposal-too-long", "limit": 40000}
+                bad-identifier:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "bad-identifier", "field": "project"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/versions/{version}/approval:
+    put:
+      operationId: approveVersion
+      summary: Approve a version
+      description: |
+        The owner's yes to exactly this version, which waits. Needs a sign-in and a fresh proof. It may come without any
+        content, which is `shownPublic: false`.
+      x-fresh-proof: true
+      parameters:
+        - {$ref: "#/components/parameters/Version"}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shownPublic: {type: boolean}
+            example: {"shownPublic": true}
+      responses:
+        "200":
+          description: The version is approved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Answered"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "403": {$ref: "#/components/responses/FreshProofNeeded"}
+        "404": {$ref: "#/components/responses/UnknownVersion"}
+        "409":
+          description: |
+            Nothing was stored. `already-answered`: `answer` is what counted; `approved: true` comes only if you sent
+            `shownPublic: true` for a version approved without the approval for public projects: then use `/public-approval`.
+            `needs-separate-yes`: see *shownPublic*. A version that is `outdated` gets `not-newest`, or `rule-withdrawn` or
+            `rule-replaced` if there is no newer one. `not-newest`: show `newest` to the owner; never send
+            the yes to it by yourself. `rule-withdrawn`, `rule-replaced`: that happened while the version waited. `not-in-force`:
+            `version`, which a `replaces` link names, is not in force any more; the version can still be rejected.
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                  - {$ref: "#/components/schemas/Problem"}
+                  - {$ref: "#/components/schemas/AlreadyAnsweredProblem"}
+                  - {$ref: "#/components/schemas/NotNewestProblem"}
+                  - {$ref: "#/components/schemas/VersionProblem"}
+              examples:
+                already-answered:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "already-answered", "answer": {"approved": false, "by": "Example Owner", "at": "2027-01-15T08:00:00Z"}, "newest": null}
+                not-newest:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "not-newest", "newest": "a1b2c3d4-0000-4000-8000-000000000003"}
+                rule-withdrawn:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "rule-withdrawn"}
+                rule-replaced:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "rule-replaced"}
+                not-in-force:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "not-in-force", "version": "a1b2c3d4-0000-4000-8000-000000000005"}
+                needs-separate-yes:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "needs-separate-yes"}
+        "422":
+          description: |
+            `version`, which a link replaces as a whole, is for all projects or for another project than this version.
+            Only the projects are compared, not `kinds` or `paths`.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/VersionProblem"}
+              examples:
+                reach-not-covered:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "reach-not-covered", "version": "a1b2c3d4-0000-4000-8000-000000000005"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/versions/{version}/rejection:
+    put:
+      operationId: rejectVersion
+      summary: Reject a version
+      description: |
+        The owner's no to exactly this version. The version in force stays. Needs a sign-in. It cannot be undone: to use
+        the text after all, write a new version with the same `rule`. Every rule takes one, also one of which nothing was
+        ever in force, and a withdrawn or replaced one.
+      parameters:
+        - {$ref: "#/components/parameters/Version"}
+      responses:
+        "200":
+          description: The version is rejected.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Version"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownVersion"}
+        "409":
+          description: |
+            Nothing was stored.
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                  - {$ref: "#/components/schemas/Problem"}
+                  - {$ref: "#/components/schemas/AlreadyAnsweredProblem"}
+                  - {$ref: "#/components/schemas/NotNewestProblem"}
+              examples:
+                already-answered:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "already-answered", "answer": {"approved": true, "by": "Example Owner", "at": "2027-01-15T08:00:00Z"}, "newest": null}
+                not-newest:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "not-newest", "newest": "a1b2c3d4-0000-4000-8000-000000000003"}
+                rule-withdrawn:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "rule-withdrawn"}
+                rule-replaced:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "rule-replaced"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/versions/{version}/withdrawal:
+    put:
+      operationId: withdrawVersion
+      summary: Withdraw a version
+      description: |
+        Takes this version out of force, so that no project gets the rule any more. A version of the rule that waits becomes
+        outdated. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Version"}
+      responses:
+        "200":
+          description: The version is withdrawn.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Version"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownVersion"}
+        "409":
+          description: |
+            This version is not in force; `inForce` is the one of its rule that is.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/NotTheVersionInForceProblem"}
+              examples:
+                not-the-version-in-force:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "not-the-version-in-force", "inForce": "a1b2c3d4-0000-4000-8000-000000000003"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/versions/{version}/public-preview:
+    get:
+      operationId: previewForPublicProjects
+      summary: Show what public projects would get
+      description: |
+        What a public project would get right after the yes and the approval for public projects. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Version"}
+      responses:
+        "200":
+          description: The previews.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Previews"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownVersion"}
+        "409":
+          description: |
+            The version in the address, also given as `version`, neither waits nor is in force.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/VersionProblem"}
+              examples:
+                not-in-force:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "not-in-force", "version": "a1b2c3d4-0000-4000-8000-000000000002"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/versions/{version}/public-approval:
+    put:
+      operationId: approveForPublicProjects
+      summary: Approve for public projects
+      description: |
+        Lets the public projects where this version in force applies get it too. A newer version needs its own. Needs a
+        sign-in and a fresh proof. Send it without content; it knows no field. Show the preview first, also that links with
+        `canAppear: true` can appear later without another yes.
+      x-fresh-proof: true
+      parameters:
+        - {$ref: "#/components/parameters/Version"}
+      responses:
+        "200":
+          description: The version is approved for public projects.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Answered"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "403": {$ref: "#/components/responses/FreshProofNeeded"}
+        "404": {$ref: "#/components/responses/UnknownVersion"}
+        "409":
+          description: |
+            The version in the address, also given as `version`, is not in force.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/VersionProblem"}
+              examples:
+                not-in-force:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "not-in-force", "version": "a1b2c3d4-0000-4000-8000-000000000002"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/questions:
+    get:
+      operationId: listQuestions
+      summary: List the questions about records
+      description: |
+        The records that wait for the owner, without their text. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of questions.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/QuestionPage"}
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/questions/{question}:
+    get:
+      operationId: getQuestion
+      summary: Show a question
+      description: |
+        One question with the text of the record. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Question"}
+      responses:
+        "200":
+          description: The question.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Question"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404":
+          description: |
+            There is no such question, or not any more. When the text in question changes, the question ends and a new one with
+            another `id` can take its place: read the list again.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                unknown-question:
+                  value: {"type": "about:blank", "title": "Not Found", "status": 404, "code": "unknown-question"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/questions/{question}/accepted:
+    put:
+      operationId: treatRecordAsAccepted
+      summary: Treat a record as accepted
+      description: |
+        Agents are offered what the question is about as decided. No rule is made. Needs a sign-in and a fresh proof.
+
+        After a yes agents get `earlierText` if there is one, and it must be on the screen; otherwise they get `text`. With
+        `decisions` not empty the yes is about those decisions only. For a record without a file a yes gives agents again
+        only what they had by the last report, which can be nothing: the `words` of its reason say so.
+      x-fresh-proof: true
+      parameters:
+        - {$ref: "#/components/parameters/Question"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seen]
+              properties:
+                seen:
+                  type: string
+                  format: uuid
+                  description: The `seen` of the question that the owner was shown.
+            example: {"seen": "a1b2c3d4-0000-4000-8000-000000000007"}
+      responses:
+        "204":
+          description: The record is treated as accepted.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "403": {$ref: "#/components/responses/FreshProofNeeded"}
+        "404":
+          description: |
+            There is no such question, or not any more. When the text in question changes, the question ends and a new one with
+            another `id` can take its place: read the list again.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                unknown-question:
+                  value: {"type": "about:blank", "title": "Not Found", "status": 404, "code": "unknown-question"}
+        "409":
+          description: |
+            `question-answered`: it was answered the other way; `yes`, `by` and `at` say how. `record-changed`: the record is not
+            as `seen` any more; read the question again and show it to the owner.
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                  - {$ref: "#/components/schemas/QuestionAnsweredProblem"}
+                  - {$ref: "#/components/schemas/Problem"}
+              examples:
+                question-answered:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "question-answered", "yes": false, "by": "Example Owner", "at": "2027-01-15T08:00:00Z"}
+                record-changed:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "record-changed"}
+        "422":
+          description: |
+            `seen` is no identifier.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/FieldProblem"}
+              examples:
+                bad-identifier:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "bad-identifier", "field": "seen"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/questions/{question}/left-out:
+    put:
+      operationId: leaveRecordOut
+      summary: Leave a record out
+      description: |
+        Agents are not offered as decided what the question is about. No rule is made. Needs a sign-in.
+
+        Agents that had a report of this record before get one more: that it no longer counts, or what of it. It has
+        the new text of the record, as quoted text, also the part that was left out.
+      parameters:
+        - {$ref: "#/components/parameters/Question"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seen]
+              properties:
+                seen:
+                  type: string
+                  format: uuid
+                  description: The `seen` of the question that the owner was shown.
+            example: {"seen": "a1b2c3d4-0000-4000-8000-000000000007"}
+      responses:
+        "204":
+          description: The record is left out.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404":
+          description: |
+            There is no such question, or not any more. When the text in question changes, the question ends and a new one with
+            another `id` can take its place: read the list again.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                unknown-question:
+                  value: {"type": "about:blank", "title": "Not Found", "status": 404, "code": "unknown-question"}
+        "409":
+          description: |
+            `question-answered`: it was answered the other way; `yes`, `by` and `at` say how. `record-changed`: the record is not
+            as `seen` any more; read the question again and show it to the owner.
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                  - {$ref: "#/components/schemas/QuestionAnsweredProblem"}
+                  - {$ref: "#/components/schemas/Problem"}
+              examples:
+                question-answered:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "question-answered", "yes": true, "by": "Example Owner", "at": "2027-01-15T08:00:00Z"}
+                record-changed:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "record-changed"}
+        "422":
+          description: |
+            `seen` is no identifier.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/FieldProblem"}
+              examples:
+                bad-identifier:
+                  value: {"type": "about:blank", "title": "Unprocessable Content", "status": 422, "code": "bad-identifier", "field": "seen"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/sources:
+    get:
+      operationId: listSources
+      summary: Show the sources of records
+      description: |
+        Each configured source with what was read last and what is wrong. Needs a sign-in.
+      responses:
+        "200":
+          description: The sources.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sources"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/reports:
+    get:
+      operationId: listReports
+      summary: List the reports that wait for an agent
+      description: |
+        What Kiblet has to tell agents about records and no agent has dealt with. If one project has dealt with a report of a
+        source for all projects, it stays in this list for the others; a report of a source for one project leaves it. Needs
+        a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of reports.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReportPage"}
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/reports/{report}/dealt-with:
+    put:
+      operationId: markReportDealtWith
+      summary: Mark a report as dealt with
+      description: |
+        Ends the wait of exactly this report for all projects. No rule is made or changed. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Report"}
+      responses:
+        "204":
+          description: The report waits for no project any more.
+        "401": {$ref: "#/components/responses/Refused"}
+        "404":
+          description: |
+            There is no such report to mark: also if a newer one has taken its place, a question holds it back, or its source is
+            not configured any more.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                unknown-report:
+                  value: {"type": "about:blank", "title": "Not Found", "status": 404, "code": "unknown-report"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
 components:
   securitySchemes:
     signIn:
@@ -507,6 +1262,71 @@ components:
       description: The identifier of the project.
       schema: {type: string}
       example: example-shop
+    Version:
+      name: version
+      in: path
+      required: true
+      description: "The identifier of the version."
+      schema: {type: string}
+      example: "a1b2c3d4-0000-4000-8000-000000000002"
+    Rule:
+      name: rule
+      in: path
+      required: true
+      description: "The identifier of the rule."
+      schema: {type: string}
+      example: "a1b2c3d4-0000-4000-8000-000000000001"
+    Question:
+      name: question
+      in: path
+      required: true
+      description: "The `id` of the question."
+      schema: {type: string}
+      example: "a1b2c3d4-0000-4000-8000-000000000006"
+    Report:
+      name: report
+      in: path
+      required: true
+      description: "The `id` of the report."
+      schema: {type: string}
+      example: "a1b2c3d4-0000-4000-8000-000000000008"
+    After:
+      name: after
+      in: query
+      description: "The `next` of the page before, with the same filters. Anything else is 400."
+      schema: {type: string}
+    Limit:
+      name: limit
+      in: query
+      description: "How many entries a page may have."
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    FilterProject:
+      name: project
+      in: query
+      description: "Only what is for this one project, not what is for all projects. An unknown project gives an empty page."
+      schema: {type: string}
+      example: "example-shop"
+    AllProjects:
+      name: allProjects
+      in: query
+      description: "`true`: only what is for all projects; together with `project` it is 400. `false` is the same as leaving it out."
+      schema: {type: boolean}
+    FilterSource:
+      name: source
+      in: query
+      description: "Only versions whose source text begins with this."
+      schema: {type: string}
+    FilterProposedBy:
+      name: proposedBy
+      in: query
+      description: "Only what the key with this `nameInHistory` proposed: compared as a whole, and only with agents."
+      schema: {type: string}
+      example: "Example agent (9a6d0f3e-2c41-4b7d-9d0a-6f1e8c5b3a72)"
+    Ended:
+      name: ended
+      in: query
+      description: "`true`: only rules that were in force and are not any more. `false` is the same as leaving it out: only rules in force."
+      schema: {type: boolean}
   schemas:
     Project:
       type: object
@@ -533,7 +1353,10 @@ components:
             `proxy-setting`, `wait`, `bad-request`, `not-found`, `method-not-allowed`, `not-acceptable`,
             `unsupported-content`, `unknown-project`, `unknown-key`, `unknown-sign-in`, `project-exists`,
             `bad-character`, `blank`, `too-long`, `too-many`, `bad-identifier`, `end-not-later`, `failed`,
-            `storage-failed`.
+            `storage-failed`, `unknown-rule`, `unknown-version`, `unknown-question`, `unknown-report`,
+            `version-exists`, `not-the-version-in-force`, `not-in-force`, `needs-separate-yes`, `already-answered`,
+            `not-newest`, `rule-withdrawn`, `rule-replaced`, `question-answered`, `record-changed`, `unchanged`,
+            `own-rule`, `reach-not-covered`, `unknown-kinds`, `bad-path`, `proposal-too-long`.
           example: wrong-password
         detail: {type: string, description: More for a person to read. Not always there.}
         field: {type: string, description: "The field of the content that is refused, as it was sent.", example: name}
@@ -541,7 +1364,10 @@ components:
           type: integer
           description: With `bad-character`, the position of the character, counted in code points from 1.
           example: 3
-        limit: {type: integer, description: "With `too-long` and `too-many`, what is allowed.", example: 100}
+        limit:
+          type: integer
+          description: With `too-long`, `too-many` and `proposal-too-long`, what is allowed.
+          example: 100
     FieldProblem:
       description: A problem with one field of the content.
       type: object
@@ -565,6 +1391,471 @@ components:
         code: {type: string, example: wait}
         detail: {type: string}
         retryAfterSeconds: {type: integer, description: How long to wait., example: 4}
+    Link:
+      description: |
+        A link of a version. `replaces`: the version takes the place of another one, as a whole (`part` is `null`) or in a
+        part. `contradicts`: it goes against another rule.
+      type: object
+      required: [kind, rule, version, part]
+      properties:
+        kind: {type: string, enum: [replaces, contradicts], example: replaces}
+        rule: {type: [string, "null"], format: uuid, description: "The rule that is contradicted. `null` for `replaces`.", example: null}
+        version: {type: [string, "null"], format: uuid, description: "The version that is replaced. `null` for `contradicts`.", example: a1b2c3d4-0000-4000-8000-000000000005}
+        part: {type: [string, "null"], description: "`null`: the whole version. Otherwise words of the proposer that name a part; the replaced version then stays in force and is not in `ends`.", example: null}
+    Answer:
+      description: The owner's answer to a version.
+      type: object
+      required: [approved, by, at]
+      properties:
+        approved: {type: boolean, description: "`false`: rejected.", example: true}
+        by: {type: string, description: The name of who answered., example: Example Owner}
+        at: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+    Version:
+      description: |
+        One version of a rule. Every field is always there, and nothing is shortened. `kinds` and `paths` have no order
+        and can come back in another order than they were sent; `links` keep theirs.
+      type: object
+      required: [id, rule, number, state, text, reason, priority, allProjects, project, appliesToPublicProject, kinds,
+        paths, source, links, proposedBy, proposedAt, answer, publicApproval, hiddenCharacters]
+      properties:
+        hiddenCharacters:
+          type: array
+          items: {type: string, enum: [text, reason, source, part, paths]}
+          description: The fields with characters that a screen normally does not show. Show this before a yes. `part` is that of a link.
+          example: []
+        id: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000002}
+        rule: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000001}
+        number: {type: integer, description: "Counted within the rule, from 1.", example: 2}
+        state:
+          type: string
+          enum: [waiting, in-force, replaced, withdrawn, rejected, outdated]
+          description: "`outdated`: it never got an answer and cannot get one any more."
+          example: waiting
+        text: {type: string, example: Write the tests first.}
+        reason: {type: string, example: Mistakes show early.}
+        priority: {type: string, enum: [P0, P2], example: P2}
+        allProjects: {type: boolean, example: false}
+        project:
+          type: [object, "null"]
+          description: "`null` for all projects."
+          required: [id, name, public]
+          properties:
+            id: {type: string, example: example-shop}
+            name: {type: string, example: Example shop}
+            public: {type: boolean, description: Public now., example: false}
+        appliesToPublicProject: {type: boolean, description: A project where it applies is public now., example: false}
+        kinds:
+          type: array
+          items: {type: string}
+          description: |
+            Kinds of work. With `paths` they say when agents get the rule: one that names neither is always given,
+            one that names both when the kinds or the files fit, and in doubt an agent gets it. A project gets
+            a rule for all projects for every work if `kinds` has one that this project does not have.
+          example: [code]
+        paths:
+          type: array
+          items: {type: string}
+          description: |
+            Files, folders or patterns such as `src/**`. With `kinds` they say when agents get the rule: one that names
+            neither is always given, one that names both when the kinds or the files fit, and in doubt an agent gets it. An
+            entry that can mean several files or patterns, such as one with a space, a colon or a comma
+            outside `{ }`, fits every file.
+          example: [src]
+        source: {type: [string, "null"], description: "Where the rule comes from, as its proposer wrote it.", example: null}
+        links: {type: array, items: {$ref: "#/components/schemas/Link"}}
+        proposedBy:
+          type: object
+          required: [name, agent]
+          properties:
+            name: {type: string, example: Example agent (9a6d0f3e-2c41-4b7d-9d0a-6f1e8c5b3a72)}
+            agent: {type: boolean, description: "`false` for a person.", example: true}
+        proposedAt: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+        answer:
+          description: "`null` while nobody answered."
+          oneOf:
+            - {$ref: "#/components/schemas/Answer"}
+            - {type: "null"}
+        publicApproval:
+          type: [object, "null"]
+          description: Who approved this version for public projects, or `null`.
+          required: [by, at]
+          properties:
+            by: {type: string, example: Example Owner}
+            at: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+    Look:
+      type: object
+      required: [version, inForce, differs, ends, others]
+      properties:
+        version: {$ref: "#/components/schemas/Version"}
+        inForce:
+          description: The version of the same rule that is in force, or `null`.
+          oneOf:
+            - {$ref: "#/components/schemas/Version"}
+            - {type: "null"}
+        differs:
+          type: array
+          description: |
+            The names of the fields of the content in which `version` differs from `inForce`: of `text`, `reason`,
+            `priority`, `allProjects`, `project`, `kinds`, `paths`, `source` and `links`. Empty if `inForce` is `null`.
+          items: {type: string}
+          example: [text, paths]
+        ends:
+          type: array
+          description: |
+            The identifiers of the versions of other rules that a yes would end now. Empty if the version does not wait.
+          items: {type: string, format: uuid}
+          example: []
+        others:
+          type: array
+          description: |
+            In full: every version that `ends` and `links` name, the waiting version of each rule that ends, and for a
+            contradicted rule the version in force, or else the newest.
+          items: {$ref: "#/components/schemas/Version"}
+    Answered:
+      type: object
+      required: [version, public]
+      properties:
+        version: {$ref: "#/components/schemas/Version"}
+        public:
+          type: array
+          description: |
+            What public projects get of this version, as the preview gives it. Empty if it is not in force or not approved
+            for public projects. For a version in force with `appliesToPublicProject: true`, empty means: approved, but not
+            for public projects. Show that to the owner.
+          items: {$ref: "#/components/schemas/Preview"}
+    Write:
+      description: |
+        A version as the owner wrote it. `text`, `reason`, `source`, a `part` and each path have at most 10,000 characters
+        (code points), `kinds` and `paths` 50 entries each, `links` 50, or 49 with a `source`,
+        and all text together 40,000 UTF-16 units.
+      type: object
+      required: [rule, inForce, text, reason, priority, kinds, paths, source, links]
+      oneOf:
+        - required: [project]
+        - required: [allProjects]
+          properties:
+            allProjects: {const: true}
+      properties:
+        rule: {type: [string, "null"], format: uuid, description: "`null` for a new rule."}
+        inForce: {type: [string, "null"], format: uuid, description: The version in force that the owner saw.}
+        shownPublic: {type: boolean, description: "May be left out, which is `false`."}
+        text: {type: string}
+        reason: {type: string}
+        priority: {type: string, enum: [P0, P2]}
+        kinds: {type: array, items: {type: string}}
+        paths: {type: array, items: {type: string}}
+        source: {type: [string, "null"], description: "`null` if there is none."}
+        links: {type: array, items: {$ref: "#/components/schemas/Link"}}
+        project: {type: string, description: The identifier of the one project.}
+        allProjects: {type: boolean, description: "`true` for all projects."}
+    Preview:
+      description: What the public projects in `projects` get of a version.
+      type: object
+      required: [projects, rule, sourceLeftOut, leftOut]
+      properties:
+        projects:
+          type: array
+          description: |
+            Who gets exactly this. For a rule for one project it is that project; if it is private, it would get this if it
+            became public. For a rule for all projects a private project is named too, if it would then get something else
+            than one made later. An entry with no project is for public projects that are made later. It is there only if
+            they would get something else than every project named.
+          items: {type: string}
+          example: [example-shop]
+        rule:
+          type: object
+          required: [text, reason, priority, allProjects, kinds, paths, links, hiddenCharacters]
+          properties:
+            hiddenCharacters:
+              type: array
+              items: {type: string, enum: [text, reason, part, paths]}
+              description: As in *Version*, for what is given.
+              example: []
+            text: {type: string, example: Write the tests first.}
+            reason: {type: string, example: Mistakes show early.}
+            priority: {type: string, enum: [P0, P2], example: P2}
+            allProjects: {type: boolean, example: false}
+            kinds: {type: array, items: {type: string}, example: [code]}
+            paths: {type: array, items: {type: string}, example: [src]}
+            links: {type: array, items: {$ref: "#/components/schemas/Link"}}
+        sourceLeftOut:
+          type: boolean
+          description: The version has a source, and public projects do not get its text.
+          example: false
+        leftOut:
+          type: array
+          description: Each other link that is left out.
+          items:
+            type: object
+            required: [link, canAppear]
+            properties:
+              link: {$ref: "#/components/schemas/Link"}
+              canAppear:
+                type: boolean
+                description: |
+                  `true`: it appears without another yes to this version, once the named version, or for `contradicts` a
+                  version of that rule that applies there, is in force and approved for public projects.
+                example: false
+    Previews:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Preview"}}
+    Rejections:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [version, rejected, problem]
+            properties:
+              version: {type: string, description: As it was sent., example: a1b2c3d4-0000-4000-8000-000000000002}
+              rejected: {type: boolean, example: true}
+              problem:
+                description: "`null`, or why it was not rejected."
+                oneOf:
+                  - {$ref: "#/components/schemas/ItemProblem"}
+                  - {type: "null"}
+    VersionPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Version"}}
+        next: {type: [string, "null"], description: "For `after`; `null` on the last page.", example: null}
+    QuestionPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/QuestionInList"}}
+        next: {type: [string, "null"], description: "For `after`; `null` on the last page.", example: null}
+    ReportPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Report"}}
+        next: {type: [string, "null"], description: "For `after`; `null` on the last page.", example: null}
+    Reason:
+      description: Why a question is asked.
+      type: object
+      required: [decision, words, sentence]
+      properties:
+        decision: {type: [integer, "null"], description: "`null`: the whole record.", example: null}
+        words: {type: string, example: The page status and the text of "Status" do not agree.}
+        sentence: {type: [string, "null"], description: "The sentence of the record that caused it, or `null`.", example: null}
+    QuestionInList:
+      type: object
+      required: [id, source, number, title, file, revision, link, decisions, reasons, since]
+      properties:
+        id: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000006}
+        source: {type: string, description: The name of the source., example: example-records}
+        number: {type: integer, description: The number of the record., example: 7}
+        title: {type: string, example: Use one database}
+        file: {type: string, example: docs/adr/0007-one-database.md}
+        revision: {type: string, example: 4f2a9c1}
+        link: {type: string, example: "https://git.example/records/0007-one-database.md"}
+        decisions:
+          type: array
+          description: The numbers of the decisions that the question is about. Empty means the whole record.
+          items: {type: integer}
+          example: []
+        reasons: {type: array, items: {$ref: "#/components/schemas/Reason"}}
+        since: {type: string, format: date-time, description: When it was first asked., example: "2027-01-15T08:00:00Z"}
+    Question:
+      type: object
+      required: [id, seen, source, number, title, file, revision, link, decisions, reasons, since, text, earlierText,
+        hiddenCharacters]
+      properties:
+        hiddenCharacters:
+          type: array
+          items: {type: string, enum: [title, text, earlierText]}
+          description: The fields with characters that a screen normally does not show. Show this before a yes.
+          example: []
+        id: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000006}
+        seen: {type: string, format: uuid, description: Names the text shown here. Send it with the answer., example: a1b2c3d4-0000-4000-8000-000000000007}
+        source: {type: string, example: example-records}
+        number: {type: integer, example: 7}
+        title: {type: string, example: Use one database}
+        file: {type: string, example: docs/adr/0007-one-database.md}
+        revision: {type: string, example: 4f2a9c1}
+        link: {type: string, example: "https://git.example/records/0007-one-database.md"}
+        decisions: {type: array, items: {type: integer}, description: Empty means the whole record., example: []}
+        reasons: {type: array, items: {$ref: "#/components/schemas/Reason"}}
+        since: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+        text: {type: string, description: The text of the record., example: We use one database.}
+        earlierText:
+          type: [string, "null"]
+          description: |
+            `null`, except when no file gives the record now and a yes gives agents again an earlier text than `text`: then
+            that text. It must be on the screen before a yes.
+          example: null
+    Sources:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [name, revision, readSince, failure, failingSince, messages]
+            properties:
+              name: {type: string, example: example-records}
+              revision: {type: [string, "null"], description: "What was read last, or `null`.", example: 4f2a9c1}
+              readSince: {type: [string, "null"], format: date-time, description: When that revision was first read., example: "2027-01-15T08:00:00Z"}
+              failure:
+                type: [string, "null"]
+                description: |
+                  `null`, or why the source cannot be read. Today: `not-reached`, `refused`, `moved`, `no-branch`,
+                  `no-folder`, `too-much`, `too-slow`, `other`. New ones can come.
+                example: null
+              failingSince: {type: [string, "null"], format: date-time, example: null}
+              messages:
+                type: array
+                description: Files that give no record.
+                items:
+                  type: object
+                  required: [file, reason]
+                  properties:
+                    file: {type: string, example: docs/adr/notes.md}
+                    reason:
+                      type: string
+                      description: |
+                        Today: `no-fields`, `broken-fields`, `sections`, `no-number`, `unknown-doc-status`, `not-utf8`,
+                        `too-large`, `symbolic-link`, `bad-name`, `number-twice`. New ones can come.
+                      example: no-number
+    Report:
+      type: object
+      required: [id, kind, source, number, title, file, revision, link, decisions, since, text]
+      properties:
+        id: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000008}
+        kind: {type: string, enum: [new, changed, no-longer-counts], example: new}
+        source: {type: string, example: example-records}
+        number: {type: integer, example: 7}
+        title: {type: string, example: Use one database}
+        file: {type: string, example: docs/adr/0007-one-database.md}
+        revision: {type: string, example: 4f2a9c1}
+        link: {type: string, example: "https://git.example/records/0007-one-database.md"}
+        decisions:
+          type: array
+          items:
+            type: object
+            required: [number, stands, replacedBy, unclear]
+            properties:
+              number: {type: [integer, "null"], description: "`null`: the whole record.", example: null}
+              stands: {type: string, enum: [counts, not-accepted-yet, no-longer-counts, waits, left-out], example: counts}
+              replacedBy: {type: array, description: The numbers of the records that replaced it., items: {type: integer}, example: []}
+              unclear:
+                type: array
+                description: |
+                  Why it was unclear, if it counts only because the owner said yes to a question. Otherwise empty. A project
+                  that gets the report gets these reasons too, in other words but with the same sentences.
+                items:
+                  type: object
+                  required: [record, words, sentence]
+                  properties:
+                    record:
+                      type: [integer, "null"]
+                      description: The number of the record that the sentence is from, this one or another of the same source. `null` without a sentence.
+                      example: null
+                    words: {type: string, example: The page status and the text of "Status" do not agree.}
+                    sentence: {type: [string, "null"], description: "The sentence that caused it, or `null`. Show it as quoted text.", example: null}
+                example: []
+        since: {type: string, format: date-time, description: Since when it waits., example: "2027-01-15T08:00:00Z"}
+        text: {type: string, example: We use one database.}
+    ItemProblem:
+      description: Why one version of many was not rejected, with the data that belongs to the code.
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Conflict}
+        status: {type: integer, example: 409}
+        code:
+          type: string
+          description: |
+            As for rejecting one version: `unknown-version`, `already-answered`, `not-newest`, `rule-withdrawn`,
+            `rule-replaced`.
+          example: not-newest
+        answer: {$ref: "#/components/schemas/Answer"}
+        newest: {type: [string, "null"], format: uuid, example: a1b2c3d4-0000-4000-8000-000000000003}
+    AlreadyAnsweredProblem:
+      description: With `already-answered`.
+      type: object
+      required: [type, title, status, code, answer, newest]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Conflict}
+        status: {type: integer, example: 409}
+        code: {type: string, example: already-answered}
+        detail: {type: string}
+        answer: {$ref: "#/components/schemas/Answer"}
+        newest:
+          type: [string, "null"]
+          format: uuid
+          description: A newer version of the rule, or `null` if there is none.
+          example: null
+    NotNewestProblem:
+      description: With `not-newest`.
+      type: object
+      required: [type, title, status, code, newest]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Conflict}
+        status: {type: integer, example: 409}
+        code: {type: string, example: not-newest}
+        detail: {type: string}
+        newest: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000003}
+    NotTheVersionInForceProblem:
+      description: With `not-the-version-in-force`.
+      type: object
+      required: [type, title, status, code, inForce]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Conflict}
+        status: {type: integer, example: 409}
+        code: {type: string, example: not-the-version-in-force}
+        detail: {type: string}
+        inForce:
+          type: [string, "null"]
+          format: uuid
+          description: The version of the rule that is in force, or `null` if none is.
+          example: a1b2c3d4-0000-4000-8000-000000000003
+    VersionProblem:
+      description: With `not-in-force` and `reach-not-covered`.
+      type: object
+      required: [type, title, status, code, version]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Conflict}
+        status: {type: integer, example: 409}
+        code: {type: string, example: not-in-force}
+        detail: {type: string}
+        version: {type: string, format: uuid, description: The version that the code is about., example: a1b2c3d4-0000-4000-8000-000000000005}
+    KindsProblem:
+      description: With `unknown-kinds`.
+      type: object
+      required: [type, title, status, code, kinds]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Unprocessable Content}
+        status: {type: integer, example: 422}
+        code: {type: string, example: unknown-kinds}
+        detail: {type: string}
+        kinds: {type: array, items: {type: string}, description: The kinds that the project has., example: [code, docs]}
+    QuestionAnsweredProblem:
+      description: With `question-answered`.
+      type: object
+      required: [type, title, status, code, "yes", by, at]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Conflict}
+        status: {type: integer, example: 409}
+        code: {type: string, example: question-answered}
+        detail: {type: string}
+        "yes": {type: boolean, description: "`true`: it was treated as accepted.", example: false}
+        by: {type: string, example: Example Owner}
+        at: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
   responses:
     Refused:
       description: |
@@ -581,12 +1872,26 @@ components:
           example: {type: "about:blank", title: Unauthorized, status: 401, code: refused}
     BadRequest:
       description: |
-        The content cannot be read, is more than 16,384 bytes long, or a field is missing, `null` or of another type.
-        A number may be sent for a text, but not for a password or a sign-in.
+        The content cannot be read or is longer than the address takes, or a field that is needed is missing, of
+        another type, or `null` where this file names no `null`. For the addresses that refuse more, see *What Kiblet
+        ignores*. At the other addresses a number, `true` or `false` where a text belongs is read as its text, but not
+        as a password, a sign-in or a time.
       content:
         application/problem+json:
           schema: {$ref: "#/components/schemas/Problem"}
           example: {type: "about:blank", title: Bad Request, status: 400, code: bad-request}
+    BadQuery:
+      description: A parameter of the query is not as described.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Bad Request, status: 400, code: bad-request}
+    UnknownVersion:
+      description: There is no such version.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Not Found, status: 404, code: unknown-version}
     FreshProofNeeded:
       description: The sign-in works, but has no fresh proof. Ask for the password and send `POST /owner/proof`.
       content:

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
-package dev.ocelle.kiblet.server.owner;
+package dev.ocelle.kiblet.server.problem;
 
 import dev.ocelle.kiblet.core.Reason;
+import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.WorkKind;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 
 /** An answer that is not a success: its status, its code, and data that belongs to the code. It holds nothing sent. */
@@ -14,6 +17,8 @@ public final class Problem extends RuntimeException {
     static final String RETRY_AFTER_SECONDS = "retryAfterSeconds";
     private static final String FIELD = "field";
     private static final String LIMIT = "limit";
+    private static final String VERSION = "version";
+    private static final String NEWEST = "newest";
 
     private static final long serialVersionUID = 1L;
 
@@ -66,9 +71,30 @@ public final class Problem extends RuntimeException {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-key");
     }
 
-    /** For an identifier in the address that no project can have. */
+    /** For an identifier in the address that no project can have. The next four are the same for other things. */
     public static Problem unknownProject() {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-project");
+    }
+
+    public static Problem unknownRule() {
+        return new Problem(HttpStatus.NOT_FOUND, "unknown-rule");
+    }
+
+    public static Problem unknownVersion() {
+        return new Problem(HttpStatus.NOT_FOUND, "unknown-version");
+    }
+
+    public static Problem unknownQuestion() {
+        return new Problem(HttpStatus.NOT_FOUND, "unknown-question");
+    }
+
+    public static Problem unknownReport() {
+        return new Problem(HttpStatus.NOT_FOUND, "unknown-report");
+    }
+
+    /** @param field its name as it was sent */
+    public static Problem tooMany(String field, int limit) {
+        return new Problem(HttpStatus.UNPROCESSABLE_CONTENT, "too-many", Map.of(FIELD, field, LIMIT, limit));
     }
 
     public static Problem storageFailed() {
@@ -93,9 +119,12 @@ public final class Problem extends RuntimeException {
     /** What the core refuses. The code is the name of the reason. */
     public static Problem of(Reason reason) {
         var status = switch (reason) {
-            case Reason.UnknownProject _, Reason.UnknownReport _, Reason.UnknownSource _, Reason.UnknownQuestion _ ->
-                    HttpStatus.NOT_FOUND;
-            case Reason.ProjectExists _, Reason.QuestionAnswered _, Reason.RecordChanged _ -> HttpStatus.CONFLICT;
+            case Reason.UnknownProject _, Reason.UnknownRule _, Reason.UnknownVersion _, Reason.UnknownReport _,
+                    Reason.UnknownSource _, Reason.UnknownQuestion _ -> HttpStatus.NOT_FOUND;
+            case Reason.ProjectExists _, Reason.QuestionAnswered _, Reason.RecordChanged _, Reason.VersionExists _,
+                    Reason.NeedsSeparateYes _, Reason.NotInForce _, Reason.NotTheVersionInForce _,
+                    Reason.AlreadyAnswered _, Reason.NotNewest _, Reason.RuleWithdrawn _, Reason.RuleReplaced _ ->
+                    HttpStatus.CONFLICT;
             default -> HttpStatus.UNPROCESSABLE_CONTENT;
         };
         var code = reason.getClass().getSimpleName().replaceAll("(?<!^)(?=[A-Z])", "-").toLowerCase(Locale.ROOT);
@@ -107,8 +136,26 @@ public final class Problem extends RuntimeException {
             case Reason.Blank blank -> Map.of(FIELD, nameOf(blank.field()));
             case Reason.QuestionAnswered(var answer) ->
                     Map.of("yes", answer.yes(), "by", answer.by().name(), "at", answer.at());
+            case Reason.UnknownKinds(var kinds) ->
+                    Map.of("kinds", kinds.stream().map(WorkKind::value).sorted().toList());
+            case Reason.NotInForce(var version) -> Map.of(VERSION, version.value());
+            case Reason.ReachNotCovered(var version) -> Map.of(VERSION, version.value());
+            case Reason.NotTheVersionInForce(var inForce) -> orNull("inForce", inForce);
+            case Reason.NotNewest(var newest) -> Map.of(NEWEST, newest.value());
+            case Reason.AlreadyAnswered(var answer, var newest) -> {
+                var data = orNull(NEWEST, newest);
+                data.put("answer", Map.of("approved", answer.yes(), "by", answer.by().name(), "at", answer.at()));
+                yield data;
+            }
             default -> Map.of();
         });
+    }
+
+    /** An app finds the field also when there is no version. */
+    private static Map<String, Object> orNull(String name, Optional<VersionId> version) {
+        var data = new HashMap<String, Object>();
+        data.put(name, version.map(VersionId::value).orElse(null));
+        return data;
     }
 
     private static String nameOf(Reason.Field field) {
@@ -133,7 +180,8 @@ public final class Problem extends RuntimeException {
         return data;
     }
 
-    Map<String, Object> content() {
+    /** The whole answer, also for an address that names several of them in one success. */
+    public Map<String, Object> content() {
         var content = new LinkedHashMap<String, Object>();
         content.put("type", "about:blank");
         content.put("title", status.getReasonPhrase());

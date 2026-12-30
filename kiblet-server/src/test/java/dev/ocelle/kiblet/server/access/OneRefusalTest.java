@@ -3,6 +3,7 @@ package dev.ocelle.kiblet.server.access;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Identity;
@@ -21,8 +22,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 
@@ -273,10 +276,10 @@ class OneRefusalTest extends RealPort {
     @Test
     void everyKeyWithARightBeginningTakesTheSameSteps() throws Exception {
         var calls = new ArrayList<String>();
-        var askers = new Askers(counting(AccessStore.class, access, calls), clock);
+        var askers = new Askers(watched(AccessStore.class, access, calls::add), clock);
         try (var store = SqliteStore.open(Files.createTempDirectory("rules").resolve("kiblet.db"))) {
-            var counted = new Kiblet(counting(Store.class, store, calls), InstantSource.system(), UUID::randomUUID);
-            var desks = new Desks(counted);
+            var counted = new Kiblet(watched(Store.class, store, calls::add), InstantSource.system(), UUID::randomUUID);
+            var desks = new Desks(counted, new StaticListableBeanFactory().getBeanProvider(DoorAgain.class));
             counted.forOwner(new Identity("Test Owner", Identity.Kind.PERSON))
                     .makeProject(new ProjectId("test"), "Test project", Set.of());
 
@@ -292,6 +295,24 @@ class OneRefusalTest extends RealPort {
         }
     }
 
+    /** The sign-in and the account are two questions. What happens between them counts. */
+    @Test
+    void aSignInThatEndsWhileTheAccountIsReadIsRefused() {
+        for (var end : List.<Runnable>of(() -> access.newPassword(HASH, NOW),
+                () -> access.signIns().forEach(one -> access.endSignIn(one.id())),
+                () -> clock.set(NOW.plus(TWELVE_HOURS)))) {
+            clock.set(NOW);
+            var visitor = new PreAuthenticatedAuthenticationToken("", signIn());
+            var askers = new Askers(watched(AccessStore.class, access, call -> {
+                if (call.equals("owner")) {
+                    end.run();
+                }
+            }), clock);
+
+            assertThrows(BadCredentialsException.class, () -> askers.authenticate(visitor));
+        }
+    }
+
     private static boolean isOpen(Askers askers, Desks desks, Secret secret) {
         try {
             return desks.isOpenTo(askers.authenticate(new PreAuthenticatedAuthenticationToken("", secret)), "test");
@@ -300,10 +321,11 @@ class OneRefusalTest extends RealPort {
         }
     }
 
-    private static <T> T counting(Class<T> port, T store, List<String> calls) {
+    /** @param before gets the name of each call before it runs */
+    private static <T> T watched(Class<T> port, T store, Consumer<String> before) {
         return port.cast(Proxy.newProxyInstance(port.getClassLoader(), new Class<?>[] {port},
                 (proxy, method, given) -> {
-                    calls.add(method.getName());
+                    before.accept(method.getName());
                     try {
                         return method.invoke(store, given);
                     } catch (InvocationTargetException e) {

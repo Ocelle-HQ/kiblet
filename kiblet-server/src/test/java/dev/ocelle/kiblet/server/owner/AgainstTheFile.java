@@ -101,16 +101,19 @@ abstract class AgainstTheFile extends RealPort {
     }
 
     /** The server takes it, so an app that follows the file must be able to send it. */
-    private static void checkContent(String request, String content) {
-        var schema = placeOf(request) + "/requestBody/content/application~1json/schema";
-        if (!FILE.at(schema).isMissingNode()) {
+    static void checkContent(String request, String content) {
+        var body = placeOf(request) + "/requestBody";
+        var schema = body + "/content/application~1json/schema";
+        var leftOut = content.isEmpty() && !FILE.at(body + "/required").asBoolean(false);
+        if (!FILE.at(schema).isMissingNode() && !leftOut) {
             assertFits(schema, content, request + " " + content);
         }
     }
 
     private static String placeOf(String request) {
+        var address = request.replaceFirst("\\?.*", "");
         return operations().entrySet().stream()
-                .filter(known -> request.matches(known.getKey().replaceAll("\\{\\w+}", "[^/]+")))
+                .filter(known -> address.matches(known.getKey().replaceAll("\\{\\w+}", "[^/]+")))
                 .findFirst().orElseThrow(() -> new AssertionError(request + " is not in the file")).getValue();
     }
 

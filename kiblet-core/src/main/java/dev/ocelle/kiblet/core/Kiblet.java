@@ -29,6 +29,7 @@ public final class Kiblet {
      * @param clock gives the time of each entry; it is cut to milliseconds
      * @param ids gives identifiers that were never used before and cannot be guessed. One is taken for each new
      *     version; for a new rule one is taken for the rule first. A refused proposal takes none.
+     *     {@link OwnerDesk#writeAndApprove} takes one only for a new rule, also if it is then refused.
      */
     public Kiblet(Store store, InstantSource clock, Supplier<UUID> ids) {
         this(store, clock, ids, List.of());
@@ -79,9 +80,21 @@ public final class Kiblet {
      *     not accepted
      */
     public OwnerDesk forOwner(Identity by) {
+        return forOwner(by, () -> { });
+    }
+
+    /**
+     * As the other one, for a caller who has to ask again whether this person may do it, because a change can wait
+     * for the store.
+     *
+     * @param allowed runs first inside each change of the desk, after the wait for the store and before anything is
+     *     added; not for a question. What it throws goes on unchanged, and nothing is stored. It must not call the
+     *     store. It cannot see what happens later, while the change is written down.
+     */
+    public OwnerDesk forOwner(Identity by, Runnable allowed) {
         var owner = new Owner(by);
         TextRules.check(by);
-        return new OwnerDesk(store, clock, ids, records, owner);
+        return new OwnerDesk(store, clock, ids, records, owner, Objects.requireNonNull(allowed, "allowed"));
     }
 
     /**

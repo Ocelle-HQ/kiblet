@@ -2,7 +2,7 @@
 
 An agent asks Kiblet which approved rules apply to its work, and follows them. It can also read new decision records and propose rules. With its key it can never approve one. Agents talk to Kiblet over MCP, a common way for agents to use other programs.
 
-**For now an agent gets no rules, because there is no way yet to approve one from outside Kiblet.** It can read decision records and propose rules.
+An agent gets only rules that you approved. You approve [by hand with a few commands](access.md#approve-a-rule-by-hand), or with [an app of the owner](approving-app.md); there is none to download yet.
 
 If an agent runs on the same computer and under the same account as Kiblet, it can get around the key, and then approve as the owner. So first read [Which case is yours?](access.md#which-case-is-yours)
 
@@ -103,7 +103,7 @@ If your project has a [source](sources.md), the agent can work through the new r
 
 ## Proposing rules
 
-A proposal counts only after a person approved it. **There is no way yet to approve or reject one from outside Kiblet.** Until then proposals wait, and over days they can add up. A later version is meant to let the owner reject many at once.
+A proposal counts only after a person approved it. The owner does that with [an app](approving-app.md), and can reject many at once. Until then a proposal waits.
 
 The agent can ask what became of the proposals of its project:
 
@@ -118,13 +118,13 @@ This list shows only the beginning of each proposal, in lines with `> `, also of
 
 If an agent sends the same proposal again, Kiblet stores nothing and tells it the state of the first.
 
-**A proposal can still hide something.** Kiblet refuses more than two invisible characters in a row, so a long hidden message in one place does not get through. But up to two can stay behind each visible character, and many of them together can carry a message that you do not see and an agent can read. So take care with a proposal that comes from a source you do not trust.
+**A proposal can still hide something.** Kiblet refuses more than two invisible characters in a row, so a long hidden message in one place does not get through. But up to two can stay behind each visible character, and many of them together can carry a message that you do not see and an agent can read. Kiblet tells the app of the owner which parts of a proposal have such characters, so that it can warn you. Take care with a proposal that comes from a source you do not trust.
 
 ## Limits
 
 - One key can store 200 proposals in 24 hours, and 5 new versions of one rule. A restart of Kiblet forgets the count. [Running Kiblet](operating.md#many-agents-at-once) says what a wrong clock does.
 - A proposal has at most 40,000 characters in all, and its text and its reason at most 10,000 each.
-- The proposals of one project that are not approved have at most 5,000,000 characters together. That is 125 of the longest, or many thousand short ones. Then Kiblet stores no more for this project, and trying again does not help. An approval makes room, but there is no way yet to approve from outside Kiblet. A rejection makes none, because Kiblet keeps rejected proposals and cannot remove them yet. The owner has no such limit.
+- The proposals of one project that are not approved have at most 5,000,000 characters together. That is 125 of the longest, or many thousand short ones. Then Kiblet stores no more for this project, and trying again does not help. An approval makes room as long as the rule is in force. A rejection makes none, because Kiblet keeps rejected proposals and cannot remove them yet. The owner has no such limit.
 - One question for rules can name 50 kinds and 200 files. With more kinds, no rule is left out because of its kinds. With more files, none is left out because of its paths. A notice says so.
 - At most four calls of one project run at the same time, those of all its agents together. The next ones wait. After 10 seconds without a turn, the agent is told that Kiblet is busy: nothing was done, and it got no rules. It should try again in a minute.
 - A call with more than 50,000 characters or 1,000 values is refused, and the answer says what to leave out.

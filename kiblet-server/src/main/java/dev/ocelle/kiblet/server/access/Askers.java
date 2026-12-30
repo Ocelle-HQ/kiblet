@@ -78,8 +78,10 @@ final class Askers implements AuthenticationManager {
     }
 
     private Optional<Authentication> owner(Fingerprint fingerprint) {
+        // The account first: a sign-in that ends while it is read must not get in, so that and the time come last.
+        var owner = access.owner();
         return access.signIn(fingerprint).filter(signIn -> clock.instant().isBefore(signIn.end()))
-                .flatMap(signIn -> access.owner().map(account -> new PreAuthenticatedAuthenticationToken(
+                .flatMap(signIn -> owner.map(account -> new PreAuthenticatedAuthenticationToken(
                         new Asker.Owner(account.name(), signIn), null, authorities(signIn))));
     }
 

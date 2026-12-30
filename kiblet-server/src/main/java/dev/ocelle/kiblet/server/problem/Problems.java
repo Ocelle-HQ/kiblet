@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-package dev.ocelle.kiblet.server.owner;
+package dev.ocelle.kiblet.server.problem;
 
 import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.store.StoreFailed;

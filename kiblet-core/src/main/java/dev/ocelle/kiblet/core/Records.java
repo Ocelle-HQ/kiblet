@@ -362,11 +362,12 @@ final class Records {
         var reasons = new ArrayList<SourceView.Why>();
         for (var standing : about) {
             for (var cause : standing.reasons()) {
+                var words = cause.kind().words(cause.other());
                 if (cause.kind() == Cause.Kind.NO_FILE) {
-                    reasons.add(new SourceView.Why(standing.point(), words(cause) + whatAYesDoes(record, newest),
+                    reasons.add(new SourceView.Why(standing.point(), words + whatAYesDoes(record, newest),
                             cause.sentence()));
                 } else if (allOpen) {
-                    reasons.add(new SourceView.Why(standing.point(), words(cause), cause.sentence()));
+                    reasons.add(new SourceView.Why(standing.point(), words, cause.sentence()));
                 }
             }
         }
@@ -401,19 +402,6 @@ final class Records {
     private static Set<Point> countedInReport(KnownRecord record, Kept newest) {
         return record.reported().map(reported -> Kept.of(reported).counted(Stand.of(newest.standings())))
                 .orElse(Set.of());
-    }
-
-    private static String words(Cause cause) {
-        var other = cause.other().isPresent() ? "ADR-" + cause.other().getAsInt() : "";
-        return switch (cause.kind()) {
-            case REPLACED -> other + " replaces it.";
-            case HAD_REPLACED -> other + " replaced it before, but does not any more.";
-            case ASKED -> other + " says something about it that is not clear.";
-            case STATUSES -> "The page status and the text of \"Status\" do not agree.";
-            case ITSELF -> "Its sentence is not clear, or the record that it names is missing or cannot be read.";
-            case NO_FILE -> "Its file is gone or broken, or two files have its number.";
-            case MANY -> "There are too many reasons to show each.";
-        };
     }
 
     /**
