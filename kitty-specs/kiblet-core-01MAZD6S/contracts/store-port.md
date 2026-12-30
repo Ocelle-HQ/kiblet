@@ -30,10 +30,11 @@ public interface OwnerChanges extends OwnerView {
 /** What a project's desk may work with. The core never passes these types on. */
 public record VisibleRule(RuleId id, List<VisibleVersion> versions,
         boolean versionsLeftOut,          // the rule has versions that this asker may not see
-        boolean firstProposedByAsker,     // version 1 was proposed with this project as asker
+        boolean firstProposedByAsker,     // version 1 was proposed by the asker: sentence 6
         boolean everInForce) {}           // any version was ever in force, also one left out
 public record VisibleVersion(VersionId id, int number, Content content, State state,
-        boolean proposedByAsker, boolean publicPermission) {}
+        boolean proposedByAsker,          // sentence 6
+        boolean publicPermission) {}
 
 /** One entry of the history. */
 public record Entry(Instant at, Identity by, Optional<ProjectId> project, Act act) {}   // no project: the owner asked
@@ -84,7 +85,7 @@ public record PublicPermission(Identity by, Instant at) {}
 3. *Adapter.* When `change` has returned, the change survives a killed process and a power cut. A store that cannot promise this, because it keeps data only in memory or on some system, says so.
 4. *Shared.* Changes run one after the other, and the function of each runs exactly once. It reads the state it builds on, and also what it has added itself. It may add more than one act; each becomes one entry.
 5. *Shared.* Everything that one question reads is from one moment.
-6. *Shared.* A `ProjectView` gives exactly the rules that have a version for the asker's project or for all projects, and of each only those versions. The three yes-or-no facts of a `VisibleRule` are about the whole rule, also about versions left out.
+6. *Shared.* A `ProjectView` gives exactly the rules that have a version for the asker's project or for all projects, and of each only those versions. The three yes-or-no facts of a `VisibleRule` are about the whole rule, also about versions left out. A version is proposed by the asker (`proposedByAsker`, and for version 1 `firstProposedByAsker`) if its `Proposed` entry has this project as asker and, if the project is public now, comes after the newest entry that made it public: `ProjectMade` with public, or `ProjectChanged` from private to public. A change that leaves it public does not count. The order of the entries decides, not their time.
 7. *Shared.* A view is what the entries so far give. The state of a version is its newest effect. Its proposer, time and `proposedFor` come from its `Proposed` entry, its answer from the `Approved` or `Rejected` entry whose `version` it is, its public permission likewise from `AllowedInPublic`. A project is as its newest entry says. `history()` returns every entry once, complete, in the order added.
 8. *Shared.* Text comes back exactly as given, except an unpaired surrogate, and times to the millisecond. The store returns what it has stored, even if the core's rules for new text would refuse it today.
 9. *Shared.* A call from inside another call on the same thread, and a call after closing, throw `IllegalStateException`. A call from another thread is not refused for that reason. *For callers:* a view may be used only while its function runs, and only on the thread that runs it. A store may refuse anything else, and the shared tests do not ask what it does then.

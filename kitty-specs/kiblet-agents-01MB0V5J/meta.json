@@ -1,0 +1,33 @@
+{
+  "accept_commit": "10a6d65b2e9e75c1be2c23ae0653029d890df63c",
+  "acceptance_history": [
+    {
+      "accept_commit": "10a6d65b2e9e75c1be2c23ae0653029d890df63c",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-30T07:20:52.048341+00:00",
+      "accepted_by": "system",
+      "accepted_from_commit": "d363e0a85bb290b36c4a5030e6e7fecf8e1622a0"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-30T07:20:52.048341+00:00",
+  "accepted_by": "system",
+  "accepted_from_commit": "d363e0a85bb290b36c4a5030e6e7fecf8e1622a0",
+  "coordination_branch": "kitty/mission-kiblet-agents-01MB0V5J",
+  "created_at": "2026-12-29T12:07:30.027975+00:00",
+  "flattened": false,
+  "friendly_name": "Kiblet agents: the rules that apply, records and proposals over MCP",
+  "mission_id": "01MB0V5J8JAME67H84W7R3EV54",
+  "mission_number": null,
+  "mission_slug": "kiblet-agents-01MB0V5J",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "An agent asks Kiblet which approved rules apply to its work, reads the decision records that wait, and proposes rules that a person then answers. Each agent sees only its own project.",
+  "purpose_tldr": "Agents get the approved rules for their work and can propose new ones, over MCP.",
+  "slug": "kiblet-agents-01MB0V5J",
+  "status_phase": "1",
+  "target_branch": "feat/kiblet-agents",
+  "topology": "coord",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-30T01:39:17.252008+00:00"
+}
