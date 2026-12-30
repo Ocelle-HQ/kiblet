@@ -6,8 +6,12 @@ dependencies {
     implementation project(':kiblet-source-git')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'com.networknt:json-schema-validator:3.0.9'
+    testImplementation 'com.tngtech.archunit:archunit-junit6:1.5.1'
     testImplementation project(':kiblet-source-tests')
+    testImplementation project(':kiblet-store-tests')
     // The tests make their own repositories with it.
     testImplementation 'org.eclipse.jgit:org.eclipse.jgit:8.0.0.202612020050-r'
 }
@@ -24,12 +28,16 @@ tasks.named('test') {
     def jar = tasks.named('bootJar').flatMap { it.archiveFile }
     dependsOn 'bootJar'
     inputs.file(jar)
+    // files, not file: the OpenAPI file is not there in every state of the build.
+    inputs.files(rootProject.file('openapi/owner.yaml'))
     // The tests also open the database in their own process.
     // Many short starts: the second compiler of Java costs more than it saves.
     jvmArgs '--enable-native-access=ALL-UNNAMED', '-XX:TieredStopAtLevel=1'
-    // Only a class that asks for it runs its tests side by side: AdapterJarTest starts one server for each.
+    // Only a class that asks for it runs its tests side by side: those of the packaged jar, which start servers.
     systemProperty 'junit.jupiter.execution.parallel.enabled', 'true'
     systemProperty 'junit.jupiter.execution.parallel.config.strategy', 'fixed'
     systemProperty 'junit.jupiter.execution.parallel.config.fixed.parallelism', '4'
     systemProperty 'kiblet.server.jar', jar.get().asFile.absolutePath
+    // Folders of servers that outlive their test class stay behind, so not in the one of the computer.
+    systemProperty 'java.io.tmpdir', temporaryDir
 }

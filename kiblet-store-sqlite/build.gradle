@@ -24,17 +24,19 @@ tasks.register('weekly', Test) {
     outputs.upToDateWhen { false }
 }
 
-// The adapter reads this list, because a program cannot list a folder inside a jar.
+// The adapter reads these lists, because a program cannot list a folder inside a jar.
 def listLayoutFiles = tasks.register('listLayoutFiles') {
-    def folder = 'dev/ocelle/kiblet/store/sqlite/layout'
-    def scripts = fileTree("src/main/resources/${folder}")
+    def folders = ['layout', 'access-layout'].collect { "dev/ocelle/kiblet/store/sqlite/${it}" }
+    def scripts = folders.collectEntries { [it, fileTree("src/main/resources/${it}")] }
     def target = project.layout.buildDirectory.dir('layout-list')
-    inputs.files(scripts)
+    inputs.files(scripts.values())
     outputs.dir(target)
     doLast {
-        def list = target.get().file("${folder}/files.txt").asFile
-        list.parentFile.mkdirs()
-        list.text = scripts.files*.name.sort().join('\n') + '\n'
+        scripts.each { folder, files ->
+            def list = target.get().file("${folder}/files.txt").asFile
+            list.parentFile.mkdirs()
+            list.text = files*.name.sort().join('\n') + '\n'
+        }
     }
 }
 sourceSets.main.resources.srcDir(listLayoutFiles)

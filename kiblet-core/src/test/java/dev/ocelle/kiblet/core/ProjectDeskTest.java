@@ -435,7 +435,7 @@ class ProjectDeskTest {
         var withLink = apple.proposeRule(linked);
         var withKind = apple.proposeRule(withKinds(content("b", IN_APPLE), "docs"));
         owner.withdraw(other.version());
-        owner.changeProject(new Project(APPLE, "Apple", false, kinds("build")));
+        owner.changeProject(APPLE, "Apple", kinds("build"));
 
         desks.assertRefused(new Reason.UnknownRule(other.rule()), () -> apple.proposeVersion(withLink.rule(), linked));
         desks.assertRefused(new Reason.Unchanged(),

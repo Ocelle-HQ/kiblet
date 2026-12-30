@@ -261,6 +261,39 @@ class SourceRunnerTest {
         });
     }
 
+    /** The memory is not used up here: the test only throws what Java would throw. */
+    @Test
+    void tooLittleMemoryCountsAsOverALimit(CapturedOutput output) {
+        run(watched("team", known -> {
+            throw new OutOfMemoryError("made-up-secret");
+        }));
+
+        await().untilAsserted(() -> {
+            assertThat(lines(output, "team")).containsExactly("Source team: cannot be read: TOO_MUCH, "
+                    + "Java does not have enough memory to compare this folder.");
+            assertThat(runner.threads.getQueue()).singleElement().satisfies(next -> assertThat(
+                    ((Delayed) next).getDelay(TimeUnit.MINUTES)).isBetween(58L, 60L));
+        });
+        assertThat(view("team").failure()).contains(Failure.TOO_MUCH);
+    }
+
+    /** The store wraps whatever ends its work. */
+    @Test
+    void tooLittleMemoryInsideTheStoreCountsAsOverALimit(CapturedOutput output) {
+        write("0001.md", Repositories.record(1, "active", "Logs are plain text."));
+        store.cause = new IllegalStateException(new OutOfMemoryError("made-up-secret"));
+        store.breaks.set(1);
+
+        run(watched("team", main()));
+
+        await().untilAsserted(() -> {
+            assertThat(lines(output, "team")).containsExactly("Source team: cannot be read: TOO_MUCH, "
+                    + "Java does not have enough memory to compare this folder.");
+            assertThat(runner.threads.getQueue()).singleElement().satisfies(next -> assertThat(
+                    ((Delayed) next).getDelay(TimeUnit.MINUTES)).isBetween(58L, 60L));
+        });
+    }
+
     @Test
     void aSourceThatHangsHoldsUpNoOther(CapturedOutput output) {
         write("0001.md", Repositories.record(1, "active", "Logs are plain text."));
@@ -453,6 +486,7 @@ class SourceRunnerTest {
         /** So many of the next changes fail. */
         final AtomicInteger breaks = new AtomicInteger();
         final AtomicInteger changes = new AtomicInteger();
+        volatile Throwable cause;
         private final Store store;
 
         Failing(Store store) {
@@ -483,7 +517,7 @@ class SourceRunnerTest {
         public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
             changes.incrementAndGet();
             if (broken.get() || breaks.getAndDecrement() > 0) {
-                throw new StoreFailed("made-up disk", false, null);
+                throw new StoreFailed("made-up disk", false, cause);
             }
             return store.change(reader, change);
         }

@@ -203,6 +203,10 @@ final class GitSource implements SourceFolder {
                 return new SourceFailed(Failure.TOO_MUCH,
                         "The repository has too many objects, or one that is too large.", withoutText(e));
             }
+            if (cause instanceof OutOfMemoryError) {
+                return new SourceFailed(Failure.TOO_MUCH, "Java does not have enough memory for this reading.",
+                        withoutText(e));
+            }
         }
         return new SourceFailed(Failure.OTHER, "The repository cannot be read (" + e.getClass().getSimpleName() + ").",
                 withoutText(e));

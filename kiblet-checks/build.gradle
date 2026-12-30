@@ -15,3 +15,93 @@ tasks.named('test') {
     // The rules read the whole repository, which Gradle does not know as an input.
     outputs.upToDateWhen { false }
 }
+
+// oasdiff is one program, released on GitHub only. Nothing else may come from there.
+repositories {
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = 'https://github.com/'
+                patternLayout { artifact '[organisation]/[module]/releases/download/v[revision]/[module]_[revision]_[classifier].[ext]' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeGroup 'oasdiff' }
+    }
+}
+
+def classifier = System.getProperty('os.name').toLowerCase().contains('mac') ? 'darwin_all'
+        : "linux_${System.getProperty('os.arch') in ['aarch64', 'arm64'] ? 'arm64' : 'amd64'}"
+// From checksums.txt of the release. A new version needs new ones.
+def checksum = [
+    linux_amd64: 'f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9',
+    linux_arm64: '10b4eaab5e1f43021a9963b9087710b0603c430cb14b24c5897568cffce275a9',
+    darwin_all : 'a3e21a4d715f4b53ab2cef7cc5c8ec3da5916eefb60c318bf34a829ec0ab05ec',
+][classifier]
+
+configurations { oasdiff }
+dependencies { oasdiff "oasdiff:oasdiff:1.46.0:${classifier}@tar.gz" }
+
+def unpack = tasks.register('unpackOasdiff', Sync) {
+    def archive = configurations.oasdiff
+    inputs.property 'checksum', checksum
+    doFirst {
+        def actual = java.security.MessageDigest.getInstance('SHA-256').digest(archive.singleFile.bytes).encodeHex().toString()
+        if (actual != checksum) {
+            throw new GradleException("The SHA-256 of ${archive.singleFile.name} is ${actual}, expected ${checksum}.")
+        }
+    }
+    from({ tarTree(archive.singleFile) })
+    into layout.buildDirectory.dir('oasdiff')
+}
+
+def oasdiff = layout.buildDirectory.file('oasdiff/oasdiff').get().asFile.path
+// The tasks and OpenApiCheckTest take the arguments from here.
+def validateArguments = ['validate', '--fail-on', 'INFO']
+def breakingArguments = ['breaking-files', '--fail-on', 'ERR', '--base']
+def spec = 'openapi/owner.yaml'
+
+def validateOpenApi = tasks.register('validateOpenApi', Exec) {
+    dependsOn unpack
+    workingDir rootDir
+    commandLine([oasdiff] + validateArguments + spec)
+}
+
+// Against the file where this branch left origin/main, so that a branch behind it is not blamed.
+def checkOpenApiChanges = tasks.register('checkOpenApiChanges', Exec) {
+    dependsOn unpack
+    workingDir rootDir
+    executable oasdiff
+    doFirst {
+        def git = { String... arguments ->
+            providers.exec {
+                workingDir = rootDir
+                commandLine(['git'] + arguments.toList())
+                ignoreExitValue = true
+            }
+        }
+        def require = { run, String advice ->
+            if (run.result.get().exitValue != 0) {
+                throw new GradleException("${advice}\n${run.standardError.asText.get()}")
+            }
+            run.standardOutput.asText.get().trim()
+        }
+        def base = require(git('merge-base', 'origin/main', 'HEAD'), 'No common commit with origin/main to compare '
+                + 'the OpenAPI file with. Run "git fetch origin main"; a shallow copy needs "git fetch --unshallow".')
+        // oasdiff takes a file that git cannot give it for a new one, and passes.
+        def unreadable = "Git cannot read ${spec} of commit ${base}. Run \"git fetch origin main\"."
+        if (require(git('ls-tree', base, '--', spec), unreadable)) {
+            require(git('cat-file', '-e', "${base}:${spec}"), unreadable)
+        }
+        args(breakingArguments + base + spec)
+    }
+}
+
+tasks.named('test') {
+    dependsOn unpack
+    systemProperty 'oasdiff.program', oasdiff
+    systemProperty 'oasdiff.validate', validateArguments.join(' ')
+    systemProperty 'oasdiff.breaking', breakingArguments.join(' ')
+}
+
+tasks.named('check') { dependsOn validateOpenApi, checkOpenApiChanges }

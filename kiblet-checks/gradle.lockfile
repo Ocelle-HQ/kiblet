@@ -3,6 +3,7 @@
 # This file is expected to be part of source control.
 # To regenerate this file, run: ./gradlew :kiblet-checks:dependencies --write-locks
 com.fasterxml.jackson.core:jackson-annotations:2.21=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+oasdiff:oasdiff:1.46.0=oasdiff
 org.apiguardian:apiguardian-api:1.1.2=testCompileClasspath
 org.jacoco:org.jacoco.agent:0.8.16=jacocoAgent,jacocoAnt
 org.jacoco:org.jacoco.ant:0.8.16=jacocoAnt

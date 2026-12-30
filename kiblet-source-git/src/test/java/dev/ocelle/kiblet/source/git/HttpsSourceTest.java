@@ -284,13 +284,13 @@ class HttpsSourceTest {
 
     /** The memory is not used up here: the test only throws what the JDK would throw. */
     @Test
-    void anErrorOfTheJvmIsAFailureOfTheSource() throws Exception {
+    void tooLittleMemoryIsAFailureOfTheSource() throws Exception {
         var source = source(Optional.of(() -> {
             throw new OutOfMemoryError("made-up-key");
         }));
 
-        assertEquals("The repository cannot be read (OutOfMemoryError).",
-                assertFails(Failure.OTHER, source).getMessage());
+        assertEquals("Java does not have enough memory for this reading.",
+                assertFails(Failure.TOO_MUCH, source).getMessage());
     }
 
     private SourceFolder source(Optional<Supplier<String>> key) {

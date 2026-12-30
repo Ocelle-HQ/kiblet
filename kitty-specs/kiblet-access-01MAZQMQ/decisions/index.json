@@ -1,0 +1,98 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-29T01:49:29.083542Z",
+      "decision_id": "01MAZQSZ3VM61NBQSPQCXEXG5C",
+      "final_answer": "A command on the server computer sets a new password and ends all sign-ins; keys and projects stay",
+      "input_key": "new_password",
+      "mission_id": "01MAZQMQ92NHQZ6YY8FFADD2VQ",
+      "mission_slug": "kiblet-access-01MAZQMQ",
+      "opened_by": "cli",
+      "options": [
+        "A command on the server computer sets a new password and ends all sign-ins; keys and projects stay",
+        "Nothing extra: remove the access file, make the account and all keys again"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "What does the owner do when the password is forgotten or leaked?",
+      "rationale": null,
+      "resolved_at": "2026-12-29T01:49:31.885536Z",
+      "resolved_by": null,
+      "slot_key": "specify.owner.new-password",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-29T01:49:34.835454Z",
+      "decision_id": "01MAZQT4QKMWGAP397XQVZWXE5",
+      "final_answer": "No, they live in their own file beside the rules",
+      "input_key": "backup_content",
+      "mission_id": "01MAZQMQ92NHQZ6YY8FFADD2VQ",
+      "mission_slug": "kiblet-access-01MAZQMQ",
+      "opened_by": "cli",
+      "options": [
+        "No, they live in their own file beside the rules",
+        "Yes, in the rules database"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Does a backup hold the owner account, the sign-ins and the keys?",
+      "rationale": null,
+      "resolved_at": "2026-12-29T01:49:37.975482Z",
+      "resolved_by": null,
+      "slot_key": "specify.storage.backup",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-29T01:54:25.080717Z",
+      "decision_id": "01MAZR305R0G2NA93KV4G9WCM1",
+      "final_answer": "Yes, only public to private",
+      "input_key": "public_to_private_proof",
+      "mission_id": "01MAZQMQ92NHQZ6YY8FFADD2VQ",
+      "mission_slug": "kiblet-access-01MAZQMQ",
+      "opened_by": "cli",
+      "options": [
+        "Yes, only public to private",
+        "No, a sign-in is enough"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Does making a public project private need a fresh proof?",
+      "rationale": "Ruling of the programme orchestrator, not a decision of the maintainer, who can overrule it: what gives an agent more than before needs a fresh proof, what takes away does not.",
+      "resolved_at": "2026-12-29T01:54:30.427255Z",
+      "resolved_by": null,
+      "slot_key": "specify.proof.public-to-private",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-29T02:32:54.925910Z",
+      "decision_id": "01MAZT9FWD4R2ZSKDZK0WZ0AR9",
+      "final_answer": "A: accept it and say so in the guide. Ruling of the programme orchestrator, not the maintainer, who can overrule it. B can be added later.",
+      "input_key": "new_app_during_attack",
+      "mission_id": "01MAZQMQ92NHQZ6YY8FFADD2VQ",
+      "mission_slug": "kiblet-access-01MAZQMQ",
+      "opened_by": "cli",
+      "options": [
+        "A: accept it and say so in the guide",
+        "B: a command on the terminal gives a one-time code"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "While someone guesses passwords without a pause, an app that never signed in can be kept out. Accept this, or add a command that gives a one-time code?",
+      "rationale": null,
+      "resolved_at": "2026-12-29T02:33:04.840301Z",
+      "resolved_by": null,
+      "slot_key": "plan.access.new-app-during-attack",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAZQMQ92NHQZ6YY8FFADD2VQ",
+  "version": 1
+}

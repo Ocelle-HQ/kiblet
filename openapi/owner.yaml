@@ -1,0 +1,641 @@
+# SPDX-License-Identifier: EUPL-1.2
+openapi: 3.1.0
+info:
+  title: Kiblet, the owner's door
+  version: "1"
+  description: |
+    What an app of the owner can ask of Kiblet. All paths are relative to the address of your Kiblet. The agents'
+    door and the health address are not part of this file.
+
+    **Signing in.** Send `POST /owner/sign-ins` with the owner's password and the name of your app. The answer holds
+    `signIn`, a secret that begins with `kiblet_signin_`. Send it with every other request in the header
+    `Authorization: Bearer <secret>`, never in the address or a cookie. It works until `end` (12 hours); use does
+    not make it longer. `passwordSetAt` says when the password was last set: show it to the owner, so that a change
+    that was not theirs is noticed.
+
+    **Keep the last sign-in.** Keep it also after its end, and send it as `earlier` the next time you sign in. Until
+    its end it is the secret of a sign-in that works, so store it as carefully as one; after that it opens nothing. As
+    `earlier` it only says where wrong passwords are counted, so that someone who guesses from the same address does
+    not keep your app out. Kiblet knows it for 90 days from its begin. An `earlier` that Kiblet does not know changes
+    nothing, and the answer does not say so. Send it only to the Kiblet that gave it.
+
+    **When the password changes,** every sign-in ends, and the app must sign in again. Keys of agents go on working.
+
+    **Lists.** Projects are sorted by `id`, sign-ins and keys by `begin`, the newest first. The `kinds` of a project may
+    be empty; one that is sent twice counts once.
+
+    **Fresh proof.** Some actions also need the password again: send `POST /owner/proof`. The proof belongs to your
+    sign-in and lasts until the `end` of the answer (10 minutes). The addresses that need it have `x-fresh-proof: true`
+    and answer 403 `fresh-proof-needed` without one.
+
+    **Waiting.** 429 `wait` means that nothing was checked. Wait for the seconds in `retryAfterSeconds` (also in the
+    header `Retry-After`) and then try again. It comes after several wrong passwords, or when Kiblet is busy with
+    other checks; the attempt does not count. A wait is at most 15 minutes. If it comes with `earlier`, you can try
+    once without it.
+
+    **Answers that are not a success** are `application/problem+json` with a `code`. Decide by `status` and `code`,
+    not by `title` or `detail`. New codes and new fields in answers can come: accept the ones you do not know.
+    After a 503 a change may be stored all the same: look before you send it again.
+    One answer has no code: the 403 to a web page of `kiblet.origins` that sends `HEAD`, `PATCH`, or an `OPTIONS` that
+    asks for more than such a page may do. No address needs these methods.
+
+    Besides the answers of each operation, a request that got in (and the sign-in) can get 404 `not-found` for an
+    address that does not exist, and 405 `method-not-allowed`, 406 `not-acceptable` or 415 `unsupported-content` for a
+    method, an `Accept` or a `Content-Type` that does not fit.
+    A request without a usable sign-in gets 401 `refused` in all these cases.
+
+    **What Kiblet ignores.** A field in the content that this file does not name changes nothing and is not reported: a
+    new project with `"public": true` is private.
+
+    **A web page as app.** Its own origin (scheme, host and port) must be named in the server's setting
+    `kiblet.origins`, or each of its requests gets the refusal. The browser does not let
+    such a page read it: the page sees only a network error, and the log of the server names the page. A request
+    without an `Origin` header needs no setting.
+security:
+  - signIn: []
+paths:
+  /owner/sign-ins:
+    post:
+      operationId: signIn
+      summary: Sign in
+      description: |
+        Gives an app a sign-in for the owner's password. Needs no sign-in. A password that breaks the rule for
+        passwords (15 characters to 72 bytes) is `wrong-password` like any other wrong one. Without an owner account
+        this answers with the refusal.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, app]
+              properties:
+                password:
+                  type: string
+                  example: example-not-a-real-password
+                app:
+                  type: string
+                  maxLength: 100
+                  description: The name of your app. The owner sees it in the list of sign-ins.
+                  example: Example approval app
+                earlier:
+                  type: [string, "null"]
+                  description: The `signIn` that this app got last, also when it has ended. Leave it out the first time.
+                  example: kiblet_signin_EXAMPLE-not-a-real-sign-in-000000000000
+      responses:
+        "201":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, signIn, end, passwordSetAt]
+                properties:
+                  id: {type: string, format: uuid, example: 3f1c2a44-9b0e-4d6a-8a57-0c4f5b2d9e10}
+                  signIn:
+                    type: string
+                    description: The secret. It is shown only here.
+                    example: kiblet_signin_EXAMPLE-not-a-real-sign-in-000000000000
+                  end: {type: string, format: date-time, example: "2027-01-15T20:00:00Z"}
+                  passwordSetAt: {type: string, format: date-time, example: "2027-01-02T09:30:00Z"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "403":
+          description: The password is wrong, or a proxy is not set up. Nothing was signed in.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                wrong-password:
+                  value: {type: "about:blank", title: Forbidden, status: 403, code: wrong-password}
+                proxy-setting:
+                  description: |
+                    The request has `X-Forwarded-For` or `Forwarded` from a sender that `kiblet.proxies` does not
+                    name, or a header that Kiblet does not read. The operator must fix this.
+                  value:
+                    type: "about:blank"
+                    title: Forbidden
+                    status: 403
+                    code: proxy-setting
+                    detail: >-
+                      This request came through a proxy that Kiblet does not know. The setting kiblet.proxies must name
+                      the address of the proxy, and the proxy must send X-Forwarded-For.
+        "422":
+          description: The name of the app is refused.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/FieldProblem"}
+              examples:
+                bad-character:
+                  value: {type: "about:blank", title: Unprocessable Content, status: 422, code: bad-character, field: app, position: 3}
+                blank:
+                  value: {type: "about:blank", title: Unprocessable Content, status: 422, code: blank, field: app}
+                too-long:
+                  value: {type: "about:blank", title: Unprocessable Content, status: 422, code: too-long, field: app, limit: 100}
+        "429": {$ref: "#/components/responses/Wait"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+    get:
+      operationId: listSignIns
+      summary: List the sign-ins
+      description: All sign-ins that work now. Needs a sign-in.
+      responses:
+        "200":
+          description: The sign-ins.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, app, begin, end, current]
+                      properties:
+                        id: {type: string, format: uuid, example: 3f1c2a44-9b0e-4d6a-8a57-0c4f5b2d9e10}
+                        app: {type: string, example: Example approval app}
+                        begin: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+                        end: {type: string, format: date-time, example: "2027-01-15T20:00:00Z"}
+                        current:
+                          type: boolean
+                          description: True for the sign-in of this request.
+                          example: true
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/sign-ins/{signIn}:
+    delete:
+      operationId: endSignIn
+      summary: End a sign-in
+      description: |
+        Withdraws a sign-in, also the one of this request; it is refused from the next request on. Needs a sign-in.
+      parameters:
+        - name: signIn
+          in: path
+          required: true
+          description: The `id` of the sign-in.
+          schema: {type: string}
+          example: 3f1c2a44-9b0e-4d6a-8a57-0c4f5b2d9e10
+      responses:
+        "204":
+          description: The sign-in does not work any more.
+        "401": {$ref: "#/components/responses/Refused"}
+        "404":
+          description: There is no such sign-in in the list, for example because it has already ended.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              example: {type: "about:blank", title: Not Found, status: 404, code: unknown-sign-in}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/proof:
+    post:
+      operationId: proveOwner
+      summary: Give a fresh proof
+      description: Proves with the password that the owner is there now. Needs a sign-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  example: example-not-a-real-password
+      responses:
+        "200":
+          description: The proof works for this sign-in until `end`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [end]
+                properties:
+                  end: {type: string, format: date-time, example: "2027-01-15T08:10:00Z"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "403":
+          description: The password is wrong.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              example: {type: "about:blank", title: Forbidden, status: 403, code: wrong-password}
+        "429": {$ref: "#/components/responses/Wait"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/projects:
+    get:
+      operationId: listProjects
+      summary: List the projects
+      description: All projects. Needs a sign-in.
+      responses:
+        "200":
+          description: The projects.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Project"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+    post:
+      operationId: makeProject
+      summary: Make a project
+      description: |
+        Makes a project. It is private. Keys that were stored for this identifier before are withdrawn. Needs a
+        sign-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name, kinds]
+              properties:
+                id:
+                  type: string
+                  pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+                  description: The identifier. It cannot be changed.
+                  example: example-shop
+                name:
+                  type: string
+                  maxLength: 10000
+                  description: |
+                    With a long name in another script, the limit of 16,384 bytes for the content is reached first.
+                  example: Example shop
+                kinds:
+                  type: array
+                  maxItems: 50
+                  description: The kinds of work of the project. Different kinds are counted.
+                  items: {type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+                  example: [code, docs]
+      responses:
+        "201":
+          description: The new project.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Project"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "409":
+          description: The identifier is taken. No key changes.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              example: {type: "about:blank", title: Conflict, status: 409, code: project-exists}
+        "422": {$ref: "#/components/responses/RefusedProject"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/projects/{project}:
+    parameters:
+      - {$ref: "#/components/parameters/Project"}
+    put:
+      operationId: changeProject
+      summary: Change a project
+      description: |
+        Sets the name and the kinds of work. Whether the project is public stays as it is. Needs a sign-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kinds]
+              properties:
+                name:
+                  type: string
+                  maxLength: 10000
+                  description: |
+                    With a long name in another script, the limit of 16,384 bytes for the content is reached first.
+                  example: Example shop
+                kinds:
+                  type: array
+                  maxItems: 50
+                  description: Different kinds are counted.
+                  items: {type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+                  example: [code, docs]
+      responses:
+        "200":
+          description: The changed project.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Project"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownProject"}
+        "422": {$ref: "#/components/responses/RefusedProject"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/projects/{project}/public:
+    parameters:
+      - {$ref: "#/components/parameters/Project"}
+    put:
+      operationId: makeProjectPublic
+      summary: Make a project public
+      description: Name and kinds of work stay as they are. Needs a sign-in.
+      responses:
+        "204":
+          description: The project is public, also when it was before.
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownProject"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+    delete:
+      operationId: makeProjectPrivate
+      summary: Make a project private
+      description: Name and kinds of work stay as they are. Needs a sign-in and a fresh proof.
+      x-fresh-proof: true
+      responses:
+        "204":
+          description: The project is private, also when it was before.
+        "401": {$ref: "#/components/responses/Refused"}
+        "403": {$ref: "#/components/responses/FreshProofNeeded"}
+        "404": {$ref: "#/components/responses/UnknownProject"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/projects/{project}/keys:
+    parameters:
+      - {$ref: "#/components/parameters/Project"}
+    get:
+      operationId: listKeys
+      summary: List the keys of a project
+      description: All keys, also expired and withdrawn ones. A key itself is never shown again. Needs a sign-in.
+      responses:
+        "200":
+          description: The keys.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, nameInHistory, project, begin, end, withdrawnAt]
+                      properties:
+                        id: {type: string, format: uuid, example: 9a6d0f3e-2c41-4b7d-9d0a-6f1e8c5b3a72}
+                        name: {type: string, example: Example agent}
+                        nameInHistory:
+                          type: string
+                          description: How this key is named in the history.
+                          example: Example agent (9a6d0f3e-2c41-4b7d-9d0a-6f1e8c5b3a72)
+                        project: {type: string, example: example-shop}
+                        begin: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+                        end: {type: string, format: date-time, example: "2027-06-30T12:00:00Z"}
+                        withdrawnAt:
+                          type: [string, "null"]
+                          format: date-time
+                          description: When the key was withdrawn, or null.
+                          example: null
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownProject"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+    post:
+      operationId: makeKey
+      summary: Make a key
+      description: |
+        Makes a key with which agents of this project get in until `end`. The key is in this answer only. Needs a
+        sign-in and a fresh proof. If the proof runs out while the request waits for the store, the answer is 401
+        `refused` and not 403, although the sign-in may still work.
+      x-fresh-proof: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, end]
+              properties:
+                name: {type: string, maxLength: 100, example: Example agent}
+                end:
+                  type: string
+                  format: date-time
+                  description: |
+                    Later than now, with an offset such as `Z` or `+01:00` and a year up to 9999. Without an offset the
+                    answer is 400 `bad-request`.
+                  example: "2027-06-30T12:00:00Z"
+      responses:
+        "201":
+          description: The new key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, nameInHistory, project, begin, end, withdrawnAt, key]
+                properties:
+                  id: {type: string, format: uuid, example: 9a6d0f3e-2c41-4b7d-9d0a-6f1e8c5b3a72}
+                  name: {type: string, example: Example agent}
+                  nameInHistory: {type: string, example: Example agent (9a6d0f3e-2c41-4b7d-9d0a-6f1e8c5b3a72)}
+                  project: {type: string, example: example-shop}
+                  begin: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+                  end: {type: string, format: date-time, example: "2027-06-30T12:00:00Z"}
+                  withdrawnAt: {type: [string, "null"], format: date-time, example: null}
+                  key:
+                    type: string
+                    description: The secret, beginning with `kiblet_key_`. Give it to the agent now.
+                    example: kiblet_key_EXAMPLE-not-a-real-key-000000000000000000
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "403": {$ref: "#/components/responses/FreshProofNeeded"}
+        "404": {$ref: "#/components/responses/UnknownProject"}
+        "422":
+          description: The name or the end is refused.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/FieldProblem"}
+              examples:
+                bad-character:
+                  value: {type: "about:blank", title: Unprocessable Content, status: 422, code: bad-character, field: name, position: 3}
+                blank:
+                  value: {type: "about:blank", title: Unprocessable Content, status: 422, code: blank, field: name}
+                too-long:
+                  value: {type: "about:blank", title: Unprocessable Content, status: 422, code: too-long, field: name, limit: 100}
+                end-not-later:
+                  value: {type: "about:blank", title: Unprocessable Content, status: 422, code: end-not-later, field: end}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/projects/{project}/keys/{key}:
+    parameters:
+      - {$ref: "#/components/parameters/Project"}
+      - name: key
+        in: path
+        required: true
+        description: The `id` of the key.
+        schema: {type: string}
+        example: 9a6d0f3e-2c41-4b7d-9d0a-6f1e8c5b3a72
+    delete:
+      operationId: withdrawKey
+      summary: Withdraw a key
+      description: |
+        The key is refused from the next request on. Needs a sign-in, and no fresh proof, so that it is quick.
+      responses:
+        "204":
+          description: The key is withdrawn, also when it was before.
+        "401": {$ref: "#/components/responses/Refused"}
+        "404":
+          description: There is no such key in this project.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              example: {type: "about:blank", title: Not Found, status: 404, code: unknown-key}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+components:
+  securitySchemes:
+    signIn:
+      type: http
+      scheme: bearer
+      description: The `signIn` of `POST /owner/sign-ins`.
+  parameters:
+    Project:
+      name: project
+      in: path
+      required: true
+      description: The identifier of the project.
+      schema: {type: string}
+      example: example-shop
+  schemas:
+    Project:
+      type: object
+      required: [id, name, public, kinds]
+      properties:
+        id: {type: string, example: example-shop}
+        name: {type: string, example: Example shop}
+        public: {type: boolean, example: false}
+        kinds:
+          type: array
+          items: {type: string}
+          example: [code, docs]
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Forbidden}
+        status: {type: integer, example: 403}
+        code:
+          type: string
+          description: |
+            What happened. More codes can come. Today: `refused`, `fresh-proof-needed`, `wrong-password`,
+            `proxy-setting`, `wait`, `bad-request`, `not-found`, `method-not-allowed`, `not-acceptable`,
+            `unsupported-content`, `unknown-project`, `unknown-key`, `unknown-sign-in`, `project-exists`,
+            `bad-character`, `blank`, `too-long`, `too-many`, `bad-identifier`, `end-not-later`, `failed`,
+            `storage-failed`.
+          example: wrong-password
+        detail: {type: string, description: More for a person to read. Not always there.}
+        field: {type: string, description: "The field of the content that is refused, as it was sent.", example: name}
+        position:
+          type: integer
+          description: With `bad-character`, the position of the character, counted in code points from 1.
+          example: 3
+        limit: {type: integer, description: "With `too-long` and `too-many`, what is allowed.", example: 100}
+    FieldProblem:
+      description: A problem with one field of the content.
+      type: object
+      required: [type, title, status, code, field]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Unprocessable Content}
+        status: {type: integer, example: 422}
+        code: {type: string, example: blank}
+        detail: {type: string}
+        field: {type: string, example: name}
+        position: {type: integer, example: 3}
+        limit: {type: integer, example: 100}
+    WaitProblem:
+      type: object
+      required: [type, title, status, code, retryAfterSeconds]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Too Many Requests}
+        status: {type: integer, example: 429}
+        code: {type: string, example: wait}
+        detail: {type: string}
+        retryAfterSeconds: {type: integer, description: How long to wait., example: 4}
+  responses:
+    Refused:
+      description: |
+        The refusal: no sign-in, one that does not work, or a page that `kiblet.origins` does not name. It is always
+        the same.
+      headers:
+        WWW-Authenticate:
+          required: true
+          schema: {type: string}
+          example: Bearer
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Unauthorized, status: 401, code: refused}
+    BadRequest:
+      description: |
+        The content cannot be read, is more than 16,384 bytes long, or a field is missing, `null` or of another type.
+        A number may be sent for a text, but not for a password or a sign-in.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Bad Request, status: 400, code: bad-request}
+    FreshProofNeeded:
+      description: The sign-in works, but has no fresh proof. Ask for the password and send `POST /owner/proof`.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Forbidden, status: 403, code: fresh-proof-needed}
+    UnknownProject:
+      description: There is no such project.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Not Found, status: 404, code: unknown-project}
+    RefusedProject:
+      description: The name, the kinds or the identifier are refused.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/FieldProblem"}
+          examples:
+            bad-character:
+              value: {type: "about:blank", title: Unprocessable Content, status: 422, code: bad-character, field: name, position: 3}
+            blank:
+              value: {type: "about:blank", title: Unprocessable Content, status: 422, code: blank, field: name}
+            too-long:
+              value: {type: "about:blank", title: Unprocessable Content, status: 422, code: too-long, field: name, limit: 10000}
+            too-many:
+              value: {type: "about:blank", title: Unprocessable Content, status: 422, code: too-many, field: kinds, limit: 50}
+            bad-identifier:
+              value: {type: "about:blank", title: Unprocessable Content, status: 422, code: bad-identifier, field: kinds}
+    Wait:
+      description: Nothing was checked. Try again later.
+      headers:
+        Retry-After:
+          required: true
+          description: The same seconds as `retryAfterSeconds`.
+          schema: {type: integer}
+          example: 4
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/WaitProblem"}
+          example: {type: "about:blank", title: Too Many Requests, status: 429, code: wait, retryAfterSeconds: 4}
+    Failed:
+      description: A mistake in Kiblet. Its log has the cause.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Internal Server Error, status: 500, code: failed}
+    StorageFailed:
+      description: The store or the access file failed. A change may be stored all the same.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Service Unavailable, status: 503, code: storage-failed}

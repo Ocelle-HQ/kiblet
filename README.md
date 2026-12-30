@@ -6,7 +6,7 @@ Kiblet is a memory layer for coding agents. It keeps your team's rules, has a pe
 
 ## Status
 
-Kiblet is a small server. By default it keeps its data in one file. It can make and restore backups, and answers a health request. The rules and their approval exist in the program, but there is no way yet to use them from outside. It can follow the decision records in a git repository and says in its log what is new, changed or replaced; [Sources](docs/sources.md) explains how. There is no release.
+Kiblet is a small server. By default it keeps its data in files on your computer. One person, the owner, can sign in, make projects and give agents keys. It can make and restore backups, and answers a health request. The rules and their approval exist in the program, but there is no way yet to use them from outside. It can follow the decision records in a git repository and says in its log what is new, changed or replaced; [Sources](docs/sources.md) explains how. There is no release.
 
 ## Build and test
 
@@ -30,7 +30,9 @@ Longer crash and random tests run weekly on GitHub. To run them yourself:
 java -jar kiblet-server/build/libs/kiblet-server.jar
 ```
 
-At the first start this makes the database `kiblet.db` in the current folder. To put it elsewhere, add `--kiblet.database=<file>`. [Running Kiblet](docs/operating.md) explains the database, backup, restore and every refusal.
+At the first start this makes the database `kiblet.db` and the access file `kiblet-access.db` in the current folder. To put the database elsewhere, add `--kiblet.database=<file>`.
+
+Until you make an owner account, every address but health refuses. [Who may use Kiblet](docs/access.md) explains that, signing in, keys for agents and proxies. **Read its first part before agents run on the same computer.** [Running Kiblet](docs/operating.md) explains the database, backup, restore and every refusal.
 
 Ask for its health from a second terminal:
 
@@ -48,7 +50,7 @@ The server listens on `127.0.0.1` and port 8080, so only your own computer can r
 java -jar kiblet-server/build/libs/kiblet-server.jar --server.address=127.0.0.1 --server.port=9090
 ```
 
-**Warning:** there is no sign-in yet. With another address, everyone who can reach that address can use the server.
+**Warning:** Kiblet speaks plain HTTP. Do not let it listen on an outside address: passwords and keys would travel in readable form. [Put a proxy before it](docs/access.md#reach-kiblet-from-another-computer).
 
 If you set a separate management port, also set `management.server.address`. Without it, that port listens on every address.
 

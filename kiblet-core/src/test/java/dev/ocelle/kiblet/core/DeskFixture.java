@@ -108,8 +108,7 @@ final class DeskFixture {
     }
 
     void setPublic(ProjectId id, boolean isPublic) {
-        var project = owner.projects().stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow();
-        owner.changeProject(new Project(id, project.name(), isPublic, project.kinds()));
+        owner.setPublic(id, isPublic);
     }
 
     Version version(Proposal proposal) {

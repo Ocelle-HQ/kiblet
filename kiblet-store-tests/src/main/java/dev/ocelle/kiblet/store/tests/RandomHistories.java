@@ -11,7 +11,6 @@ import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.Priority;
-import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Proposal;
 import dev.ocelle.kiblet.core.Reach;
@@ -389,7 +388,8 @@ public abstract class RandomHistories {
         private boolean isOfOthers(Step step) {
             return switch (step) {
                 case Step.MakeProject make -> !make.id().equals(compared);
-                case Step.ChangeProject change -> !change.project().id().equals(compared);
+                case Step.ChangeProject change -> !change.id().equals(compared);
+                case Step.SetPublic set -> !set.id().equals(compared);
                 case Step.ProposeRule propose -> propose.asker().isPresent()
                         ? !propose.asker().get().equals(compared)
                         : namesOthers(propose.content());
@@ -446,8 +446,10 @@ public abstract class RandomHistories {
             var kind = random.nextInt(100);
             if (kind < 2) {
                 return makeProject(project());
+            } else if (kind < 5) {
+                return new Step.ChangeProject(person(), project(), projectName(), kinds(70));
             } else if (kind < 7) {
-                return new Step.ChangeProject(person(), new Project(project(), projectName(), chance(65), kinds(70)));
+                return new Step.SetPublic(person(), project(), chance(65));
             } else if (kind < 19 || versions(_ -> true).isEmpty()) {
                 return proposeRule(asker());
             } else if (kind < 47) {
