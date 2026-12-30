@@ -51,6 +51,19 @@ final class Repeats {
         return refusal instanceof Reason.QuestionAnswered(var answer) && answer.yes() == yes;
     }
 
+    /** The yes is stored also if it was taken back or the request ended since: the state in the reply says so. */
+    static boolean ofExceptionYes(Reason refusal) {
+        return refusal instanceof Reason.ExceptionAnswered(var answer, _) && answer.yes();
+    }
+
+    static boolean ofExceptionNo(Reason refusal) {
+        return refusal instanceof Reason.ExceptionAnswered(var answer, _) && !answer.yes();
+    }
+
+    static boolean ofExceptionWithdrawal(Reason refusal) {
+        return refusal instanceof Reason.ExceptionAnswered(_, var withdrawn) && withdrawn;
+    }
+
     static boolean ofWithdrawal(OwnerDesk desk, Reason refusal, VersionId id) {
         return refusal instanceof Reason.NotTheVersionInForce && desk.look(id).version().state() == State.WITHDRAWN;
     }

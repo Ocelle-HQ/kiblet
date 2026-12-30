@@ -9,6 +9,8 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
 import java.util.regex.Pattern;
@@ -70,6 +72,30 @@ record Page<T>(List<T> items, String next) {
         var last = after == null ? null : Place.of(after, digest);
         var rest = all.filter(entry -> last == null || Place.ORDER.compare(place.apply(entry), last) > 0)
                 .sorted(Comparator.comparing(place, Place.ORDER)).toList();
+        return first(rest, most, digest, place, characters);
+    }
+
+    /**
+     * A page of a list that the store cuts, the newest first: a place is minus the number of its entry.
+     *
+     * @param list as in {@link #of}
+     * @param store gives the entries with a number below the named one, if one is named, the newest first and at most
+     *     so many
+     * @param number the number of an entry, which grows with each new one and never changes
+     */
+    static <T> Page<T> newestFirst(String list, BiFunction<Optional<Long>, Integer, List<T>> store,
+            ToLongFunction<T> number, ToLongFunction<T> characters, String after, String limit) {
+        var most = limit(limit);
+        var digest = digest(list);
+        var below = Optional.ofNullable(after).map(mark -> -Place.of(mark, digest).number());
+        // One more than fits, to know whether a page follows.
+        return first(store.apply(below, most + 1), most, digest,
+                entry -> new Place(-number.applyAsLong(entry), ""), characters);
+    }
+
+    /** The first page of what is left of a list, in its order. */
+    private static <T> Page<T> first(List<T> rest, int most, String digest, Function<T, Place> place,
+            ToLongFunction<T> characters) {
         var end = 0;
         var length = 0L;
         while (end < Math.min(most, rest.size())) {

@@ -177,4 +177,26 @@ class ApprovingAppTest extends WithRecords {
         done("markReportDealtWith", listed("reports", reported).getFirst().get("id").asString(), null);
         assertTrue(listed("reports", reported).isEmpty());
     }
+
+    /** issue 9, criterion 12: the whole way of a request for an exception, as the guide says it. */
+    @Test
+    void itShowsARequestForAnExceptionAndSaysYes() throws Exception {
+        signsIn();
+        var project = newProject();
+        var rule = approved(content(new ProjectId(project), "Use the clock of the shop."));
+        var id = asked(new ProjectId(project), rule.version(), "Fix the clock", "shop/clock",
+                "Read the clock of the computer.", texts("A test needs it.")).value().toString();
+
+        var waiting = done("listExceptions", "?state=waiting&project=" + project, null);
+        assertEquals(List.of(id), each(waiting, "id"));
+        var looked = done("lookAtException", id, null);
+        assertEquals("Use the clock of the shop.", looked.at("/ruleVersion/text").asString());
+        assertTrue(looked.get("refutation").isNull());
+
+        assertCode(403, "fresh-proof-needed", call("approveException", id, null));
+        proves();
+        assertEquals("approved", done("approveException", id, null).get("state").asString());
+        assertEquals("withdrawn", done("withdrawException", id, null).get("state").asString());
+        assertTrue(done("listDrift", "?project=" + project, null).get("items").isEmpty());
+    }
 }

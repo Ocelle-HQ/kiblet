@@ -55,7 +55,8 @@ public class Doors {
             "PUT /owner/versions/{version}",
             "PUT /owner/versions/{version}/approval",
             "PUT /owner/versions/{version}/public-approval",
-            "PUT /owner/questions/{question}/accepted");
+            "PUT /owner/questions/{question}/accepted",
+            "PUT /owner/exceptions/{exception}/approval");
 
     public static final Duration PROOF_COUNTS = Duration.ofMinutes(10);
     private static final String HEALTH = "/actuator/health";

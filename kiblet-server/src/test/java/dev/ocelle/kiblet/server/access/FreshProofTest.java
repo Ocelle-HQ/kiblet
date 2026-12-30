@@ -118,7 +118,7 @@ class FreshProofTest extends RealPort {
     void theseNeedAProof() {
         assertEquals(List.of("DELETE /owner/projects/{project}/public", "POST /owner/projects/{project}/keys",
                 "PUT /owner/versions/{version}", "PUT /owner/versions/{version}/approval",
-                "PUT /owner/versions/{version}/public-approval", "PUT /owner/questions/{question}/accepted"),
-                Doors.NEED_PROOF);
+                "PUT /owner/versions/{version}/public-approval", "PUT /owner/questions/{question}/accepted",
+                "PUT /owner/exceptions/{exception}/approval"), Doors.NEED_PROOF);
     }
 }
