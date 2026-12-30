@@ -263,7 +263,7 @@ What the port promises, and who checks it:
 | Requests come the newest first, each with its answer and its withdrawal, with who and when. The owner gets all, and which of them are from before. | shared tests |
 | The owner gets drift reports in pages, the newest first, of all projects or of one. | shared tests |
 | Every entry about a record is kept, also an older one that no view gives any more. | **you** |
-| A question of a project does not read what cannot concern it, so the time that it takes does not grow with what other projects have. For requests and drift reports it reads only its own. Rows of all projects in one file can still cost a little: with SQLite we measured about 0.2 ms. | **you** |
+| A question of a project does not read what cannot concern it, so the time that it takes does not grow with what other projects have. For requests and drift reports it reads only its own. Rows of all projects in one file can still cost a little: with SQLite we measured less than 1 ms, for a project with 1,000 requests of its own. | **you** |
 | A list of requests does not read their long texts, and a page of drift reports only what it gives. | **you** |
 | Entries about records, states, answers, marks, requests, withdrawals and drift reports are kept in the same storage as the history, the one that `kiblet.store` names. | **you** |
 | When `change` has returned, the change survives a killed process and a power cut. A store that cannot promise this says so. | **you** |

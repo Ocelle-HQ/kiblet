@@ -190,7 +190,7 @@ class ExceptionRecordsTest {
     @Test
     void eachQuestionUsesItsIndexAndDoesNotSort() throws Exception {
         var byProject = "exception_request_by_project (project=? AND after_history>?)";
-        assertPlan(byProject, store -> store.ask(APPLE, ProjectView::exceptions));
+        assertPlan("COVERING INDEX " + byProject, store -> store.ask(APPLE, ProjectView::exceptions));
         assertPlan(byProject, store -> store.ask(APPLE, view -> view.texts(id(1))));
         assertPlan("COVERING INDEX drift_report_by_digest (project=? AND digest=? AND after_history>?)",
                 store -> store.ask(APPLE, view -> view.hasDrift("digest")));

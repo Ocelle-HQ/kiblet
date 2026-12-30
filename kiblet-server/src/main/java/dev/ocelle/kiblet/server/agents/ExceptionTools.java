@@ -39,9 +39,6 @@ final class ExceptionTools {
 
     private static final int MOST_REPORTS = 200;
     private static final int MOST_REQUESTS = 20;
-    /** No version and no request has it, so a text that is no identifier gets the answer for a made-up one. */
-    private static final UUID NOTHING = new UUID(0, 0);
-
     private static final String NOT_STORED = "Nothing was stored. ";
     private static final String TELL = "Follow the rule and tell your person.";
 
@@ -308,8 +305,9 @@ final class ExceptionTools {
         return new Case(text(sent, "work"), text(sent, "place"));
     }
 
+    /** A text that is no identifier gets the answer for a made-up one. */
     private static UUID identifier(String sent) {
-        return Tools.identifier(sent).orElse(NOTHING);
+        return Tools.identifier(sent).orElseGet(UUID::randomUUID);
     }
 
     /** Null if it was not sent. */

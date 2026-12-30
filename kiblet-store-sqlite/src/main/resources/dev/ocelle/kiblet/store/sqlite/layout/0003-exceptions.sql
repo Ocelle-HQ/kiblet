@@ -22,8 +22,10 @@ CREATE TABLE exception_request (
     side_effects TEXT NOT NULL,
     refutation TEXT
 ) STRICT;
--- A question of a project reads only its own rows, and only those since it last became public.
-CREATE INDEX exception_request_by_project ON exception_request (project, after_history);
+-- A question of a project reads only its own rows, and only those since it last became public. The index holds all but
+-- the long texts, so a list reads no page of the table, where the rows of other projects lie in between.
+CREATE INDEX exception_request_by_project ON exception_request
+    (project, after_history, seq, id, at, who, who_kind, version, work, place, digest, wrong);
 CREATE TRIGGER exception_request_no_update BEFORE UPDATE ON exception_request
 BEGIN SELECT RAISE(ABORT, 'exception_request: a row is never changed'); END;
 CREATE TRIGGER exception_request_no_delete BEFORE DELETE ON exception_request
