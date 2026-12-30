@@ -34,19 +34,19 @@ class ConnectionsTest extends RealPort {
 
     @Test
     void theyFollowTheMemory() {
-        assertEquals(512, Connections.in(256L << 20, false));
-        assertEquals(1024, Connections.in(512L << 20, false));
-        assertEquals(8191, Connections.in((4L << 30) - 1, false));
-        assertEquals(8192, Connections.in(4L << 30, false));
+        assertEquals(341, Connections.in(256L << 20, false));
+        assertEquals(682, Connections.in(512L << 20, false));
+        assertEquals(8191, Connections.in((6L << 30) - 1, false));
+        assertEquals(8192, Connections.in(6L << 30, false));
         assertEquals(8192, Connections.in(Long.MAX_VALUE, false));
         assertEquals(1, Connections.in(1, false));
     }
 
     @Test
     void withSourcesHalfOfTheMemoryIsLeftForThem() {
-        assertEquals(256, Connections.in(256L << 20, true));
-        assertEquals(8191, Connections.in((8L << 30) - 1, true));
-        assertEquals(8192, Connections.in(8L << 30, true));
+        assertEquals(170, Connections.in(256L << 20, true));
+        assertEquals(8191, Connections.in((12L << 30) - 1, true));
+        assertEquals(8192, Connections.in(12L << 30, true));
         assertEquals(1, Connections.in(1, true));
     }
 

@@ -71,7 +71,7 @@ public final class Problem extends RuntimeException {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-project");
     }
 
-    static Problem storageFailed() {
+    public static Problem storageFailed() {
         return new Problem(HttpStatus.SERVICE_UNAVAILABLE, "storage-failed");
     }
 

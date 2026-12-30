@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.lang.reflect.Type;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.Map;
@@ -73,7 +74,7 @@ public class TestAddresses {
     /** One permit for each request whose content the server begins to read. */
     static final Semaphore READING = new Semaphore(0);
 
-    /** One permit for each request that is behind the doors and goes to {@code /owner/test/optional}. */
+    /** One permit for each request that is behind the doors and goes to an address whose content can be missing. */
     static final Semaphore ENTERED = new Semaphore(0);
 
     @Bean
@@ -87,7 +88,7 @@ public class TestAddresses {
                         ENTERED.release();
                         return true;
                     }
-                }).addPathPatterns("/owner/test/optional");
+                }).addPathPatterns("/owner/test/optional", "/owner/test/long");
             }
         };
     }
@@ -128,6 +129,14 @@ public class TestAddresses {
         boolean optionalContent(@RequestBody(required = false) Sent sent) {
             RUNS.incrementAndGet();
             return sent == null;
+        }
+
+        /** Does not wait long for its turn. */
+        @PostMapping("/owner/test/long")
+        String longContent(@RequestBody(required = false) LongText content) {
+            RUNS.incrementAndGet();
+            return content == null ? "nothing"
+                    : content.with(Duration.ofMillis(100), text -> text.length() + " characters");
         }
 
         @PostMapping("/owner/test/form")
@@ -210,6 +219,11 @@ public class TestAddresses {
         @PostMapping("/agents/{project}/test/content")
         int agentContent(@RequestBody Sent sent) {
             return content(sent);
+        }
+
+        @PostMapping("/agents/{project}/test/long")
+        String agentLongContent(@RequestBody LongText content) {
+            return longContent(content);
         }
 
         @RequestMapping("/test-without-a-door")

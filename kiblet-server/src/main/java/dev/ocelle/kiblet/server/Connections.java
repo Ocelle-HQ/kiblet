@@ -20,7 +20,8 @@ import org.springframework.stereotype.Component;
 final class Connections implements WebServerFactoryCustomizer<TomcatServletWebServerFactory> {
 
     private static final String SETTING = "server.tomcat.max-connections";
-    private static final long MEMORY_FOR_ONE = 512 * 1024;
+    /** The largest content takes half of it. The rest is for what the requests need when all of it is there. */
+    private static final long MEMORY_FOR_ONE = 768 * 1024;
     /** What Tomcat takes by itself. */
     private static final int MOST = 8192;
 
