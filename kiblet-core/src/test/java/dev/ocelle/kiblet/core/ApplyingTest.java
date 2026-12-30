@@ -109,7 +109,9 @@ class ApplyingTest {
                 "src/A.java, docs/a.md", "src/A.java,\u00A0docs/a.md", "src/A.java,docs/a.md", "src/A.java;docs/a.md",
                 "src/A.java docs/a.md", "src/A.java\u00A0docs/a.md", "src/A.java\u3000docs/a.md", "My Docs/a.md",
                 "src/A.java\u200B", "src/A.java\u200D",
-                "src/A.java\uFE0F", "src/A\u200Cb.java");
+                "src/A.java\uFE0F", "src/A\u200Cb.java",
+                // These draw nothing, although Unicode calls them neither space nor ignorable.
+                "src/A.java\u2800", "src/A.java\uD81B\uDFE4", "src/A.java\uD834\uDD59");
 
         for (var file : bad) {
             assertApplying(NONE, List.of(file), Optional.empty(), unusable(1, file), "java");

@@ -31,8 +31,9 @@ import java.util.stream.Stream;
 /** The tools to propose a rule and to see what became of the proposals. None of them approves anything. */
 final class ProposalTools {
 
-    private static final String LIST = "get_proposals";
+    private static final String LIST_TOOL = "get_proposals";
     private static final String NOTHING_STORED = "Nothing of what you sent was stored.";
+    private static final String ONLY_A_PERSON = " If Kiblet refuses that, only a person can change it.";
     private static final int BEGINNING = 100;
 
     private static final List<Argument> PROPOSAL = List.of(
@@ -47,7 +48,7 @@ final class ProposalTools {
             Argument.list("replaces", "Identifiers of versions that it replaces."),
             Argument.list("contradicts", "Identifiers of rules that it contradicts."));
 
-    static final Tool GET_PROPOSALS = new Tool(LIST,
+    static final Tool GET_PROPOSALS = new Tool(LIST_TOOL,
             "See what became of the rules proposed for this project. No need to check back while you work.",
             List.of(Argument.text("more", "The value from the last answer, for the next part.")),
             false, ProposalTools::proposals);
@@ -116,13 +117,14 @@ final class ProposalTools {
                             + "takes its place." : "");
         }
         var repeat = NOTHING_STORED + (isNewVersion ? "" : " To change only the reason, the priority or the links, "
-                + "propose a new version of this rule. If Kiblet refuses that, only a person can change it.");
+                + "propose a new version of this rule." + ONLY_A_PERSON);
         var already = "This was proposed already, as " + named + ". ";
         return switch (own.state()) {
             case WAITING -> already + "It waits for a person and does not count yet. You need not check back. "
                     + repeat;
             case REJECTED -> already + "A person said no. Do not propose it again unless something is new. " + repeat;
-            case ENDED -> already + "It has ended: it no longer waits, and this project does not get it. " + repeat;
+            case ENDED -> already + "It has ended: it no longer waits, and this project does not get it. " + repeat
+                    + (isNewVersion ? " If it should count again, say in the reason why." + ONLY_A_PERSON : "");
             // The project gets it, so a person approved it, and it is shown as a rule.
             case APPROVED -> "This is a rule that this project gets already. Follow it. " + repeat + "\n"
                     + RuleTools.shown(new GivenRule(own.rule(), own.version(), own.number(), own.content()));
@@ -139,7 +141,7 @@ final class ProposalTools {
         }
         var head = (proposals.size() == 1 ? "1 rule was" : proposals.size() + " rules were")
                 + " proposed for this project. Of each, the newest proposal is here.\n" + Quoted.FROM_PROPOSALS;
-        return Parts.of(LIST, head, proposals.stream().map(ProposalTools::listed).toList(), more);
+        return Parts.of(LIST_TOOL, head, proposals.stream().map(ProposalTools::listed).toList(), more);
     }
 
     /** Also of an approved rule: only its beginning is here, and half a rule can say the opposite of the whole one. */

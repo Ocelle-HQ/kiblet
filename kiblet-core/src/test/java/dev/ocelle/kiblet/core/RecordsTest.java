@@ -14,6 +14,7 @@ import static dev.ocelle.kiblet.core.SourceFixture.path;
 import static dev.ocelle.kiblet.core.SourceFixture.text;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -36,7 +37,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** What the desks show of records, "dealt with", answers, and every refusal. */
@@ -223,7 +223,7 @@ class RecordsTest {
     static List<String> unclear(WaitingReport report) {
         return report.record().decisions().stream().flatMap(decision -> decision.unclear().stream()
                 .map(why -> SourceFixture.name(decision.point()) + ": " + why.kind()
-                        + (why.record().isPresent() ? " " + why.record().getAsInt() : "")
+                        + (why.number().isPresent() ? " " + why.number().getAsInt() : "")
                         + why.sentence().map(sentence -> " " + sentence).orElse(""))).toList();
     }
 
@@ -681,6 +681,6 @@ class RecordsTest {
 
         assertEquals(List.of("1 CHANGED: whole COUNTS"), source.reports());
         assertTrue(source.apple.reports().getFirst().report().differs().title());
-        assertFalse(question.equals(source.question(2).id()));
+        assertNotEquals(question, source.question(2).id());
     }
 }

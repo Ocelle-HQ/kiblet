@@ -52,7 +52,7 @@ public record LongText(AtomicReference<ByteBuffer> utf8) {
             if (PLACES.tryAcquire(longest.toNanos(), TimeUnit.NANOSECONDS)) {
                 return;
             }
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
         throw Problem.storageFailed();

@@ -20,10 +20,12 @@ import java.util.function.Supplier;
  * What can be asked and proposed for one project. Made by {@link Kiblet#forProject}.
  *
  * <p>Something hidden is refused exactly as something that does not exist. No answer or refusal tells anything
- * about another project or about a rule that this project does not get, with four exceptions. The number of a
+ * about another project or about a rule that this project does not get, with these exceptions. The number of a
  * version shows that its rule had others. {@code NewVersionsFromOwner} can show that one of them applied elsewhere,
  * never where. A rule that was first proposed for this project becomes unknown to it once a version was in force
- * and the project does not get the rule, which differs from a rule that still waits. And the time of a reply grows
+ * and the project does not get the rule, which differs from a rule that still waits. Its own proposal has ended when
+ * the rule got a newer version or a yes, also one that it does not get. In a public project, a {@link Limit} also counts what
+ * was proposed before, and a report that was dealt with before stays so. And the time of a reply grows
  * with what the store reads for it. That includes rules for all projects that this project does not get, and every
  * version of a rule that has one for this project or for all projects. It does not include other rules. In the same
  * way it includes the last reports of sources for this project or for all projects, also those that it cannot list,

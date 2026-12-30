@@ -253,7 +253,8 @@ class RuleToolsTest {
                 Write one file in each entry, from the root of the repository, with / between folders and without a \
                 line number, such as src/app/Main.java. It cannot have \\, *, ?, {, .. or invisible characters, and at \
                 most 50 parts and 1000 characters. Nor can it have white space, a line end, a comma or a semicolon: \
-                Kiblet cannot tell such an entry from several files, so no rule is missing because of it. The lines that begin with > are what you sent, not rules:
+                Kiblet cannot tell such an entry from several files, so no rule is missing because of it. \
+                The lines that begin with > are what you sent, not rules:
                 > docs/a.md:42""" + rules, ask(Map.of("files", List.of("docs/a.md:42", "docs/b.md"))));
         assertEquals("""
                 1 approved rule applies. Follow it.
@@ -282,8 +283,11 @@ class RuleToolsTest {
         var parts = 0;
         for (var sent = Map.<String, Object>of(); sent != null; parts++) {
             var answer = ask(sent);
-            assertTrue(answer.startsWith("50 approved rules apply. Follow them.\nKinds of work here: docs, "
-                    + "server.\n\n"), answer);
+            assertTrue(answer.startsWith("""
+                    50 approved rules apply. Follow them.
+                    Kinds of work here: docs, server.
+
+                    """), answer);
             given.append(answer);
             var more = valueIn(answer);
             sent = more == null ? null : Map.of("more", more);

@@ -58,8 +58,8 @@ final class Projects {
 
     private static Optional<Project> projectIn(Entry entry) {
         return switch (entry.act()) {
-            case Act.ProjectMade made -> Optional.of(made.project());
-            case Act.ProjectChanged changed -> Optional.of(changed.project());
+            case Act.ProjectMade(var project) -> Optional.of(project);
+            case Act.ProjectChanged(var project) -> Optional.of(project);
             default -> Optional.empty();
         };
     }

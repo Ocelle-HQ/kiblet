@@ -308,6 +308,8 @@ If the storage does not answer within 3 seconds, the server starts all the same.
 
 To upgrade an adapter, stop the server, **empty the folder first** (`rm adapters/*.jar`), then copy the new jars in. Old and new versions of a library side by side get mixed. A new Kiblet needs a new build of the adapter.
 
+The meaning of `proposedByAsker` and `firstProposedByAsker` has changed: for a public project they are true only for what was proposed after it became public. An older adapter still builds and runs, but shows agents what was proposed before. So change it, and run the shared tests again.
+
 ### What the setting covers
 
 `kiblet.store` covers the rules, their history, what Kiblet noticed in the records of sources with the answers and marks, and whatever else Kiblet keeps through the storage port. **A change of it moves no data:** the server then shows what is in the other storage. Your old data stays where it was.

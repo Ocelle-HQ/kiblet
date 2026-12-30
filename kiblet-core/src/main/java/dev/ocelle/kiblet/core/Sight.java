@@ -138,8 +138,8 @@ final class Sight {
             });
         }
         for (var link : content.links()) {
-            if (link instanceof Link.Contradicts contradicts && !nameableRules.contains(contradicts.rule())) {
-                throw new Refused(new Reason.UnknownRule(contradicts.rule()));
+            if (link instanceof Link.Contradicts(var rule) && !nameableRules.contains(rule)) {
+                throw new Refused(new Reason.UnknownRule(rule));
             }
         }
         for (var version : replaced(content)) {
@@ -174,7 +174,7 @@ final class Sight {
     Content withoutHiddenLinks(Content content) {
         var links = content.links().stream().filter(link -> switch (link) {
             case Link.ComesFrom _ -> !isPublic;
-            case Link.Contradicts contradicts -> givenRules.contains(contradicts.rule());
+            case Link.Contradicts(var rule) -> givenRules.contains(rule);
             case Link.Replaces replaces -> known.contains(replaces.version());
         }).toList();
         return new Content(content.text(), content.reason(), content.priority(), content.reach(),

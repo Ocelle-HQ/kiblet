@@ -489,10 +489,11 @@ class OwnProposalsTest {
             throw full;
         };
         var before = known.owner.history();
+        var rule = own.rule();
 
         assertSame(full, assertThrows(IllegalStateException.class, () -> desk.proposeRule(Y, reached)));
         assertSame(full, assertThrows(IllegalStateException.class,
-                () -> desk.proposeVersion(own.rule(), Y, reached)));
+                () -> desk.proposeVersion(rule, Y, reached)));
 
         assertEquals(before, known.owner.history());
         assertEquals(0, ids[0], "identifiers taken");

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.server.agents;
 
-import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.server.access.LongText;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.McpJsonMapper;
@@ -32,9 +31,6 @@ import tools.jackson.databind.json.JsonMapper;
 /** Between one request and the MCP library: one JSON message in, at most one out. */
 final class Transport implements McpStatelessServerTransport {
 
-    /** The name in the library's context. */
-    static final String DESK = "desk";
-
     /** Very many empty parts need far more memory than their text. */
     static final McpJsonMapper MAPPER = new JacksonMcpJsonMapper(new JsonMapper(JsonFactory.builder()
             .streamReadConstraints(StreamReadConstraints.builder().maxTokenCount(10_000).build()).build()));
@@ -63,11 +59,11 @@ final class Transport implements McpStatelessServerTransport {
     }
 
     /** The store is asked after {@link LongText#with}, so what leaves that is small: an answer or a small request. */
-    ResponseEntity<String> answer(LongText content, ProjectDesk desk) {
-        return content.with(this::read).apply(desk);
+    ResponseEntity<String> answer(LongText content, McpTransportContext asker) {
+        return content.with(this::read).apply(asker);
     }
 
-    private Function<ProjectDesk, ResponseEntity<String>> read(String text) {
+    private Function<McpTransportContext, ResponseEntity<String>> read(String text) {
         JSONRPCMessage message;
         try {
             message = McpSchema.deserializeJsonRpcMessage(MAPPER, text);
@@ -83,13 +79,13 @@ final class Transport implements McpStatelessServerTransport {
         };
     }
 
-    private Function<ProjectDesk, ResponseEntity<String>> read(JSONRPCRequest request) {
+    private Function<McpTransportContext, ResponseEntity<String>> read(JSONRPCRequest request) {
         if (Stream.of(request.jsonrpc(), request.id(), request.method()).anyMatch(Transport::isTooLong)) {
             return _ -> INVALID;
         }
         if (!isTooMuch(request.params())) {
             var kept = withoutMetaData(request);
-            return desk -> handle(kept, desk);
+            return asker -> handle(kept, asker);
         }
         if (!McpSchema.METHOD_TOOLS_CALL.equals(request.method())) {
             return _ -> INVALID;
@@ -108,10 +104,10 @@ final class Transport implements McpStatelessServerTransport {
         return new JSONRPCRequest(request.jsonrpc(), request.method(), request.id(), kept);
     }
 
-    private ResponseEntity<String> handle(JSONRPCRequest request, ProjectDesk desk) {
+    private ResponseEntity<String> handle(JSONRPCRequest request, McpTransportContext asker) {
         JSONRPCResponse answer;
         try {
-            answer = handler.handleRequest(McpTransportContext.create(Map.of(DESK, desk)), request).block();
+            answer = handler.handleRequest(asker, request).block();
         } catch (RuntimeException failure) {
             // Not its message, which can hold what was sent.
             LOG.info("The MCP library failed with {}", failure.getClass().getName());
@@ -157,10 +153,10 @@ final class Transport implements McpStatelessServerTransport {
         return 1 + inside(value).mapToInt(Transport::valuesIn).sum();
     }
 
-    private static Stream<?> inside(Object value) {
+    private static Stream<Object> inside(Object value) {
         return switch (value) {
-            case Map<?, ?> map -> map.values().stream();
-            case List<?> list -> list.stream();
+            case Map<?, ?> map -> map.values().stream().map(Object.class::cast);
+            case List<?> list -> list.stream().map(Object.class::cast);
             case null, default -> Stream.of();
         };
     }

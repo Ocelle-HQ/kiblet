@@ -277,6 +277,11 @@ public final class SqliteStore implements Store {
             return visible;
         }
 
+        /** The proposals of a project are its own after this entry. 0 if all of them are: it is private. */
+        private static long readOwnSince(Connection on, ProjectId asker) throws SQLException {
+            return read(on, MADE_PUBLIC, row -> row.getLong(1), asker.value()).getFirst();
+        }
+
         @Override
         public void propose(Instant at, Identity by, Act.Proposed proposed) {
             write(transaction, new Entry(at, by, Optional.of(asker), proposed));
@@ -514,11 +519,6 @@ public final class SqliteStore implements Store {
     private static Map<RuleId, List<StoredVersion>> readRulesFor(Connection on, ProjectId asker) throws SQLException {
         return byRule(readVersions(on, FOR_PROJECT, " WHERE version IN (SELECT id FROM version" + FOR_PROJECT + ")",
                 asker.value()));
-    }
-
-    /** The proposals of a project are its own after this entry. 0 if all of them are: it is private. */
-    private static long readOwnSince(Connection on, ProjectId asker) throws SQLException {
-        return read(on, MADE_PUBLIC, row -> row.getLong(1), asker.value()).getFirst();
     }
 
     private static Map<RuleId, List<StoredVersion>> byRule(List<StoredVersion> versions) {

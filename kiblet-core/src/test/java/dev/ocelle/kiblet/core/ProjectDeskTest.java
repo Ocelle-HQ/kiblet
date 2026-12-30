@@ -548,8 +548,8 @@ class ProjectDeskTest {
     void whatIsStoredIsNotCheckedAgain() {
         var store = new MemoryStore();
         var old = new DeskFixture(store);
-        var texts = List.of("x".repeat(40_001), "Use tabs." + "\u200C\u200D".repeat(72));
-        var proposals = texts.stream().map(text -> {
+        var stored = List.of("x".repeat(40_001), "Use tabs." + "\u200C\u200D".repeat(72));
+        var proposals = stored.stream().map(text -> {
             var act = new Act.Proposed(new RuleId(UUID.randomUUID()), new VersionId(UUID.randomUUID()), 1,
                     content(text, IN_APPLE), Optional.empty());
             store.change(APPLE, changes -> {
@@ -559,12 +559,12 @@ class ProjectDeskTest {
             return new Proposal(act.rule(), act.version(), 1);
         }).toList();
 
-        for (var i = 0; i < texts.size(); i++) {
+        for (var i = 0; i < stored.size(); i++) {
             var proposal = proposals.get(i);
-            assertEquals(texts.get(i), old.version(proposal).content().text());
+            assertEquals(stored.get(i), old.version(proposal).content().text());
             old.released(old.yes(proposal));
             old.setPublic(APPLE, true);
-            assertEquals(List.of(given(proposal, content(texts.get(i), IN_APPLE))), old.apple.rules());
+            assertEquals(List.of(given(proposal, content(stored.get(i), IN_APPLE))), old.apple.rules());
             old.setPublic(APPLE, false);
             old.owner.withdraw(proposal.version());
             assertEquals(State.WITHDRAWN, old.state(proposal));

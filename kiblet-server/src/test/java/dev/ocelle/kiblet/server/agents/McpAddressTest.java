@@ -410,7 +410,7 @@ class McpAddressTest extends RealPort {
                 "_meta", Map.of("progressToken", 1, "a", MARK)));
 
         var answer = transport.answer(new LongText(new AtomicReference<>(
-                ByteBuffer.wrap(sent.getBytes(StandardCharsets.UTF_8)))), deskOver(new IllegalStateException()));
+                ByteBuffer.wrap(sent.getBytes(StandardCharsets.UTF_8)))), McpTransportContext.EMPTY);
 
         assertEquals(200, answer.getStatusCode().value());
         assertEquals(Map.of("name", "get_rules", "arguments", Map.of()), handed.get());
@@ -467,8 +467,8 @@ class McpAddressTest extends RealPort {
 
     private String answerOver(RuntimeException failure) {
         var content = call("get_rules", Map.of()).getBytes(StandardCharsets.UTF_8);
-        var answer = new McpAddress(InstantSource.system()).message(new LongText(new AtomicReference<>(ByteBuffer.wrap(content))),
-                deskOver(failure));
+        var answer = new McpAddress(InstantSource.system())
+                .message("test", new LongText(new AtomicReference<>(ByteBuffer.wrap(content))), deskOver(failure));
         return answer.getStatusCode().value() + " " + answer.getBody();
     }
 

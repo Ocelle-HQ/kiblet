@@ -47,20 +47,23 @@ final class Tools {
      */
     record Argument(String name, Map<String, Object> form, boolean needed) {
 
+        private static final String STRING = "string";
+        private static final String DESCRIPTION = "description";
+
         static Argument text(String name, String description) {
-            return of(name, inOrder("type", "string", "description", description));
+            return of(name, ofType(STRING, description));
         }
 
         static Argument list(String name, String description) {
-            return of(name, inOrder("type", "array", "items", Map.of("type", "string"), "description", description));
+            return of(name, inOrder("type", "array", "items", Map.of("type", STRING), DESCRIPTION, description));
         }
 
         static Argument flag(String name, String description) {
-            return of(name, inOrder("type", "boolean", "description", description));
+            return of(name, ofType("boolean", description));
         }
 
         static Argument oneOf(String name, List<String> values, String description) {
-            return of(name, inOrder("type", "string", "enum", values, "description", description));
+            return of(name, inOrder("type", STRING, "enum", values, DESCRIPTION, description));
         }
 
         Argument required() {
@@ -69,6 +72,13 @@ final class Tools {
 
         private static Argument of(String name, Map<String, Object> form) {
             return new Argument(name, form, false);
+        }
+
+        private static Map<String, Object> ofType(String type, String description) {
+            var map = new LinkedHashMap<String, Object>();
+            map.put("type", type);
+            map.put(DESCRIPTION, description);
+            return map;
         }
     }
 
@@ -172,13 +182,6 @@ final class Tools {
         map.put(one, first);
         map.put(two, second);
         map.put(three, third);
-        return map;
-    }
-
-    private static Map<String, Object> inOrder(String one, Object first, String two, Object second) {
-        var map = new LinkedHashMap<String, Object>();
-        map.put(one, first);
-        map.put(two, second);
         return map;
     }
 }

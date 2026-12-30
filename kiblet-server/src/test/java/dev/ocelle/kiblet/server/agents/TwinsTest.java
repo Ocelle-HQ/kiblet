@@ -1,0 +1,455 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.server.agents;
+
+import static dev.ocelle.kiblet.server.agents.Twins.CLOSED;
+import static dev.ocelle.kiblet.server.agents.Twins.CLOSED_OF_SHOP;
+import static dev.ocelle.kiblet.server.agents.Twins.ENDED;
+import static dev.ocelle.kiblet.server.agents.Twins.FOR_ALL;
+import static dev.ocelle.kiblet.server.agents.Twins.FOR_OTHER;
+import static dev.ocelle.kiblet.server.agents.Twins.FOR_SHOP;
+import static dev.ocelle.kiblet.server.agents.Twins.OF_OTHER;
+import static dev.ocelle.kiblet.server.agents.Twins.OPEN;
+import static dev.ocelle.kiblet.server.agents.Twins.OTHER;
+import static dev.ocelle.kiblet.server.agents.Twins.SHOP;
+import static dev.ocelle.kiblet.server.agents.Twins.STORED;
+import static dev.ocelle.kiblet.server.agents.Twins.WAITS;
+import static dev.ocelle.kiblet.server.agents.Twins.replaces;
+import static dev.ocelle.kiblet.server.agents.Twins.rule;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.ocelle.kiblet.core.Identity;
+import dev.ocelle.kiblet.core.Link;
+import dev.ocelle.kiblet.core.OwnProposal;
+import dev.ocelle.kiblet.core.Owner;
+import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.SourceView;
+import dev.ocelle.kiblet.core.State;
+import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.SourceKey;
+import dev.ocelle.kiblet.server.agents.Twins.Leak;
+import dev.ocelle.kiblet.server.agents.Twins.Server;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/**
+ * No answer to an agent depends on something that its project may not see (FR-014 and SC-002 of the mission
+ * {@code kiblet-agents-01MB0V5J}). Each pair is one hidden thing. The planted leaks show that the pairs can fail, and
+ * the exceptions that the core and the specification name are written down with both answers.
+ */
+@Execution(ExecutionMode.CONCURRENT)
+class TwinsTest {
+
+    private static final String OLD = "Old.";
+    private static final Consumer<Server> NOTHING = _ -> {
+        // The other server has nothing in place of what is hidden.
+    };
+
+    /**
+     * @param hidden is there on one server
+     * @param instead is there on the other
+     * @param ownAgain what the shop is told when it sends its proposal again
+     */
+    record Pair(String name, boolean isPublic, Consumer<Server> hidden, Consumer<Server> instead, String ownAgain) {
+
+        Twins twins(Leak leak) {
+            return new Twins(isPublic, hidden, instead, leak);
+        }
+
+        @Override
+        public String toString() {
+            return name + (isPublic ? ", public" : ", private");
+        }
+    }
+
+    private static Pair inPublic(String name, Consumer<Server> hidden, Consumer<Server> instead, String ownAgain) {
+        return new Pair(name, true, hidden, instead, ownAgain);
+    }
+
+    private static Pair inPublic(String name, Consumer<Server> hidden) {
+        return inPublic(name, hidden, NOTHING, WAITS);
+    }
+
+    static Stream<Pair> pairs() {
+        return Stream.concat(Stream.of(false, true).flatMap(TwinsTest::alwaysHidden), hiddenInPublic());
+    }
+
+    private static Stream<Pair> alwaysHidden(boolean isPublic) {
+        return Stream.of(
+                pair("a rule of another project", isPublic, s ->
+                        s.secretly.yes(s.secretly.proposeRule(rule("Theirs.", FOR_OTHER)).version())),
+                pair("a rule of another project that is allowed in public", isPublic, s -> {
+                    var theirs = s.secretly.proposeRule(rule("Theirs.", FOR_OTHER)).version();
+                    s.secretly.yes(theirs);
+                    s.secretly.allowInPublic(theirs);
+                }),
+                pair("a proposal of another project for itself", isPublic, s ->
+                        s.other.proposeRule(rule("Theirs.", FOR_OTHER))),
+                pair("a proposal of another project for all", isPublic, s ->
+                        s.other.proposeRule(rule("Theirs for all.", FOR_ALL))),
+                pair("a rejected proposal of another project for all", isPublic, s ->
+                        s.secretly.no(s.other.proposeRule(rule("Theirs for all.", FOR_ALL)).version())),
+                pair("a waiting version for all of a rule of another project", isPublic, s ->
+                        s.secretly.proposeVersion(s.other.proposeRule(rule("Theirs.", FOR_OTHER)).rule(),
+                                rule("Now for all.", FOR_ALL))),
+                new Pair("links to rules of another project", isPublic, s -> linkToWhatIsHidden(s, FOR_OTHER),
+                        s -> s.release(rule("Linked.", FOR_ALL)), WAITS),
+                pair("a name and kinds of another project", isPublic, s ->
+                        s.secretly.changeProject(OTHER, "New name", Set.of(new WorkKind("payroll")))),
+                pair("a report of another project", isPublic, s -> report(s, OF_OTHER, "Accepted.")),
+                pair("a report that another project is done with", isPublic, s ->
+                        s.other.dealtWith(lastReport(s))),
+                pair("another project at its limit", isPublic, s ->
+                        s.anHourEarlier(() -> useUpTheLimit(s))),
+                pair("another project with as many calls as may run", isPublic, s -> s.keepBusy(OTHER)),
+                pair("what a person wrote and has not approved", isPublic, s ->
+                        s.secretly.proposeRule(rule("A person's.", FOR_SHOP))),
+                pair("what a person wrote and rejected", isPublic, s ->
+                        s.secretly.no(s.secretly.proposeRule(rule("A person's.", FOR_SHOP)).version())),
+                pair("a waiting version of a person for a rule that it gets", isPublic, s ->
+                        s.secretly.proposeVersion(s.second.rule(), rule("A person's.", FOR_SHOP))),
+                pair("a rejected version of a person for a rule that it gets", isPublic, s ->
+                        s.secretly.no(s.secretly.proposeVersion(s.second.rule(), rule("A person's.", FOR_SHOP))
+                                .version())),
+                pair("a report that a question holds back", isPublic, s -> {
+                    report(s, OPEN, "Accepted.");
+                    report(s, OPEN, "Accepted. We rejected XML.");
+                }),
+                new Pair("the sentence of a question that waits", isPublic,
+                        s -> report(s, OPEN, "Accepted. We rejected XML."),
+                        s -> report(s, OPEN, "Accepted. We rejected JSON."), WAITS));
+    }
+
+    private static Pair pair(String name, boolean isPublic, Consumer<Server> hidden) {
+        return new Pair(name, isPublic, hidden, NOTHING, WAITS);
+    }
+
+    private static Stream<Pair> hiddenInPublic() {
+        return Stream.of(
+                inPublic("a rule without permission", s ->
+                        s.secretly.yes(s.secretly.proposeRule(rule("Private.", FOR_SHOP)).version())),
+                inPublic("a rule for all without permission", s ->
+                        s.secretly.yes(s.secretly.proposeRule(rule("Private.", FOR_ALL)).version())),
+                inPublic("the source of a rule",
+                        s -> s.release(rule("Sourced.", FOR_SHOP, new Link.ComesFrom("a private talk"))),
+                        s -> s.release(rule("Sourced.", FOR_SHOP)), WAITS),
+                inPublic("links to rules without permission", s -> linkToWhatIsHidden(s, FOR_SHOP),
+                        s -> s.release(rule("Linked.", FOR_ALL)), WAITS),
+                inPublic("a rule without permission that replaced one",
+                        s -> s.secretly.yes(s.secretly.proposeRule(rule("Private.", FOR_SHOP,
+                                replaces(s.second.version()))).version()),
+                        s -> s.secretly.withdraw(s.second.version()), WAITS),
+                inPublic("a version without permission after one that it got",
+                        s -> s.secretly.yes(s.secretly.proposeVersion(s.second.rule(), rule("Private.", FOR_SHOP))
+                                .version()),
+                        s -> s.secretly.withdraw(s.second.version()), WAITS),
+                inPublic("a replacement by a version without permission",
+                        s -> replaceSecretly(s, true), s -> replaceSecretly(s, false), WAITS),
+                inPublic("a yes without permission", s -> s.secretly.yes(s.own.version())),
+                inPublic("a yes without permission, withdrawn", s -> {
+                    s.secretly.yes(s.own.version());
+                    s.secretly.withdraw(s.own.version());
+                }),
+                inPublic("a yes without permission before a version that it gets", s -> {
+                    s.secretly.yes(s.own.version());
+                    s.release(s.owner.proposeVersion(s.own.rule(), rule("Given.", FOR_SHOP)));
+                }, s -> s.release(s.owner.proposeVersion(s.own.rule(), rule("Given.", FOR_SHOP))), ENDED),
+                inPublic("a yes without permission after a version that it got",
+                        s -> s.secretly.yes(secondVersion(s)),
+                        s -> {
+                            secondVersion(s);
+                            s.secretly.proposeVersion(s.own.rule(), rule("Overtakes.", FOR_SHOP));
+                            s.secretly.withdraw(s.own.version());
+                        }, ENDED),
+                inPublic("a report of a closed source for all", s -> report(s, CLOSED, "Accepted.")),
+                inPublic("a report of its own closed source", s -> report(s, CLOSED_OF_SHOP, "Accepted.")),
+                inPublic("a sentence of a closed source after a yes",
+                        s -> unclear(s, "We rejected XML."), s -> unclear(s, "We rejected JSON."), WAITS),
+                inPublic("what it proposed before it was public", s -> {
+                    s.owner.setPublic(SHOP, false);
+                    s.shopBefore.proposeRule(rule("Before, waits.", FOR_SHOP));
+                    s.secretly.no(s.shopBefore.proposeRule(rule("Before, rejected.", FOR_ALL)).version());
+                    s.secretly.yes(s.shopBefore.proposeRule(rule("Before, approved.", FOR_SHOP)).version());
+                    s.owner.setPublic(SHOP, true);
+                }, s -> {
+                    s.owner.setPublic(SHOP, false);
+                    s.owner.setPublic(SHOP, true);
+                }, STORED));
+    }
+
+    private static void report(Server server, SourceKey source, String status) {
+        server.put(source, 9, status, "Short.");
+        server.readSecretly(source);
+    }
+
+    private static void unclear(Server server, String sentence) {
+        report(server, CLOSED, "Accepted. " + sentence);
+        server.answer(server.secretly, true);
+    }
+
+    private static void useUpTheLimit(Server server) {
+        var last = "";
+        for (var number = 0; number <= 200; number++) {
+            last = server.call(server.other, "propose_rule",
+                    Map.of("text", "Filler of the other " + number, "reason", "Because."));
+        }
+        assertEquals("The limit is reached", last.substring(0, 20));
+    }
+
+    private static void linkToWhatIsHidden(Server server, Reach reach) {
+        var against = server.secretly.proposeRule(rule("Private.", reach));
+        server.secretly.yes(against.version());
+        var old = server.secretly.proposeRule(rule("Private and old.", reach));
+        server.secretly.yes(old.version());
+        server.release(rule("Linked.", FOR_ALL, new Link.Contradicts(against.rule()),
+                replaces(old.version())));
+    }
+
+    /** The shop knows the old version by a link, and gets a later version of the rule that replaced it. */
+    private static void replaceSecretly(Server server, boolean byALink) {
+        var old = server.release(rule(OLD, FOR_SHOP)).version();
+        var links = byALink ? new Link[] {replaces(old)} : new Link[0];
+        server.secretly.yes(server.secretly.proposeVersion(server.second.rule(),
+                rule(byALink ? "Private, with a link." : "Private.", FOR_SHOP, links)).version());
+        if (!byALink) {
+            server.secretly.withdraw(old);
+        }
+        server.release(server.owner.proposeVersion(server.second.rule(), rule("Second again.", FOR_SHOP)));
+        server.release(rule("Linked.", FOR_SHOP, new Link.Replaces(old, Optional.of("a part"))));
+    }
+
+    /** Of the shop, for its rule that it gets by then. */
+    private static VersionId secondVersion(Server server) {
+        server.release(server.own);
+        return server.shop.proposeVersion(server.own.rule(), rule("Own, second.", FOR_SHOP)).version();
+    }
+
+    @ParameterizedTest
+    @MethodSource("pairs")
+    void whatIsHiddenChangesNoAnswer(Pair pair) {
+        pair.twins(Leak.NONE).assertTheSame(pair.ownAgain());
+    }
+
+    @Test
+    void anotherProjectAtItsLimitTakesNothingFromThisOne() {
+        named("another project at its limit").twins(Leak.NONE).assertTheSameUntilTheLimit();
+    }
+
+    /** A replacement that a version of the rule already has may be kept, but not one that the project cannot see. */
+    @Test
+    void aReplacementByAVersionWithoutPermissionIsNotKept() {
+        var answers = named("a replacement by a version without permission").twins(Leak.NONE)
+                .firstLines("propose_rule", server -> Map.of("text", "New.", "reason", "Because.",
+                        "new_version_of", server.second.rule().value().toString(), "replaces",
+                        List.of(versionOf(server, OLD).value().toString())));
+
+        assertEquals(1, Set.copyOf(answers).size(), answers::toString);
+        assertTrue(answers.getFirst().contains("does not count now"), answers::getFirst);
+    }
+
+    private static VersionId versionOf(Server server, String text) {
+        return server.owner.rules().stream().flatMap(rule -> rule.versions().stream())
+                .filter(version -> version.content().text().equals(text)).findFirst().orElseThrow().id();
+    }
+
+    /** In a public project if there are two. */
+    private static Pair named(String name) {
+        return pairs().filter(pair -> pair.name().equals(name)).reduce((_, last) -> last).orElseThrow();
+    }
+
+    // Planted
+
+    private static final Owner EYE = new Owner(new Identity("Test", Identity.Kind.PERSON));
+
+    /** @param pair the name of one that finds it */
+    record Planted(String name, String pair, Leak leak) {
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    /** Only the tool of this name leaks. */
+    private static Planted planted(String name, String tool, String pair, Function<Server, String> leak) {
+        return new Planted(name, pair, (server, called, _, told) ->
+                called.equals(tool) ? told + leak.apply(server) : told);
+    }
+
+    private static State stored(Server server, VersionId version) {
+        return server.owner.rules().stream().flatMap(rule -> rule.versions().stream())
+                .filter(one -> one.id().equals(version)).findFirst().orElseThrow().state();
+    }
+
+    private static String byStoredState(Server server, String more) {
+        return ProposalTools.list(server.shop.proposals().stream()
+                .sorted(Comparator.comparing((OwnProposal own) -> stored(server, own.version()))).toList(), more);
+    }
+
+    private static boolean isDone(Server server, EntryId report) {
+        return server.store.ask(EYE, view -> view.sources().stream().flatMap(source -> source.records().stream())
+                .anyMatch(kept -> !kept.marks().isEmpty() && kept.reported().orElseThrow().id().equals(report)));
+    }
+
+    private static String withoutWhatAnyoneHasDone(Server server) {
+        return RecordTools.list(server.shop.reports().stream().filter(report -> !isDone(server, report.id())).toList(),
+                null);
+    }
+
+    private static boolean isThere(Server server, Object text) {
+        return server.owner.rules().stream().flatMap(rule -> rule.versions().stream())
+                .anyMatch(version -> version.content().text().equals(text) && version.proposedFor().isEmpty());
+    }
+
+    static Stream<Planted> leaks() {
+        return Stream.of(
+                planted("the number of all rules", "get_rules", "a rule of another project",
+                        server -> " " + server.owner.rulesInForce().size()),
+                planted("the stored state", "get_proposals", "a yes without permission",
+                        server -> " " + stored(server, server.own.version())),
+                new Planted("the order by the stored state", "a yes without permission", (server, tool, sent, told) ->
+                        tool.equals("get_proposals") ? byStoredState(server, (String) sent.get("more")) : told),
+                new Planted("a part value over the whole view", "a proposal of another project for all",
+                        (server, _, _, told) -> told.replaceFirst("more=\"(\\d+)-[^\"]*", "more=\"$1-"
+                                + server.store.ask(SHOP, view -> view.rules().size()))),
+                planted("a sign of a source", "get_rules", "the source of a rule",
+                        server -> server.owner.rules().stream().flatMap(rule -> rule.versions().stream())
+                                .anyMatch(version -> !version.content().links().isEmpty()) ? " with a source" : ""),
+                new Planted("reports hidden that any project is done with",
+                        "a report that another project is done with", (server, tool, sent, told) ->
+                        tool.equals("waiting_records") && sent.isEmpty() ? withoutWhatAnyoneHasDone(server) : told),
+                planted("the questions that wait", "waiting_records", "the sentence of a question that waits",
+                        server -> " " + server.owner.sources().stream().map(SourceView::questions).toList()),
+                planted("the number of all marks", "record_done", "a report that another project is done with",
+                        server -> " " + server.store.ask(EYE, view -> view.sources().stream()
+                                .flatMap(source -> source.records().stream()).mapToInt(kept -> kept.marks().size())
+                                .sum())),
+                planted("the number of all reports", "waiting_records", "a report of its own closed source",
+                        server -> " " + server.owner.sources().stream().mapToInt(one -> one.reports().size()).sum()),
+                planted("one limit for all keys", "propose_rule", "another project at its limit",
+                        server -> server.owner.rules().size() > 200 ? " The limit is reached." : ""),
+                planted("the calls of another project", "get_rules", "another project with as many calls as may run",
+                        server -> server.isBusy(OTHER) ? " Kiblet is busy." : ""),
+                new Planted("a refusal that knows the rule", "a rule of another project", (server, _, sent, told) ->
+                        server.owner.rules().stream().map(rule -> rule.id().value().toString())
+                                .anyMatch(id -> id.equals(sent.get("new_version_of"))) ? told + " Not yours." : told),
+                new Planted("a repeat of what a person wrote", "what a person wrote and has not approved",
+                        (server, tool, sent, told) -> tool.equals("propose_rule") && isThere(server, sent.get("text"))
+                                ? "This was proposed already." : told));
+    }
+
+    @ParameterizedTest
+    @MethodSource("leaks")
+    void aPlantedLeakIsFound(Planted planted) {
+        var pair = named(planted.pair());
+        var twins = pair.twins(planted.leak());
+        var ownAgain = pair.ownAgain();
+
+        assertThrows(Twins.Difference.class, () -> twins.assertTheSame(ownAgain));
+    }
+
+    // Exceptions
+
+    /** @param one the first line of the answer of the server that has what is hidden */
+    record Named(String name, Pair pair, String tool, Function<Server, Map<String, Object>> sent, String one,
+            String other) {
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    private static Named newVersion(String name, Pair pair, Function<Server, RuleId> rule, String one, String other) {
+        return new Named(name, pair, "propose_rule", server -> Map.of("text", "New.", "reason", "Because.",
+                "new_version_of", rule.apply(server).value().toString()), one, other);
+    }
+
+    private static String stored(int number) {
+        return STORED + "ID version " + number + " (ID), priority P0. " + WAITS + " You need not check back. If an "
+                + "earlier proposal of this project for this rule still waited, this one takes its place.";
+    }
+
+    private static Consumer<Server> beforeItIsPublic(Consumer<Server> story) {
+        return server -> {
+            server.owner.setPublic(SHOP, false);
+            story.accept(server);
+            server.owner.setPublic(SHOP, true);
+        };
+    }
+
+    static Stream<Named> exceptions() {
+        var again = Map.<String, Object>of("text", "Own.", "reason", "Because.");
+        var repeat = "This was proposed already, as rule ID version 1 (ID), priority P0. %s Nothing of what you sent "
+                + "was stored. To change only the reason, the priority or the links, propose a new version of this "
+                + "rule. If Kiblet refuses that, only a person can change it.";
+        return Stream.of(
+                newVersion("the number of a version shows that there are others",
+                        pair("", false, s -> s.secretly.proposeVersion(s.second.rule(), rule("Theirs.", FOR_SHOP))),
+                        server -> server.second.rule(), stored(3), stored(2)),
+                newVersion("a rule that once was for others gets new versions only from a person",
+                        new Pair("", false, s -> firstFor(s, FOR_OTHER), s -> firstFor(s, FOR_SHOP), ""),
+                        server -> server.shop.rules().stream()
+                                .filter(rule -> rule.content().text().equals("Now for the shop.")).findFirst()
+                                .orElseThrow().rule(),
+                        "Nothing was stored. Only a person can write a new version of this rule. Tell a person what "
+                                + "should change.", stored(3)),
+                newVersion("its own rule is unknown after a yes without permission",
+                        inPublic("", s -> s.secretly.yes(s.own.version())), server -> server.own.rule(),
+                        "Nothing was stored. This project has no rule ID. Take the identifier of a rule from an "
+                                + "answer of Kiblet.", stored(2)),
+                new Named("its own proposal has ended after a newer version", inPublic("", s ->
+                        s.secretly.proposeVersion(s.own.rule(), rule("Newer.", FOR_SHOP))), "propose_rule", _ -> again,
+                        repeat.formatted(ENDED), repeat.formatted(WAITS + " You need not check back.")),
+                new Named("the limit counts what was proposed before the project was public",
+                        new Pair("", true, beforeItIsPublic(TwinsTest::nearlyTheLimit), beforeItIsPublic(NOTHING), ""),
+                        "propose_rule", _ -> Map.of("text", "New.", "reason", "Because."),
+                        "The limit is reached: one key can store 200 proposals in 24 hours. The next is possible at "
+                                + "2030-01-02T00:00:00Z (UTC). Nothing was stored. If a report is not finished, do "
+                                + "not mark it as done.",
+                        STORED + "ID version 1 (ID), priority P0. " + WAITS + " You need not check back."),
+                new Named("a report stays done when the project becomes public",
+                        new Pair("", true, beforeItIsPublic(s -> s.shopBefore.dealtWith(lastReport(s))),
+                                beforeItIsPublic(NOTHING), ""),
+                        "waiting_records", _ -> Map.of(),
+                        "3 reports wait for this project. Call waiting_records with report to read one.",
+                        "4 reports wait for this project. Call waiting_records with report to read one."));
+    }
+
+    private static void firstFor(Server server, Reach reach) {
+        var rule = server.owner.proposeRule(rule("At first.", reach)).rule();
+        server.release(server.owner.proposeVersion(rule, rule("Now for the shop.", FOR_SHOP)));
+    }
+
+    private static void nearlyTheLimit(Server server) {
+        IntStream.range(0, 135).forEach(number -> server.call(server.shopBefore, "propose_rule",
+                Map.of("text", "Before " + number, "reason", "Because.")));
+    }
+
+    private static EntryId lastReport(Server server) {
+        return server.shop.reports().getLast().id();
+    }
+
+    @ParameterizedTest
+    @MethodSource("exceptions")
+    void anExceptionTellsNoMoreThanThis(Named named) {
+        assertEquals(List.of(named.one(), named.other()),
+                named.pair().twins(Leak.NONE).firstLines(named.tool(), named.sent()));
+    }
+}

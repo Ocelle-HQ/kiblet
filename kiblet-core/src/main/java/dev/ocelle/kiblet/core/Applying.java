@@ -103,13 +103,8 @@ public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Op
      * stand at the end of a name. A pattern for {@code *.java} would miss such an entry.
      */
     private static boolean holdsSeveral(String file) {
-        return file.codePoints().anyMatch(character -> character == ',' || character == ';' || isSpace(character)
-                || TextRules.isDefaultIgnorable(character));
-    }
-
-    /** Also the spaces that do not break a line. */
-    private static boolean isSpace(int character) {
-        return Character.isWhitespace(character) || Character.isSpaceChar(character);
+        return file.codePoints().anyMatch(character -> character == ',' || character == ';'
+                || TextRules.isInvisible(character));
     }
 
     /**

@@ -628,12 +628,12 @@ class ReadingDeskTest {
     }
 
     private static WaitingReport withoutReasons(WaitingReport report) {
-        var record = report.record();
-        var decisions = record.decisions().stream().map(decision -> new WaitingReport.Decision(decision.point(),
+        var shown = report.record();
+        var decisions = shown.decisions().stream().map(decision -> new WaitingReport.Decision(decision.point(),
                 decision.how(), decision.replacedBy(), List.of())).toList();
-        return new WaitingReport(report.id(), report.report(), new WaitingReport.Shown(record.source(),
-                record.number(), record.title(), decisions, record.revision(), record.file(), record.text(),
-                record.link()), report.since());
+        return new WaitingReport(report.id(), report.report(), new WaitingReport.Shown(shown.source(),
+                shown.number(), shown.title(), decisions, shown.revision(), shown.file(), shown.text(),
+                shown.link()), report.since());
     }
 
     // "State of a source"

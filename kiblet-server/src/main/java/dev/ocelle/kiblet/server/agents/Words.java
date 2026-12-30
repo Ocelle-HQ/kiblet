@@ -20,6 +20,8 @@ final class Words {
 
     static final String TOO_LONG = "The call is too long. Nothing was done. Send less text. For get_rules leave out "
             + "files: then no rule is left out because of a file.";
+    static final String BUSY = "Kiblet is busy with other calls of this project. Nothing was done, and no rules were "
+            + "given. Try again in a minute, with fewer calls at once.";
     static final String NOTHING_STORED = "Kiblet could not do this. Nothing was stored. Try again later.";
     static final String OUTCOME_UNKNOWN = "Kiblet could not confirm this. Send the same proposal again later: it will "
             + "not be stored twice.";

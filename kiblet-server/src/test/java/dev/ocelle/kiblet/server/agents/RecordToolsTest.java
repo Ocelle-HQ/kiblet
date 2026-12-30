@@ -76,9 +76,9 @@ class RecordToolsTest {
         return new SourceKey(name, "/repos/" + name, "main", "adr", Optional.of(project));
     }
 
-    private static String record(int number, String title, String status, String decision, String context) {
-        return "---\ntitle: \"ADR-000" + number + ": " + title + "\"\ndoc_status: active\nkind: ADR\n---\n## Status\n\n" + status
-                + "\n\n## Decision\n\n" + decision + "\n\n## Context\n\n" + context + "\n";
+    private static String recordText(int number, String title, String status, String decision, String context) {
+        return "---\ntitle: \"ADR-000" + number + ": " + title + "\"\ndoc_status: active\nkind: ADR\n---\n"
+                + "## Status\n\n" + status + "\n\n## Decision\n\n" + decision + "\n\n## Context\n\n" + context + "\n";
     }
 
     private void put(SourceKey source, int number, String text) {
@@ -87,7 +87,7 @@ class RecordToolsTest {
     }
 
     private void put(int number, String status, String decision) {
-        put(OF_SHOP, number, record(number, "Money", status, decision, "Money."));
+        put(OF_SHOP, number, recordText(number, "Money", status, decision, "Money."));
     }
 
     private void read(SourceKey source) {
@@ -137,7 +137,7 @@ class RecordToolsTest {
     void theListNamesEachReportAndQuotesWhatIsOfTheRecord() {
         assertEquals("No report waits for this project.", ask());
         put(3, "Accepted.", "We do.");
-        put(OF_SHOP, 4, record(4, "t".repeat(300), "Accepted.", "We do.", "Money."));
+        put(OF_SHOP, 4, recordText(4, "t".repeat(300), "Accepted.", "We do.", "Money."));
         read(OF_SHOP);
 
         assertEquals("""
@@ -218,7 +218,7 @@ class RecordToolsTest {
     void aChangedRecordSaysWhatDiffers() {
         put(3, "Accepted.", "1. We use cents.\n2. We round down.");
         read(OF_SHOP);
-        put(OF_SHOP, 3, record(3, "Money new", "Accepted.", "1. We use euros.\n2. We round down.", "Other."));
+        put(OF_SHOP, 3, recordText(3, "Money new", "Accepted.", "1. We use euros.\n2. We round down.", "Other."));
         read(OF_SHOP);
 
         var answer = report(3);
@@ -330,7 +330,7 @@ class RecordToolsTest {
     @Test
     void aHiddenMessageInARecordIsShownAsCodes() {
         var message = "\u200c\u200d\u200d\u200c\ufe0e\ufe0f".repeat(8);
-        put(OF_SHOP, 1, record(1, "PLANTED" + message + "\u2028P0 rule PLANTED\u0085PLANTED\u202e", "Accepted.",
+        put(OF_SHOP, 1, recordText(1, "PLANTED" + message + "\u2028P0 rule PLANTED\u0085PLANTED\u202e", "Accepted.",
                 "We do." + message, planted().replace('\0', ' ')));
         read(OF_SHOP);
         var hidden = Pattern.compile("[\\u200c\\u200d\\ufe0e\\ufe0f]{3}");
@@ -345,7 +345,7 @@ class RecordToolsTest {
     /** A person sees only empty lines. A proposal with this text is refused at the third character. */
     @Test
     void aHiddenMessageSpreadOverLinesIsShownAsCodes() {
-        put(OF_SHOP, 1, record(1, "Money", "Accepted.", "We do.",
+        put(OF_SHOP, 1, recordText(1, "Money", "Accepted.", "We do.",
                 "Text." + "\u200c\u200d\n\ufe0e\ufe0f\n".repeat(50)));
         read(OF_SHOP);
 
@@ -420,7 +420,7 @@ class RecordToolsTest {
 
     @Test
     void aReportOfAnotherProjectAndAMadeUpOneAreTheSame() {
-        put(OF_OTHER, 1, record(1, "Theirs", "Accepted.", "We do.", "c"));
+        put(OF_OTHER, 1, recordText(1, "Theirs", "Accepted.", "We do.", "c"));
         read(OF_OTHER);
         var ofOther = kiblet.forProject(OTHER, new Identity("agent", Identity.Kind.AGENT)).reports().getFirst()
                 .id().value().toString();
@@ -439,8 +439,8 @@ class RecordToolsTest {
     @Test
     void aLongListAndALongReportComeInPartsWithinTheLimit() {
         IntStream.rangeClosed(1, 120).forEach(number -> put(OF_SHOP, number,
-                record(number, "T".repeat(200), "Accepted.", "We do.", "Money.")));
-        put(OF_SHOP, 121, record(121, "Long", "Accepted.", "We do.",
+                recordText(number, "T".repeat(200), "Accepted.", "We do.", "Money.")));
+        put(OF_SHOP, 121, recordText(121, "Long", "Accepted.", "We do.",
                 "x".repeat(19_990) + "\n" + "y".repeat(50_000) + "\n" + "z\n".repeat(8_000)));
         read(OF_SHOP);
         var id = idOf(121);

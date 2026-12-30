@@ -115,7 +115,7 @@ public final class TextRules {
      * White space of any kind, also what does not break a line; the joiners and selectors accepted below; and three
      * characters that draw nothing although Unicode does not call them ignorable.
      */
-    private static boolean isInvisible(int codePoint) {
+    static boolean isInvisible(int codePoint) {
         return switch (codePoint) {
             // The empty braille pattern, the filler of the Khitan small script, the null note head.
             case 0x2800, 0x16FE4, 0x1D159 -> true;

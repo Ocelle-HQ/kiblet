@@ -63,14 +63,14 @@ public record WaitingReport(EntryId id, Report report, Shown record, Optional<In
     /**
      * One reason.
      *
-     * @param record the number of the record that the sentence comes from, which can be the record itself or another
+     * @param number of the record that the sentence comes from, which can be the record itself or another
      *     one of the same source; empty if there is no sentence
      */
-    public record Why(Cause.Kind kind, OptionalInt record, Optional<String> sentence) {
+    public record Why(Cause.Kind kind, OptionalInt number, Optional<String> sentence) {
 
         public Why {
             Objects.requireNonNull(kind, "kind");
-            Objects.requireNonNull(record, "record");
+            Objects.requireNonNull(number, "number");
             Objects.requireNonNull(sentence, "sentence");
         }
     }

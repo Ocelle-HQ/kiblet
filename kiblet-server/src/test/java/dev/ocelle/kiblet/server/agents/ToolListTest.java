@@ -34,7 +34,8 @@ class ToolListTest {
         var desk = new Kiblet(new MemoryStore(), () -> Instant.EPOCH, UUID::randomUUID)
                 .forProject(new ProjectId("test"), new Identity("agent", Identity.Kind.AGENT));
         var content = ByteBuffer.wrap(request.getBytes(StandardCharsets.UTF_8));
-        var answer = new McpAddress(InstantSource.system()).message(new LongText(new AtomicReference<>(content)), desk);
+        var answer = new McpAddress(InstantSource.system())
+                .message("test", new LongText(new AtomicReference<>(content)), desk);
         return JSON.readTree(answer.getBody()).get("result");
     }
 

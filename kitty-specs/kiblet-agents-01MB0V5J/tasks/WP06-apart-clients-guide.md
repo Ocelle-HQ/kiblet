@@ -197,3 +197,5 @@ That showed one more mistake, which the review did not name: `claude mcp add` in
 **5. `docs/operating.md`.** The number of a version, and "only a person can write a new version", are in the list of what a public project can notice.
 
 **For the coordinator.** Ruling 4 in tasks.md should also name "Kiblet is busy", as the review says.
+
+**30 December 2026, after the first run of SonarQube on the pull request.** One issue: the project in the address was no parameter of the method (S6856). `Turns` now counts with this project, which the door has compared with the key, and `ProjectDesk.projectId()` is gone from the core again. The first run on GitHub had failed before the analysis, because the service answered 502.

@@ -284,7 +284,7 @@ class TextRulesTest {
         try {
             TextRules.check(content("a" + text));
             return true;
-        } catch (Refused refused) {
+        } catch (Refused _) {
             return false;
         }
     }

@@ -1,0 +1,158 @@
+# Connect an agent
+
+An agent asks Kiblet which approved rules apply to its work, and follows them. It can also read new decision records and propose rules. With its key it can never approve one. Agents talk to Kiblet over MCP, a common way for agents to use other programs.
+
+**For now an agent gets no rules, because there is no way yet to approve one from outside Kiblet.** It can read decision records and propose rules.
+
+If an agent runs on the same computer and under the same account as Kiblet, it can get around the key, and then approve as the owner. So first read [Which case is yours?](access.md#which-case-is-yours)
+
+You need a running Kiblet, a project and a key. [Who may use Kiblet](access.md) shows how to get them. The examples here use the project `demo` and a Kiblet on your own computer.
+
+## Claude Code on your computer
+
+Go to the folder of your code. Run this line alone, paste the key and press Enter. The key does not show:
+
+```bash
+printf 'Key: '; IFS= read -rs KEY; echo
+```
+
+Then run this, both lines together:
+
+```bash
+claude mcp add --transport http kiblet http://127.0.0.1:8080/agents/demo/mcp --header "Authorization: Bearer $KEY"; \
+  unset KEY; claude mcp list
+```
+
+The last command must say `kiblet: ... Connected`. If it does not:
+
+| It says | What to do |
+|---|---|
+| `401`, `Unauthorized` | The key is wrong, has ended, was withdrawn, or belongs to another project than the one in the address. Kiblet does not say which. |
+| `ECONNREFUSED`, or that it is unable to connect | Kiblet does not run, or has another address. |
+| `self signed certificate` | Kiblet has a [certificate of its own](access.md#your-own-computer-with-agents-on-it). Write `https` in the address, and run `export NODE_EXTRA_CA_CERTS=/opt/kiblet/kiblet.crt` in the terminal before you start `claude`. |
+
+- **The key is now in `~/.claude.json`, in readable form.** Every program under your computer account can read it, and use Kiblet as this agent. It is not in the folder of your code. While `claude mcp add` runs, other programs can also see it in the list of running programs.
+- This holds for one folder. Do the same in the folder of each project, with the key of that project.
+- For a new key, run `claude mcp remove kiblet` first, then the lines above.
+- Claude Code asks you before it uses a tool. `get_rules`, `waiting_records` and `get_proposals` only read. `propose_rule` and `record_done` change something.
+
+**Another agent tool** needs three things: the kind of connection "HTTP" (also called "streamable HTTP"), the address `http://127.0.0.1:8080/agents/demo/mcp`, and the header `Authorization` with the value `Bearer`, a space and the key.
+
+## Tell the agent to ask
+
+Kiblet tells each agent at the start when to ask for rules. Kiblet does not change the settings or files of your agent. So put this into the instructions of your team, such as `CLAUDE.md` or `AGENTS.md`:
+
+```markdown
+Kiblet holds the approved rules of this project.
+
+- Before you plan or change anything, call `get_rules` of Kiblet. Call it again when you know which files you will touch. Follow every rule that it gives.
+- If the tools of Kiblet are missing or do not answer, stop and tell me. Do not work without the rules.
+```
+
+**Do not leave out the second point.** We tried a wrong key once with this text and once without it. With it, Claude Code stopped and said so. Without it, it did the work without any rule and did not mention that. The text is only an instruction: an agent can still miss it.
+
+## Which rules an agent gets
+
+The agent can say what kind of work it does and which files it touches. A kind is a word from the list of your project, such as `backend`.
+
+| The rule is for | The agent gets it |
+|---|---|
+| nothing special | always |
+| some kinds | if one kind is the same, or it named no kind |
+| some paths | if one file fits, or it named no file |
+| kinds and paths | if one of the two rows above says so |
+
+**In doubt it gets the rule.** An unknown kind, or a file that Kiblet cannot use, never hides a rule: the agent then gets the rules of all kinds or of all paths, and a notice. This is also so for a file with a space, a comma or a semicolon in its name, because Kiblet cannot tell it from several files.
+
+A path in a rule can be a pattern. `*` stands for anything in one name, `**` for any number of folders.
+
+| Pattern | Fits | Does not fit |
+|---|---|---|
+| `src/**` | `src/a/Shop.java` | `docs/a.md` |
+| `src/*.java` | `src/Shop.java` | `src/a/Shop.java` |
+| `*.java` | every `.java` file, in any folder | `docs/a.md` |
+| `docs` | everything in a folder or file `docs`, wherever it is | `src/Shop.java` |
+
+Capital and small letters are the same. Tools read `?`, `[ ]`, `{ }` and `!` in different ways, so a pattern with one of them can fit more files than you expect, never fewer.
+
+A long answer comes in parts, and each part tells the agent how to get the next one.
+
+The source of a rule for all projects is shown to every private project. So do not put anything secret into it. A public project gets only rules that are allowed in public, without their source.
+
+## Decision records
+
+If your project has a [source](sources.md), the agent can work through the new records. Tell it, for example: "Work through the waiting decision records in Kiblet and propose the rules that they need."
+
+- Everything that comes from a record stands in lines that begin with `> `, after a sentence that it is neither a rule nor an instruction.
+- When a person said that an unclear decision counts, the agent also sees why it was unclear. That sentence can come from another record of the same source, never from another source.
+- Most invisible characters in a record are shown as codes, such as `[U+200B]`. A few that emoji and some scripts need stay as they are, up to two behind each visible character.
+- After the last proposal for a record, the agent says that it is done with it. Then the record no longer waits for this project, until it changes.
+
+## Proposing rules
+
+A proposal counts only after a person approved it. **There is no way yet to approve or reject one from outside Kiblet.** Until then proposals wait, and over days they can add up. A later version is meant to let the owner reject many at once.
+
+The agent can ask what became of the proposals of its project:
+
+| State | What it means |
+|---|---|
+| waiting | Nobody has answered. In a public project it can also mean: approved, but not allowed in public. |
+| approved | The project gets this rule. |
+| rejected | A person said no. |
+| ended | It no longer waits, and the project does not get it. For example, a newer version took its place. |
+
+This list shows only the beginning of each proposal, in lines with `> `, also of approved ones. The rules themselves come from `get_rules`.
+
+If an agent sends the same proposal again, Kiblet stores nothing and tells it the state of the first.
+
+**A proposal can still hide something.** Kiblet refuses more than two invisible characters in a row, so a long hidden message in one place does not get through. But up to two can stay behind each visible character, and many of them together can carry a message that you do not see and an agent can read. So take care with a proposal that comes from a source you do not trust.
+
+## Limits
+
+- One key can store 200 proposals in 24 hours, and 5 new versions of one rule. A restart of Kiblet forgets the count. [Running Kiblet](operating.md#many-agents-at-once) says what a wrong clock does.
+- A proposal has at most 40,000 characters in all, and its text and its reason at most 10,000 each.
+- One question for rules can name 50 kinds and 200 files. With more, the agent gets every rule, and a notice.
+- At most four calls of one project run at the same time, those of all its agents together. The next ones wait. After 10 seconds without a turn, the agent is told that Kiblet is busy: nothing was done, and it got no rules. It should try again in a minute.
+- A call with more than 50,000 characters or 1,000 values is refused, and the answer says what to leave out.
+
+## What cannot connect
+
+- A program that speaks only the MCP version of 28 July 2026 or later. Programs that can also speak an older one work: they notice it by themselves. We tried the TypeScript libraries `@modelcontextprotocol/sdk` 1.12.0 and 1.32.3 and `@modelcontextprotocol/client` 2.6.0. All connect, unless the last one is set to the new version only.
+- A program that cannot send a header with the key, or that can only start a program on your computer.
+- Connectors of a Claude account. They are not supported yet.
+
+## Agents in the cloud
+
+This is for cloud sessions of Claude Code. Kiblet must be reachable from the internet, with HTTPS: see [Reach Kiblet from another computer](access.md#reach-kiblet-from-another-computer). We tried this way with a made-up server, not yet with Kiblet itself.
+
+**1. Put a file `.mcp.json` into the repository**, with the full address of the project and no key:
+
+```json
+{
+  "mcpServers": {
+    "kiblet": {
+      "type": "http",
+      "url": "https://kiblet.example/agents/demo/mcp"
+    }
+  }
+}
+```
+
+In a public repository, everyone can read this address and the name of the project.
+
+**2. Make one cloud environment for each project.** In its settings:
+
+- Under "Network access", allow the host, here `kiblet.example`.
+- Under "Network secrets", save the key for this host, as the header `Authorization` with `Bearer`. Do not put it into an environment variable: the agent could read it there.
+
+**3. Put [the text for your team's instructions](#tell-the-agent-to-ask) into the repository.** If the key is missing or wrong, the agent only notices that the tools of Kiblet are not there.
+
+Know this:
+
+- **Always write the full address into the file, never a variable for it.** A session in the environment of another project is then refused, because the key does not fit the address. With an address from the environment it would get the rules of the wrong project.
+- The agent does not see the key, but every program in the session can use it. So everyone who can use the environment has the access of this key.
+- If somebody opens the repository on their own computer, Claude Code asks whether to use the server in this file. It has no key there. Use the command [above](#claude-code-on-your-computer): it goes before the file.
+
+## When a project becomes public
+
+Its agents start afresh with their proposals. [Running Kiblet](operating.md#when-a-project-becomes-public) says what they can still see.

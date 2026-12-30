@@ -21,7 +21,7 @@ final class Connections implements WebServerFactoryCustomizer<TomcatServletWebSe
 
     private static final String SETTING = "server.tomcat.max-connections";
     /** The largest content takes half of it. The rest is for what the requests need when all of it is there. */
-    private static final long MEMORY_FOR_ONE = 768 * 1024;
+    private static final long MEMORY_FOR_ONE = 768L * 1024;
     /** What Tomcat takes by itself. */
     private static final int MOST = 8192;
 

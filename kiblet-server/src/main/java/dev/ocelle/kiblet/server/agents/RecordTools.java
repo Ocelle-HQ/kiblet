@@ -26,20 +26,22 @@ import java.util.stream.Stream;
  */
 final class RecordTools {
 
-    private static final String LIST = "waiting_records";
+    private static final String LIST_TOOL = "waiting_records";
+    /** The argument that names a report. */
+    private static final String WHICH = "report";
     private static final int LONGEST_TITLE = 200;
 
-    static final Tool WAITING_RECORDS = new Tool(LIST,
+    static final Tool WAITING_RECORDS = new Tool(LIST_TOOL,
             "List what is new in this project's decision records and may need a rule. With `report` you get one of "
                     + "them.",
-            List.of(Argument.text("report", "The identifier of a report from the list."),
+            List.of(Argument.text(WHICH, "The identifier of a report from the list."),
                     Argument.text("more", "The value from the last answer, for the next part. Send the same report "
                             + "with it.")),
             false, RecordTools::records);
 
     static final Tool RECORD_DONE = new Tool("record_done",
             "Say that you proposed everything that this report needs, or that it needs nothing.",
-            List.of(Argument.text("report", "The identifier of the report that you read.").required()),
+            List.of(Argument.text(WHICH, "The identifier of the report that you read.").required()),
             true, RecordTools::done);
 
     private RecordTools() {}
@@ -47,7 +49,7 @@ final class RecordTools {
     private static String records(ProjectDesk desk, Map<String, Object> sent) {
         var reports = desk.reports();
         var more = (String) sent.get("more");
-        if (sent.get("report") instanceof String id) {
+        if (sent.get(WHICH) instanceof String id) {
             return one(find(reports, id), more);
         }
         return list(reports, more);
@@ -58,8 +60,8 @@ final class RecordTools {
             return "No report waits for this project.";
         }
         var head = (reports.size() == 1 ? "1 report waits" : reports.size() + " reports wait")
-                + " for this project. Call " + LIST + " with report to read one.\n" + Quoted.FROM_A_RECORD;
-        return Parts.of(LIST, head, reports.stream().map(RecordTools::listed).toList(), more);
+                + " for this project. Call " + LIST_TOOL + " with report to read one.\n" + Quoted.FROM_A_RECORD;
+        return Parts.of(LIST_TOOL, head, reports.stream().map(RecordTools::listed).toList(), more);
     }
 
     private static String listed(WaitingReport waiting) {
@@ -94,7 +96,7 @@ final class RecordTools {
             lines.add("Look whether a part is replaced before you propose a rule.");
         }
         var head = "Report " + waiting.id().value() + ", record " + shown.number() + ".\n" + Quoted.FROM_A_RECORD;
-        return Parts.of(LIST, head, lines, more);
+        return Parts.of(LIST_TOOL, head, lines, more);
     }
 
     private static void value(List<String> lines, String label, String value) {
@@ -150,7 +152,7 @@ final class RecordTools {
         for (var why : decision.unclear()) {
             lines.add(words(why.kind()));
             why.sentence().ifPresent(sentence -> {
-                why.record().ifPresent(number -> lines.add("ADR-" + number + " says:"));
+                why.number().ifPresent(number -> lines.add("ADR-" + number + " says:"));
                 lines.addAll(Quoted.lines(sentence));
             });
         }
@@ -187,7 +189,7 @@ final class RecordTools {
     }
 
     private static String done(ProjectDesk desk, Map<String, Object> sent) {
-        var id = (String) sent.get("report");
+        var id = (String) sent.get(WHICH);
         // Only a report that the project can list, or could before it was done, is accepted by the core.
         desk.dealtWith(Tools.identifier(id).map(EntryId::new).orElseThrow(RecordTools::unknown));
         return "Done. This report no longer waits for this project.";
