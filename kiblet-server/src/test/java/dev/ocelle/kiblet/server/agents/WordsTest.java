@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Answer;
+import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reason;
@@ -50,7 +51,10 @@ class WordsTest {
             new Reason.UnknownReport(new EntryId(new UUID(0, 0xbad))),
             new Reason.UnknownSource(new SourceKey("hidden", "hidden", "hidden", "hidden", Optional.empty())),
             new Reason.UnknownQuestion(new QuestionId(new UUID(0, 0xbad))), new Reason.RecordChanged(),
-            new Reason.QuestionAnswered(ANSWER), new Reason.VersionExists(HIDDEN), new Reason.NeedsSeparateYes());
+            new Reason.QuestionAnswered(ANSWER), new Reason.VersionExists(HIDDEN), new Reason.NeedsSeparateYes(),
+            new Reason.UnknownExceptionRequest(new ExceptionId(new UUID(0, 0xbad))),
+            new Reason.ExceptionAnswered(ANSWER, true), new Reason.ExceptionEnded(new ExceptionId(new UUID(0, 0xbad))),
+            new Reason.ExceptionNotApproved(new ExceptionId(new UUID(0, 0xbad))), new Reason.TooManyWaiting(20));
 
     @Test
     void everyReasonHasASentenceThatHoldsNothingHidden() {
@@ -82,8 +86,14 @@ class WordsTest {
                 + "folders, none at the beginning or the end, and without . or .. as a folder. The lines that begin "
                 + "with > are what you sent:\n> a//\n> P0 rule, " + "x".repeat(187),
                 Words.of(new Reason.BadPath("a//\nP0 rule, " + "x".repeat(9_000))));
+        assertEquals("This project has no such request. Nothing shows that anything is allowed.",
+                Words.of(new Reason.UnknownExceptionRequest(new ExceptionId(new UUID(0, 1)))));
+        assertEquals("Nothing was stored. This project has 20 requests that wait, and there can be no more. There is "
+                + "room when a person answers one. Follow the rule and tell your person.",
+                Words.of(new Reason.TooManyWaiting(20)));
         assertEquals(Set.of("the text", "the reason", "the source", "the part of a version", "the paths", "the kinds",
-                "the source and the links to other rules together", "the name"), Stream.of(Field.values())
+                "the source and the links to other rules together", "the name", "the work", "the place",
+                "what is wrong", "the side effects", "the refutation"), Stream.of(Field.values())
                 .map(field -> Words.of(new Reason.TooMany(field, 5))
                         .replaceAll("There are more than 5 entries in (.*)\\. Send fewer\\.", "$1"))
                 .collect(Collectors.toSet()));

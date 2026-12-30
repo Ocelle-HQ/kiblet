@@ -12,7 +12,10 @@ import java.util.Set;
 /** Why something is refused, as data. No record names anything that the asker did not send or may not see. */
 public sealed interface Reason {
 
-    enum Field { TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, PROJECT_NAME, IDENTITY_NAME }
+    enum Field {
+        TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, PROJECT_NAME, IDENTITY_NAME,
+        WORK, PLACE, WRONG, SIDE_EFFECTS, REFUTATION
+    }
 
     /** The position counts code points from 1. */
     record BadCharacter(Field field, int position, int codePoint) implements Reason {
@@ -162,4 +165,33 @@ public sealed interface Reason {
     }
 
     record NeedsSeparateYes() implements Reason {}
+
+    /** There is none, or the project may not see it. */
+    record UnknownExceptionRequest(ExceptionId request) implements Reason {
+        public UnknownExceptionRequest {
+            requireNonNull(request);
+        }
+    }
+
+    /** {@code withdrawn}: the answer was a yes, and it was taken back. */
+    record ExceptionAnswered(Answer answer, boolean withdrawn) implements Reason {
+        public ExceptionAnswered {
+            requireNonNull(answer);
+        }
+    }
+
+    record ExceptionEnded(ExceptionId request) implements Reason {
+        public ExceptionEnded {
+            requireNonNull(request);
+        }
+    }
+
+    record ExceptionNotApproved(ExceptionId request) implements Reason {
+        public ExceptionNotApproved {
+            requireNonNull(request);
+        }
+    }
+
+    /** So many requests of the project wait that no more is stored. */
+    record TooManyWaiting(int limit) implements Reason {}
 }

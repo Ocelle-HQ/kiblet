@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core;
 
+import static java.util.stream.Collectors.toSet;
+
 import dev.ocelle.kiblet.core.ProposalRules.Known;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.QuestionId;
@@ -43,6 +45,7 @@ import java.util.function.Supplier;
  */
 public final class OwnerDesk {
 
+    private static final int MAX_OTHERS = 5;
     private static final Comparator<Rule> ORDER =
             Comparator.comparing(OwnerDesk::priority).thenComparing(rule -> rule.id().value().toString());
 
@@ -540,5 +543,119 @@ public final class OwnerDesk {
             records.answer(changes, now(), ids, question, seen, yes);
             return null;
         });
+    }
+
+    /** The requests for an exception of all projects, each as it stands now, the newest first. */
+    public List<Asked> exceptions() {
+        return store.ask(owner, view -> asked(view, view.rules()));
+    }
+
+    /**
+     * One request with its texts, the version that it is about, and the other requests for the same case.
+     *
+     * @throws Refused {@code UnknownExceptionRequest}
+     */
+    public Asked.ForOwner exception(ExceptionId id) {
+        return store.ask(owner, view -> {
+            var rules = view.rules();
+            var all = asked(view, rules);
+            var asked = find(all, id);
+            var rule = ruleOf(rules, asked.request().version());
+            // The sort keeps the newest first within both groups.
+            var others = all.stream().filter(other -> isForSameCase(other.request(), asked.request(), rule))
+                    .sorted(Comparator.comparing(other -> other.state() != RequestState.APPROVED)).toList();
+            return new Asked.ForOwner(asked, view.texts(id).orElseThrow(), rule.id(),
+                    find(rule, asked.request().version()), others.stream().limit(MAX_OTHERS).toList(),
+                    Math.max(0, others.size() - MAX_OTHERS));
+        });
+    }
+
+    /**
+     * Allows the one break that this request describes, in its case. The rule stays as it is, and nothing is added to
+     * the history.
+     *
+     * @throws Refused {@code UnknownExceptionRequest}; {@code ExceptionAnswered} with the answer if it has one;
+     *     {@code ExceptionEnded} if its version is not in force or its project became public after it
+     */
+    public void yes(ExceptionId request) {
+        answer(request, true);
+    }
+
+    /**
+     * Refuses this request, for good. Nothing is added to the history.
+     *
+     * @throws Refused as {@link #yes(ExceptionId)}
+     */
+    public void no(ExceptionId request) {
+        answer(request, false);
+    }
+
+    private void answer(ExceptionId id, boolean yes) {
+        inChange(changes -> {
+            var asked = find(asked(changes, changes.rules()), id);
+            var request = asked.request();
+            request.answer().ifPresent(answer -> {
+                throw new Refused(new Reason.ExceptionAnswered(answer, request.withdrawn().isPresent()));
+            });
+            checkNotEnded(asked);
+            changes.answer(now(), id, yes);
+            return null;
+        });
+    }
+
+    /**
+     * Takes back a yes, for good: from now on the request allows nothing. Nothing is added to the history.
+     *
+     * @throws Refused {@code UnknownExceptionRequest}; {@code ExceptionAnswered} if the yes was taken back already;
+     *     {@code ExceptionNotApproved} if there is no answer or a no; {@code ExceptionEnded} as
+     *     {@link #yes(ExceptionId)}
+     */
+    public void withdraw(ExceptionId id) {
+        inChange(changes -> {
+            var asked = find(asked(changes, changes.rules()), id);
+            var yes = asked.request().answer().filter(Answer::yes)
+                    .orElseThrow(() -> new Refused(new Reason.ExceptionNotApproved(id)));
+            if (asked.request().withdrawn().isPresent()) {
+                throw new Refused(new Reason.ExceptionAnswered(yes, true));
+            }
+            checkNotEnded(asked);
+            changes.withdraw(now(), id);
+            return null;
+        });
+    }
+
+    /**
+     * Drift reports, the newest first.
+     *
+     * @param project empty for all projects
+     * @param before only those with a smaller {@link StoredDrift#number()}
+     * @param most how many at most
+     */
+    public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+        return store.ask(owner, view -> view.drift(project, before, most));
+    }
+
+    private static List<Asked> asked(OwnerView view, List<Rule> rules) {
+        var inForce = rules.stream().flatMap(rule -> inState(rule, State.IN_FORCE).stream()).collect(toSet());
+        return view.exceptions().stream().map(request -> new Asked(request,
+                RequestState.of(request, !request.fromBefore() && inForce.contains(request.version())))).toList();
+    }
+
+    private static Asked find(List<Asked> all, ExceptionId id) {
+        return all.stream().filter(asked -> asked.request().id().equals(id)).findFirst()
+                .orElseThrow(() -> new Refused(new Reason.UnknownExceptionRequest(id)));
+    }
+
+    /** Whether it is another request of the project, for any version of this rule. */
+    private static boolean isForSameCase(ExceptionRequest other, ExceptionRequest request, Rule rule) {
+        return !other.id().equals(request.id()) && other.project().equals(request.project())
+                && other.about().isSame(request.about())
+                && rule.versions().stream().anyMatch(version -> version.id().equals(other.version()));
+    }
+
+    private static void checkNotEnded(Asked asked) {
+        if (asked.state() == RequestState.ENDED) {
+            throw new Refused(new Reason.ExceptionEnded(asked.request().id()));
+        }
     }
 }

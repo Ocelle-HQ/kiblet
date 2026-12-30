@@ -71,7 +71,7 @@ public final class Problem extends RuntimeException {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-key");
     }
 
-    /** For an identifier in the address that no project can have. The next four are the same for other things. */
+    /** For an identifier in the address that no project can have. The next five are the same for other things. */
     public static Problem unknownProject() {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-project");
     }
@@ -90,6 +90,10 @@ public final class Problem extends RuntimeException {
 
     public static Problem unknownReport() {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-report");
+    }
+
+    public static Problem unknownExceptionRequest() {
+        return new Problem(HttpStatus.NOT_FOUND, "unknown-exception-request");
     }
 
     /** @param field its name as it was sent */
@@ -120,10 +124,12 @@ public final class Problem extends RuntimeException {
     public static Problem of(Reason reason) {
         var status = switch (reason) {
             case Reason.UnknownProject _, Reason.UnknownRule _, Reason.UnknownVersion _, Reason.UnknownReport _,
-                    Reason.UnknownSource _, Reason.UnknownQuestion _ -> HttpStatus.NOT_FOUND;
+                    Reason.UnknownSource _, Reason.UnknownQuestion _, Reason.UnknownExceptionRequest _ ->
+                    HttpStatus.NOT_FOUND;
             case Reason.ProjectExists _, Reason.QuestionAnswered _, Reason.RecordChanged _, Reason.VersionExists _,
                     Reason.NeedsSeparateYes _, Reason.NotInForce _, Reason.NotTheVersionInForce _,
-                    Reason.AlreadyAnswered _, Reason.NotNewest _, Reason.RuleWithdrawn _, Reason.RuleReplaced _ ->
+                    Reason.AlreadyAnswered _, Reason.NotNewest _, Reason.RuleWithdrawn _, Reason.RuleReplaced _,
+                    Reason.ExceptionAnswered _, Reason.ExceptionEnded _, Reason.ExceptionNotApproved _ ->
                     HttpStatus.CONFLICT;
             default -> HttpStatus.UNPROCESSABLE_CONTENT;
         };
@@ -136,6 +142,8 @@ public final class Problem extends RuntimeException {
             case Reason.Blank blank -> Map.of(FIELD, nameOf(blank.field()));
             case Reason.QuestionAnswered(var answer) ->
                     Map.of("yes", answer.yes(), "by", answer.by().name(), "at", answer.at());
+            case Reason.ExceptionAnswered(var answer, var withdrawn) -> Map.of("yes", answer.yes(),
+                    "by", answer.by().name(), "at", answer.at(), "withdrawn", withdrawn);
             case Reason.UnknownKinds(var kinds) ->
                     Map.of("kinds", kinds.stream().map(WorkKind::value).sorted().toList());
             case Reason.NotInForce(var version) -> Map.of(VERSION, version.value());

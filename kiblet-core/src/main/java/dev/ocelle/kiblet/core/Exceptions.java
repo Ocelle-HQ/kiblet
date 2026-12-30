@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: EUPL-1.2
+package dev.ocelle.kiblet.core;
+
+import static java.util.stream.Collectors.collectingAndThen;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.toList;
+
+import dev.ocelle.kiblet.core.DriftAnswer.Stored;
+import dev.ocelle.kiblet.core.source.Cause;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * What the requests of a project mean now, and what follows from a drift report or a new request. The rows and the
+ * order are in the contract {@code kitty-specs/kiblet-exceptions-01MB3P6E/contracts/core.md}. An exception counts
+ * only for its version and its case, so every look for one compares both.
+ */
+final class Exceptions {
+
+    private static final int ALLOWED_SHOWN = 10;
+    private static final int ASKED_SHOWN = 5;
+    private static final int ELSEWHERE_SHOWN = 3;
+    private static final int LISTED = 100;
+    private static final int MAX_WAITING_FOR_A_CASE = 3;
+    private static final int MAX_WAITING = 20;
+
+    private final Sight sight;
+    /** The newest first. */
+    private final List<Asked> all;
+
+    /** @param requests as the view of the project gives them */
+    Exceptions(Sight sight, List<ExceptionRequest> requests) {
+        this.sight = sight;
+        this.all = requests.stream()
+                .map(request -> new Asked(request, RequestState.of(request, sight.gets(request.version())))).toList();
+    }
+
+    List<Asked> newest() {
+        return all.stream().limit(LISTED).toList();
+    }
+
+    Optional<Asked> find(ExceptionId id) {
+        return all.stream().filter(asked -> asked.request().id().equals(id)).findFirst();
+    }
+
+    /** The exceptions that count now, for each version that has one. */
+    Map<VersionId, GivenExceptions> given() {
+        return in(all, RequestState.APPROVED).map(Asked::request).collect(
+                groupingBy(ExceptionRequest::version, collectingAndThen(toList(), GivenExceptions::of)));
+    }
+
+    /** Rows 3 to 5; empty if the project gets this version. */
+    Optional<DriftAnswer> notGiven(VersionId version) {
+        if (sight.gets(version)) {
+            return Optional.empty();
+        }
+        if (sight.knows(version)) {
+            return Optional.of(new DriftAnswer.CountedBefore(sight.insteadOf(version)));
+        }
+        return Optional.of(sight.ownProposal(version).<DriftAnswer>map(own -> own).orElseGet(DriftAnswer.Unknown::new));
+    }
+
+    /** Rows 1 and 2. What is wrong in the report plays no part: Kiblet does not judge whether it is allowed. */
+    DriftAnswer inForce(DriftReport report, Stored stored) {
+        var here = here(report);
+        var allowed = in(here, RequestState.APPROVED).map(Asked::request).toList();
+        var asked = Stream.concat(in(here, RequestState.WAITING), in(here, RequestState.REJECTED))
+                .filter(other -> allowed.stream().noneMatch(yes -> isSameBreak(yes.wrong(), other.request().wrong())))
+                .toList();
+        var elsewhere = allowed.isEmpty() ? atThisPlace(report) : List.<ExceptionRequest>of();
+        return new DriftAnswer.InForce(first(ALLOWED_SHOWN, allowed), besides(ALLOWED_SHOWN, allowed),
+                first(ASKED_SHOWN, asked), besides(ASKED_SHOWN, asked),
+                first(ELSEWHERE_SHOWN, elsewhere), besides(ELSEWHERE_SHOWN, elsewhere), stored);
+    }
+
+    /**
+     * Why a request for a version that the project gets is not stored; empty if it can be.
+     *
+     * @throws Refused {@code TooManyWaiting}
+     */
+    Optional<AskAnswer> notStored(DriftReport about, String digest) {
+        var here = here(about);
+        var forThisBreak = here.stream()
+                .filter(asked -> asked.state() == RequestState.WAITING || asked.state() == RequestState.APPROVED)
+                .filter(asked -> isSameBreak(asked.request().wrong(), about.wrong())).findFirst();
+        // What is left of this case with these words was rejected or withdrawn.
+        var before = forThisBreak.or(() ->
+                here.stream().filter(asked -> asked.request().digest().equals(digest)).findFirst());
+        if (before.isPresent()) {
+            return before.map(AskAnswer.Already::new);
+        }
+        var waiting = in(here, RequestState.WAITING).toList();
+        if (waiting.size() >= MAX_WAITING_FOR_A_CASE) {
+            return Optional.of(new AskAnswer.Full(waiting));
+        }
+        if (in(all, RequestState.WAITING).count() >= MAX_WAITING) {
+            throw new Refused(new Reason.TooManyWaiting(MAX_WAITING));
+        }
+        return Optional.empty();
+    }
+
+    /** All for this version and case, whatever their state. */
+    private List<Asked> here(DriftReport about) {
+        return all.stream().filter(asked -> asked.request().version().equals(about.version())
+                && asked.request().about().isSame(about.about())).toList();
+    }
+
+    /** Used only if nothing is allowed for this work, so all of them are for other work. */
+    private List<ExceptionRequest> atThisPlace(DriftReport about) {
+        return in(all, RequestState.APPROVED).map(Asked::request)
+                .filter(request -> request.version().equals(about.version())
+                        && request.about().isSamePlace(about.about())).toList();
+    }
+
+    private static Stream<Asked> in(List<Asked> among, RequestState state) {
+        return among.stream().filter(asked -> asked.state() == state);
+    }
+
+    private static <T> List<T> first(int most, List<T> all) {
+        return all.stream().limit(most).toList();
+    }
+
+    private static int besides(int shown, List<?> all) {
+        return Math.max(0, all.size() - shown);
+    }
+
+    private static boolean isSameBreak(String wrong, String other) {
+        return plain(wrong).equals(plain(other));
+    }
+
+    /** Finds the same drift report again. */
+    static String digest(DriftReport report) {
+        return digest(Stream.of(report.version().value().toString(), report.about().comparedWork(),
+                report.about().comparedPlace(), plain(report.wrong())).map(Optional::of));
+    }
+
+    /** Finds a request with the same words again, in any case: whoever looks must compare that too. */
+    static String digest(String wrong, RequestTexts texts) {
+        return digest(Stream.of(Optional.of(wrong), Optional.of(texts.reason()), Optional.of(texts.sideEffects()),
+                texts.refutation()).map(text -> text.map(Exceptions::plain)));
+    }
+
+    /** With the length before each part, so that no two rows of parts give the same text. */
+    private static String digest(Stream<Optional<String>> parts) {
+        return Cause.fingerprint(parts.map(part -> part.map(text -> text.length() + ":" + text).orElse("-"))
+                .collect(Collectors.joining()));
+    }
+
+    /** A text as it is compared: white space around it and the form of its line ends do not count. */
+    private static String plain(String text) {
+        var lines = text.replace("\r\n", "\n");
+        var start = 0;
+        var end = lines.length();
+        while (start < end && isWhiteSpace(lines.charAt(start))) {
+            start++;
+        }
+        while (start < end && isWhiteSpace(lines.charAt(end - 1))) {
+            end--;
+        }
+        return lines.substring(start, end);
+    }
+
+    /** No other character that ends a line gets past {@link TextRules}. */
+    private static boolean isWhiteSpace(char character) {
+        return Character.isSpaceChar(character) || character == '\t' || character == '\n';
+    }
+}

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core;
 
+import static java.util.stream.Collectors.toMap;
 import static java.util.stream.Collectors.toSet;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -19,9 +21,10 @@ import java.util.regex.Pattern;
  * @param kindsNotNamed why the kinds of the work count as not named; empty also if none were sent
  * @param filesNotNamed the same for the files
  * @param rules in the order of {@link ProjectDesk#rules}
+ * @param exceptions by the version of a rule in {@code rules}; a version without an exception is not in it
  */
 public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Optional<NotNamed> filesNotNamed,
-        List<GivenRule> rules) {
+        List<GivenRule> rules, Map<VersionId, GivenExceptions> exceptions) {
 
     private static final int MAX_KINDS = 50;
     private static final int MAX_FILES = 200;
@@ -56,6 +59,7 @@ public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Op
         Objects.requireNonNull(kindsNotNamed, "kindsNotNamed");
         Objects.requireNonNull(filesNotNamed, "filesNotNamed");
         rules = List.copyOf(rules);
+        exceptions = Map.copyOf(exceptions);
     }
 
     static Applying of(Work work, Set<WorkKind> kinds, List<GivenRule> rules) {
@@ -67,7 +71,14 @@ public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Op
                 ? List.of()
                 : work.files().stream().map(PathPattern.Target::of).toList();
         var applying = rules.stream().filter(rule -> applies(rule.content(), known, namedKinds, files)).toList();
-        return new Applying(kinds, kindsNotNamed, filesNotNamed, applying);
+        return new Applying(kinds, kindsNotNamed, filesNotNamed, applying, Map.of());
+    }
+
+    /** With those of these exceptions that are from one of the rules. */
+    Applying with(Map<VersionId, GivenExceptions> given) {
+        var ofTheRules = rules.stream().map(GivenRule::version).filter(given::containsKey)
+                .collect(toMap(version -> version, given::get));
+        return new Applying(kinds, kindsNotNamed, filesNotNamed, rules, ofTheRules);
     }
 
     private static Optional<NotNamed> judge(List<String> entries, int limit, Predicate<String> isUsable) {

@@ -97,6 +97,14 @@ final class Words {
             case Reason.QuestionAnswered _ -> "A person has answered this question already. There is nothing to do.";
             case Reason.VersionExists _ -> "There is a version with this identifier already." + ONLY_A_PERSON;
             case Reason.NeedsSeparateYes _ -> "This needs a yes of its own for public projects." + ONLY_A_PERSON;
+            case Reason.UnknownExceptionRequest _ -> "This project has no such request. Nothing shows that anything is "
+                    + "allowed.";
+            case Reason.ExceptionAnswered _ -> "A person has answered this request already." + ONLY_A_PERSON;
+            case Reason.ExceptionEnded _ -> "This request has ended. The rule counts.";
+            case Reason.ExceptionNotApproved _ -> "This request is not approved. The rule counts.";
+            case Reason.TooManyWaiting(var limit) -> "Nothing was stored. This project has " + limit + " requests that "
+                    + "wait, and there can be no more. There is room when a person answers one. Follow the rule and "
+                    + "tell your person.";
         };
     }
 
@@ -110,6 +118,11 @@ final class Words {
             case KINDS -> "the kinds";
             case LINKS -> "the source and the links to other rules together";
             case PROJECT_NAME, IDENTITY_NAME -> "the name";
+            case WORK -> "the work";
+            case PLACE -> "the place";
+            case WRONG -> "what is wrong";
+            case SIDE_EFFECTS -> "the side effects";
+            case REFUTATION -> "the refutation";
         };
     }
 
