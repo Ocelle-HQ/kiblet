@@ -46,8 +46,9 @@ Order:
 1. Table 1 of rules.md, rows 1 to 4, and the size of the whole (section 4).
 2. The same proposal, as the spec says under FR-009. Before the comparison, in text and reason of both sides, CRLF becomes LF and what Java's `strip()` cuts is cut. All else is compared as it is. The stored text is never changed. Among equal matches in one state: the first by the text of the rule identifier, then the highest number.
 3. Table 1, rows 5 to 7, and table 4.
-4. The limit.
-5. The entry.
+4. How much of the project is not approved (section 5).
+5. The limit.
+6. The entry.
 
 For a project `Unchanged` is no longer possible: it becomes an answer with `stored` false. For the owner nothing changes.
 
@@ -72,3 +73,20 @@ For a project `Unchanged` is no longer possible: it becomes an answer with `stor
 Text, reason, source, kinds, paths and parts of links have together at most 40,000 `char`s. Checked after the single fields, in `TextRules.check(Content)`, so for the owner too. Refusal: `ProposalTooLong(int limit)`. Rules that are stored are never checked again: they can be read, answered, given and backed up as before.
 
 Why 40,000: JSON needs at most 6 bytes for one `char`, so 240,000. With 50 links and the names of the fields that is about 243,300 bytes, less than the 262,144 of a request. A test builds the worst case and measures it.
+
+## 5. How much is not approved
+
+The `char`s of all versions that are the project's (section 1) and whose state as shown (section 2) is not *approved*, counted as in section 4 and together with the new one, are at most 5,000,000. Refusal: `TooMuchNotApproved(int limit)`. Judged in the change that stores, also without a `Limit`.
+
+| What happens | Room for the project |
+|---|---|
+| an approval that the project sees | more |
+| a rejection, a newer version | the same |
+| an approved version of the project is replaced or withdrawn | less; what is stored stays |
+| the project becomes public | all of it, until it is private again |
+| a yes that is hidden from a public project | the same, so that the refusal does not tell it |
+| a proposal of a person or of another project | the same |
+
+It is only for projects. The owner can always propose and approve.
+
+Why: each call of each project reads all versions for all projects, also those that do not count, and nothing removes them. Without this, one key could fill the memory of the server in some weeks.

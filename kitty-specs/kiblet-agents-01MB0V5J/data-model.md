@@ -11,6 +11,7 @@ Nothing new is stored. No table, no layout number, no new signature of the stora
 | `OwnProposal` | core | rule, version, number, content, state as shown, `stored` |
 | `ProposalState` | core | `WAITING`, `APPROVED`, `REJECTED`, `ENDED`; the order of the list |
 | `ProposalTooLong` | core, a new `Reason` | the limit |
+| `TooMuchNotApproved` | core, a new `Reason` | the limit |
 | Counted proposals | server, memory | for each identity the times and rules of the last 24 hours; forgotten at a restart |
 | Calls that run | server, memory | four places for each project that has used a tool |
 

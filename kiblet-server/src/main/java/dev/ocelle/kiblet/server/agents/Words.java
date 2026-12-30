@@ -55,6 +55,10 @@ final class Words {
                     + quoted(cut(path, LONGEST_SHOWN));
             case Reason.ProposalTooLong(var limit) -> "The proposal has more than " + limit + " characters in all. "
                     + "Make it shorter, or propose several rules.";
+            case Reason.TooMuchNotApproved(var limit) -> "This project has too many proposals that are not approved. "
+                    + "With this one they would have more than " + limit + " characters. Trying again does not help. "
+                    + "Tell a person to look at them: an approval makes room, a rejection does not. If a report is "
+                    + "not finished, do not mark it as done.";
             case Reason.NotAPerson _ -> "Only a person can do this. Ask one.";
             case Reason.UnknownProject _ -> "Kiblet does not have this project any more. Ask the person who gave you "
                     + "the key.";

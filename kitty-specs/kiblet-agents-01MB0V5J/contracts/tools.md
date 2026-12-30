@@ -71,6 +71,7 @@ Source: https://git.example/acme/shop/blob/4f2a/docs/adr/0007-money.md
 | Unknown method or tool, wrong `params`, a failure inside the SDK | a JSON-RPC error with the SDK's code and our fixed words |
 | Wrong or unknown argument | a tool error with the words of the SDK's check, cut after 500 characters; it names only what was sent and the tool's own arguments |
 | A `Reason` of the core | tool error: what is wrong and what to do, for each reason by a `switch` without a default, so that a new reason does not compile until it has words |
+| Too much of this project is not approved ([proposals.md](proposals.md), section 5) | tool error `Nothing was stored. This project has too many proposals that are not approved. With this one they would have more than 5000000 characters. Trying again does not help. Tell a person to look at them: an approval makes room, a rejection does not. If a report is not finished, do not mark it as done.` |
 | The limit | tool error: which limit, when the next is possible (UTC), and not to mark an unfinished report as done |
 | `get_rules` failed, whatever the cause | `Kiblet could not do this. No rules were given. Try again in a minute. If it fails again, tell a person, and do not work without the rules.` The cause is only in the log |
 | Another tool: store failed, nothing stored | `Kiblet could not do this. Nothing was stored. Try again later.` |

@@ -2,6 +2,7 @@
 package dev.ocelle.kiblet.core;
 
 import static dev.ocelle.kiblet.core.DeskFixture.APPLE;
+import static dev.ocelle.kiblet.core.DeskFixture.BANANA;
 import static dev.ocelle.kiblet.core.DeskFixture.EVERYWHERE;
 import static dev.ocelle.kiblet.core.DeskFixture.IN_APPLE;
 import static dev.ocelle.kiblet.core.DeskFixture.IN_BANANA;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +35,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -499,6 +502,124 @@ class OwnProposalsTest {
         assertEquals(0, ids[0], "identifiers taken");
         assertEquals(own.version(), desk.proposeRule(X, reached).version(), "a repeat");
         assertEquals(own.version(), desk.proposeVersion(own.rule(), X, reached).version(), "a repeat");
+    }
+
+    // What is not approved
+
+    private static final int MOST = 5_000_000;
+    private static final Reason FULL = new Reason.TooMuchNotApproved(MOST);
+
+    /** Stores one long proposal as if the project had stored many. */
+    private static Proposal fill(MemoryStore store, ProjectId project, int chars, Reach reach) {
+        var act = new Act.Proposed(new RuleId(UUID.randomUUID()), new VersionId(UUID.randomUUID()), 1,
+                content("x".repeat(chars - "because".length()), reach), Optional.empty());
+        store.change(project, changes -> {
+            changes.propose(NOW, ROBOT, act);
+            return null;
+        });
+        return new Proposal(act.rule(), act.version(), 1);
+    }
+
+    @Test
+    void aProjectStoresOnlySoMuchThatIsNotApproved() {
+        var store = new MemoryStore();
+        var full = new DeskFixture(store);
+        var emoji = "\uD83D\uDE00";
+        var last = new Content("a", "b", Priority.P0, IN_APPLE, kinds("docs"), Set.of("src"),
+                List.of(new Link.ComesFrom(emoji)));
+        var longer = new Content("a", "b", Priority.P0, IN_APPLE, kinds("docs"), Set.of("src"),
+                List.of(new Link.ComesFrom(emoji + "c")));
+        fill(store, APPLE, MOST - 11, EVERYWHERE);
+
+        full.assertRefused(FULL, () -> full.apple.proposeRule(longer, limit));
+        assertEquals(List.of(), asked);
+        var stored = full.apple.proposeRule(last, limit);
+        assertTrue(stored.stored());
+
+        full.assertRefused(FULL, () -> full.apple.proposeRule(X));
+        full.assertRefused(FULL, () -> full.apple.proposeVersion(stored.rule(), X, limit));
+        assertEquals(1, asked.size());
+        assertEquals(stored.version(), full.apple.proposeRule(last).version(), "a repeat");
+        full.assertRefused(new Reason.UnknownKinds(kinds("build", "docs")),
+                () -> full.apple.proposeRule(withKinds(X, "paint")));
+        full.assertUnknownVersion(NO_VERSION, id -> () -> full.apple.proposeVersion(stored.rule(),
+                content("x", IN_APPLE, whole(id))));
+    }
+
+    @Test
+    void onlyAnApprovalMakesRoom() {
+        var store = new MemoryStore();
+        var full = new DeskFixture(store);
+        var proposal = fill(store, APPLE, MOST, IN_APPLE);
+        full.assertRefused(FULL, () -> full.apple.proposeRule(X));
+
+        full.yes(proposal);
+        var version = full.apple.proposeVersion(proposal.rule(), X);
+        full.inForce(proposal, "newer", IN_APPLE);
+        assertEquals(State.OUTDATED, full.state(version));
+        full.assertRefused(FULL, () -> full.apple.proposeRule(Y));
+
+        full.owner.withdraw(full.owner.rule(proposal.rule()).versions().getLast().id());
+        full.assertRefused(FULL, () -> full.apple.proposeRule(Y));
+    }
+
+    @Test
+    void aRejectionOrANewerVersionMakesNoRoom() {
+        for (var next : List.<BiConsumer<DeskFixture, Proposal>>of((full, own) -> full.owner.no(own.version()),
+                (full, own) -> full.owner.proposeVersion(own.rule(), Y))) {
+            var store = new MemoryStore();
+            var full = new DeskFixture(store);
+            next.accept(full, fill(store, APPLE, MOST, IN_APPLE));
+
+            full.assertRefused(FULL, () -> full.apple.proposeRule(X));
+        }
+    }
+
+    @Test
+    void theOwnerIsNotLimited() {
+        var store = new MemoryStore();
+        var full = new DeskFixture(store);
+        var proposal = fill(store, APPLE, MOST, IN_APPLE);
+
+        full.yes(full.owner.proposeRule(X));
+        full.inForce(proposal, "newer", IN_APPLE);
+    }
+
+    /** Each pair: whether the project has room is the same with something hidden and without it. */
+    @Test
+    void theRoomOfAProjectTellsNothingHidden() {
+        for (var isPublic : List.of(false, true)) {
+            assertSameRoom(isPublic, (full, store) -> fill(store, BANANA, MOST, EVERYWHERE));
+            assertSameRoom(isPublic, (full, store) -> full.owner.no(fill(store, BANANA, MOST, IN_BANANA).version()));
+            assertSameRoom(isPublic, (full, store) -> full.owner.proposeRule(content("a person's", IN_APPLE)));
+        }
+        assertSameRoom(true, (full, store) -> full.yes(first(full)));
+        assertSameRoom(true, (full, store) -> full.owner.withdraw(full.yes(first(full)).version()));
+    }
+
+    private static void assertSameRoom(boolean isPublic, BiConsumer<DeskFixture, MemoryStore> hidden) {
+        var store = new MemoryStore();
+        var twin = new DeskFixture(store);
+        twin.setPublic(APPLE, isPublic);
+        fill(store, APPLE, MOST - 9, EVERYWHERE);
+        hidden.accept(twin, store);
+
+        twin.assertRefused(FULL, () -> twin.apple.proposeRule(content("abc", IN_APPLE)));
+        twin.apple.proposeRule(content("ab", IN_APPLE));
+        twin.assertRefused(FULL, () -> twin.apple.proposeRule(X));
+    }
+
+    /** It starts afresh: what it proposed before is not its own as long as it is public. */
+    @Test
+    void whatWasProposedInPrivateTakesNoRoomInPublic() {
+        var store = new MemoryStore();
+        var full = new DeskFixture(store);
+        fill(store, APPLE, MOST, IN_APPLE);
+
+        full.setPublic(APPLE, true);
+        full.apple.proposeRule(X);
+        full.setPublic(APPLE, false);
+        full.assertRefused(FULL, () -> full.apple.proposeRule(Y));
     }
 
     @Test

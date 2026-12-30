@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 /** What the project gets and may name, of the rules in its view. */
 final class Sight {
 
+    private static final int MAX_CHARS_NOT_APPROVED = 5_000_000;
     private static final Comparator<OwnProposal> BY_RULE =
             Comparator.comparing(own -> own.rule().value().toString());
 
@@ -104,6 +105,16 @@ final class Sight {
                 yield knowsOfOne ? ProposalState.ENDED : ProposalState.WAITING;
             }
         };
+    }
+
+    /** So that proposals that nobody approves cannot fill the memory. Judged only by what the project may know. */
+    void checkRoom(Content content) {
+        var stored = rules.stream().flatMap(rule -> rule.versions().stream()
+                        .filter(version -> version.proposedByAsker() && state(rule, version) != ProposalState.APPROVED))
+                .mapToLong(version -> TextRules.charsIn(version.content())).sum();
+        if (stored + TextRules.charsIn(content) > MAX_CHARS_NOT_APPROVED) {
+            throw new Refused(new Reason.TooMuchNotApproved(MAX_CHARS_NOT_APPROVED));
+        }
     }
 
     private static Content plain(Content content) {

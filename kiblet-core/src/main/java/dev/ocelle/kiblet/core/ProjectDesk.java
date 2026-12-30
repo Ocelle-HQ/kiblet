@@ -126,7 +126,8 @@ public final class ProjectDesk {
      *     {@code replaces} link to a version that it may not name; {@code UnknownKinds} if the rule is for this
      *     project and names a kind that the project does not have; for the first whole replacement that is not
      *     possible {@code NotInForce} or, if the old version applies where the new rule does not,
-     *     {@code ReachNotCovered}.
+     *     {@code ReachNotCovered}; at last {@code TooMuchNotApproved} if this proposal and all those of this project
+     *     that it does not see as approved have together more than 5,000,000 {@code char}s.
      *     <p>The project may name a rule that it gets, or that was first proposed for it and was never in force. It
      *     may name a version that it gets, that a link it gets names, or that was proposed for it; the last holds
      *     for a public project only while it may name the rule.
@@ -145,6 +146,7 @@ public final class ProjectDesk {
                 var rules = ProposalRules.ofProject(visible);
                 ProposalRules.checkKinds(project, content);
                 rules.replacedAsWhole(content, Set.of());
+                sight.checkRoom(content);
                 limit.count(by, Optional.empty());
                 return add(changes, sight, rules.next(new RuleId(ids.get()), new VersionId(ids.get()), content));
             });
@@ -152,8 +154,8 @@ public final class ProjectDesk {
     }
 
     /**
-     * {@link #proposeRule(Content, Limit)} without a limit. The reply to a repeat has the identifiers of what was
-     * there.
+     * {@link #proposeRule(Content, Limit)} without a limit of the caller. The reply to a repeat has the identifiers of
+     * what was there.
      */
     public Proposal proposeRule(Content content) {
         return withoutState(proposeRule(content, NO_LIMIT));
@@ -177,7 +179,7 @@ public final class ProjectDesk {
      *     {@code NewVersionsFromOwner} if any version of the rule applies to another project or to all projects;
      *     {@code UnknownRule} and {@code UnknownVersion} for links, as {@link #proposeRule}; {@code OwnRule} if a link
      *     names this rule or one of its versions; then {@code UnknownKinds}, {@code NotInForce} and
-     *     {@code ReachNotCovered}, as {@link #proposeRule}
+     *     {@code ReachNotCovered} and {@code TooMuchNotApproved}, as {@link #proposeRule}
      */
     public OwnProposal proposeVersion(RuleId rule, Content content, Limit limit) {
         Objects.requireNonNull(limit, "limit");
@@ -199,6 +201,7 @@ public final class ProjectDesk {
                 rules.checkNoLinkToOwnRule(rule, content);
                 ProposalRules.checkKinds(project, content);
                 rules.replacedAsWhole(content, sight.kept(known));
+                sight.checkRoom(content);
                 limit.count(by, Optional.of(rule));
                 return add(changes, sight, rules.next(rule, new VersionId(ids.get()), content));
             });
@@ -206,8 +209,8 @@ public final class ProjectDesk {
     }
 
     /**
-     * {@link #proposeVersion(RuleId, Content, Limit)} without a limit. The reply to a repeat has the identifiers of
-     * what was there.
+     * {@link #proposeVersion(RuleId, Content, Limit)} without a limit of the caller. The reply to a repeat has the
+     * identifiers of what was there.
      */
     public Proposal proposeVersion(RuleId rule, Content content) {
         return withoutState(proposeVersion(rule, content, NO_LIMIT));

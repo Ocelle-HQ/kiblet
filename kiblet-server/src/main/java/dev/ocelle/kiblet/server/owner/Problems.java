@@ -6,6 +6,9 @@ import dev.ocelle.kiblet.core.store.StoreFailed;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
+import org.apache.catalina.connector.ClientAbortException;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,8 +69,19 @@ class Problems {
                 || failure instanceof InvalidParameterException) {
             return answer(Problem.badRequest(), HttpHeaders.EMPTY);
         }
-        LOG.error("A request failed", failure);
+        if (!isConnectionClosed(failure)) {
+            LOG.error("A request failed", failure);
+        }
         return answer(Problem.failed(), HttpHeaders.EMPTY);
+    }
+
+    /**
+     * Anybody can close a connection, and must not fill the log with it. Only by the type that Tomcat has for its own
+     * connections: a storage adapter can lose a connection too, with the same words, and that is a fault.
+     */
+    private static boolean isConnectionClosed(Throwable failure) {
+        return Stream.iterate(failure, Objects::nonNull, Throwable::getCause)
+                .anyMatch(ClientAbortException.class::isInstance);
     }
 
     private static ResponseEntity<Map<String, Object>> answer(Problem problem, HttpHeaders headers) {

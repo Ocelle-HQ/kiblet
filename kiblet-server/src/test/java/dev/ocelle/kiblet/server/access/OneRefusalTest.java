@@ -61,7 +61,10 @@ class OneRefusalTest extends RealPort {
     /** What opens the doors, so that the other tests are not refused for another reason. */
     @Test
     void theRightSecretGetsIn() throws Exception {
-        assertEquals("Identity[name=Test Owner, kind=PERSON] true 2",
+        // Other test classes can have made projects on the same server.
+        var projects = kiblet.forOwner(new Identity("Test Owner", Identity.Kind.PERSON)).projects().size();
+        assertTrue(projects >= 2, "projects: " + projects);
+        assertEquals("Identity[name=Test Owner, kind=PERSON] true " + projects,
                 send("GET /owner/test/asker", bearer(signIn())).content());
         assertEquals(200, send("GET /agents/test/test/asker", bearer(key("test"))).status());
         assertEquals(200, send("GET /owner/test/asker", "authorization: bEARER " + signIn().text()).status());

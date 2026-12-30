@@ -22,7 +22,9 @@ What the desks refuse, in which order, and what a project gets to see. Every row
 
 **The same proposal.** For a new rule: a rule that the project gets, or any proposal of the project, with equal text, reach, kinds and paths. For a new version: this rule as the project gets it, or any proposal of the project for this rule, with equal whole content. What the project gets is compared as its `GivenRule` shows it, its own proposals as they were sent. In text and reason of both sides CRLF becomes LF and white space at both ends is cut; the stored text stays as it is. What a person or another project proposed and the project does not get is never compared, so no answer confirms a guess of a waiting text, a hidden source or a dropped link; fixed examples prove these three cases. If several are the same: the one that the project gets, else one that waits, was rejected, has ended, by the state as shown; then the first by the text of the rule id, then the highest number.
 
-**The limit.** The caller can bring a `Limit`. It is asked once, after all checks of tables 1 and 4 and just before storing, so never for a repeat or a refusal. What it throws reaches the caller as it is; nothing is stored and no identifier is taken.
+**What is not approved.** After all checks of tables 1 and 4, and before the limit: `TooMuchNotApproved`. The rule is in section 5 of [proposals.md](../../kiblet-agents-01MB0V5J/contracts/proposals.md).
+
+**The limit.** The caller can bring a `Limit`. It is asked once, after all these checks and just before storing, so never for a repeat or a refusal. What it throws reaches the caller as it is; nothing is stored and no identifier is taken.
 
 **The state that a project sees**, of its own proposal; the first that fits. It is in the answer and in `proposals()`, which gives the newest proposal of the project for each rule, sorted by this state (waiting, approved, rejected, ended), then priority, then the text of the rule id.
 
@@ -84,6 +86,7 @@ A dropped link leaves no trace: no count and no mark.
 | `Blank(Field field)` | nothing in the text is visible: only white space of any kind, the invisible characters that FR-006 allows, and U+2800, U+16FE4 and U+1D159 | both |
 | `BadPath(String path)` | not the form of a file path | both |
 | `ProposalTooLong(int limit)` | text, reason, source, kinds, paths and parts of links have together more `char`s (UTF-16 units) than the limit, 40,000 | both |
+| `TooMuchNotApproved(int limit)` | the proposals of the project that it does not see as approved have, together with this one, more `char`s than the limit, 5,000,000 | project |
 | `NotAPerson()` | the identity that wants to act as the owner is not a person | owner |
 | `UnknownProject(ProjectId project)` | there is no such project: the asker itself, or the one the owner names | both |
 | `ProjectExists(ProjectId project)` | the identifier is taken | owner |

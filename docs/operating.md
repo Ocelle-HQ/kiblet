@@ -173,9 +173,15 @@ Other projects still wait a little. We measured on a computer with four processo
 | 300 calls for the list of records, while 2,000 records of 15 KB waited | 7 seconds |
 | 330 calls for rules, with 3,000 very long rules, while another program locked the database for 9 seconds | 14 seconds |
 
-In both cases about nine of ten calls of the first project got the answer that Kiblet is busy. If several projects do this at once, the others wait longer. If a key does it without need, [withdraw it](access.md#a-key).
+These times hold only while fewer programs are connected than Kiblet lets in at once. With all 341 connections of a server with 256 MB of memory busy with long texts, and the database locked, a call took up to 26 seconds.
 
-Proposals for all projects that wait make each call of every project a little slower. One full day of one key adds about 0.07 seconds to each call, a month of such days about 2 seconds. They stay until a later version of Kiblet can remove them.
+In both cases of the table about nine of ten calls of the first project got the answer that Kiblet is busy. If several projects do this at once, the others wait longer. If a key does it without need, [withdraw it](access.md#a-key).
+
+Hundreds of waiting calls can also make a stop of the server take a little longer than 10 seconds; we measured up to 12. Two databases that were stopped in this way were intact.
+
+Proposals for all projects make each call of every project a little slower, also when they wait, were rejected or have ended. 200 of the longest add about 0.12 seconds to each call, or 0.3 seconds if the text is not in Latin letters. We measured this on a busy computer. They stay until a later version of Kiblet can remove them.
+
+So what one project has stored and is not approved is [limited](agents.md#limits) to 5,000,000 characters, which is 125 of the longest. That is up to 10 MB of the server's memory for each such project. We filled ten projects with text that is not in Latin letters: a server with 256 MB of memory (`-Xmx256m`) started in 5 seconds, and each call took about 2 seconds, or up to 18 when eight came at once. That took most of its memory, so with more such projects give it more. The limit does not count approved rules or what the owner proposes, and it is for each project, not for the whole server. A project that you make public starts again at nothing.
 
 A key has a [limit](agents.md#limits) for proposals. Kiblet counts with the clock of the computer. If a key is at its limit and you then set the clock far back, the key stays there until the time that the refusal names, or until you restart Kiblet.
 

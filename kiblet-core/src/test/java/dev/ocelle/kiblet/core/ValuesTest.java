@@ -164,7 +164,8 @@ class ValuesTest {
                 .collect(Collectors.toSet());
 
         assertEquals(Set.of("BadCharacter(field,position,codePoint)", "TooLong(field,limit)",
-                "TooMany(field,limit)", "Blank(field)", "BadPath(path)", "ProposalTooLong(limit)", "NotAPerson()",
+                "TooMany(field,limit)", "Blank(field)", "BadPath(path)", "ProposalTooLong(limit)",
+                "TooMuchNotApproved(limit)", "NotAPerson()",
                 "UnknownProject(project)", "ProjectExists(project)", "UnknownKinds(kinds)", "UnknownRule(rule)",
                 "UnknownVersion(version)",
                 "ReachNotAllowed()", "NewVersionsFromOwner()", "Unchanged()", "OwnRule()", "NotInForce(version)",

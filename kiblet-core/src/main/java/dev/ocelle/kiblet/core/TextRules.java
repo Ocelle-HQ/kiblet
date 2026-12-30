@@ -63,7 +63,8 @@ public final class TextRules {
         return Arrays.stream(DEFAULT_IGNORABLE).anyMatch(range -> codePoint >= range[0] && codePoint <= range[1]);
     }
 
-    private static int charsIn(Content content) {
+    /** All that the asker wrote, in UTF-16 units. */
+    static int charsIn(Content content) {
         var links = content.links().stream().map(link -> switch (link) {
             case Link.ComesFrom(var text) -> text;
             case Link.Replaces(_, var part) -> part.orElse("");

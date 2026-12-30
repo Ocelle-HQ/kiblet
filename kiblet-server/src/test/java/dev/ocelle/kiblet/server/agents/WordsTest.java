@@ -38,7 +38,7 @@ class WordsTest {
     private static final List<Reason> REASONS = List.of(
             new Reason.BadCharacter(Field.TEXT, 7, 0x202E), new Reason.TooLong(Field.REASON, 10_000),
             new Reason.TooMany(Field.PATHS, 50), new Reason.Blank(Field.SOURCE), new Reason.BadPath("../hidden"),
-            new Reason.ProposalTooLong(40_000), new Reason.NotAPerson(),
+            new Reason.ProposalTooLong(40_000), new Reason.TooMuchNotApproved(5_000_000), new Reason.NotAPerson(),
             new Reason.UnknownProject(new ProjectId("hidden")), new Reason.ProjectExists(new ProjectId("hidden")),
             new Reason.UnknownKinds(Set.of(new WorkKind("server"), new WorkKind("docs"))),
             new Reason.UnknownRule(RULE), new Reason.UnknownVersion(SENT), new Reason.ReachNotAllowed(),

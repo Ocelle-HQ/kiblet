@@ -83,8 +83,8 @@ public abstract class RandomHistories {
     /** Refusals about records of sources. No history of rules can reach them. */
     private static final Set<String> NOT_BY_RULES = Set.of("refused UnknownReport", "refused UnknownSource",
             "refused UnknownQuestion", "refused RecordChanged", "refused QuestionAnswered");
-    /** Its texts would make every history slow. The tests of the core have it. */
-    private static final String TOO_BIG = "refused ProposalTooLong";
+    /** Their texts would make every history slow. The tests of the core have them. */
+    private static final Set<String> TOO_BIG = Set.of("refused ProposalTooLong", "refused TooMuchNotApproved");
 
     /** What a project meets that names its own rule, without a yes so far, after the project was changed. */
     private static final String STARTED_AFRESH = "own rule unknown since the project is public";
@@ -158,7 +158,7 @@ public abstract class RandomHistories {
                         Stream.of(ProposalState.values()).map(state -> "repeat " + state),
                         Stream.of(STARTED_AFRESH, STAYED_PUBLIC, PRIVATE_AGAIN, LEFT_OUT, HIDDEN_YES))
                 .flatMap(names -> names)
-                .filter(name -> !NOT_BY_RULES.contains(name) && !name.equals(TOO_BIG))
+                .filter(name -> !NOT_BY_RULES.contains(name) && !TOO_BIG.contains(name))
                 .filter(name -> !counts.containsKey(name)).toList();
         assertEquals(List.of(), missing, "never happened");
     }

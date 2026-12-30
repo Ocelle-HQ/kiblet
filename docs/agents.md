@@ -124,6 +124,7 @@ If an agent sends the same proposal again, Kiblet stores nothing and tells it th
 
 - One key can store 200 proposals in 24 hours, and 5 new versions of one rule. A restart of Kiblet forgets the count. [Running Kiblet](operating.md#many-agents-at-once) says what a wrong clock does.
 - A proposal has at most 40,000 characters in all, and its text and its reason at most 10,000 each.
+- The proposals of one project that are not approved have at most 5,000,000 characters together. That is 125 of the longest, or many thousand short ones. Then Kiblet stores no more for this project, and trying again does not help. An approval makes room, but there is no way yet to approve from outside Kiblet. A rejection makes none, because Kiblet keeps rejected proposals and cannot remove them yet. The owner has no such limit.
 - One question for rules can name 50 kinds and 200 files. With more kinds, no rule is left out because of its kinds. With more files, none is left out because of its paths. A notice says so.
 - At most four calls of one project run at the same time, those of all its agents together. The next ones wait. After 10 seconds without a turn, the agent is told that Kiblet is busy: nothing was done, and it got no rules. It should try again in a minute.
 - A call with more than 50,000 characters or 1,000 values is refused, and the answer says what to leave out.

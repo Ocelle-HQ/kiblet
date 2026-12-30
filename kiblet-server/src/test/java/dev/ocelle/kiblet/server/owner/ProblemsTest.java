@@ -16,7 +16,10 @@ import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.QuestionId;
 import dev.ocelle.kiblet.core.source.SourceKey;
+import dev.ocelle.kiblet.core.store.StoreFailed;
 import dev.ocelle.kiblet.server.access.RealPort;
+import java.io.EOFException;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,12 +29,14 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.apache.catalina.connector.ClientAbortException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -61,6 +66,8 @@ class ProblemsTest extends RealPort {
         expected.put(new Reason.Blank(Field.TEXT), "422 blank {field=text}");
         expected.put(new Reason.BadPath("made-up"), "422 bad-path {}");
         expected.put(new Reason.ProposalTooLong(40_000), "422 proposal-too-long {limit=40000}");
+        // Only a project is refused for this, never the owner.
+        expected.put(new Reason.TooMuchNotApproved(5_000_000), "422 too-much-not-approved {}");
         expected.put(new Reason.NotAPerson(), "422 not-a-person {}");
         expected.put(new Reason.UnknownProject(new ProjectId("made-up")), "404 unknown-project {}");
         expected.put(new Reason.ProjectExists(new ProjectId("made-up")), "409 project-exists {}");
@@ -143,6 +150,28 @@ class ProblemsTest extends RealPort {
         assertFalse(fails("mistake").content().contains("made-up-cause"));
         assertTrue(output.getAll().contains("made-up-cause"), "the log has the cause");
         assertEquals(send("GET /unknown"), fails("refusal"));
+    }
+
+    @Test
+    void onlyAConnectionThatAVisitorClosedIsNoMistake(CapturedOutput output) {
+        var problems = new Problems();
+        var closed = new ClientAbortException(new IOException("made-up: Broken pipe"));
+
+        // Never a success, whoever still reads it.
+        for (var failure : List.of(closed, new AsyncRequestNotUsableException("made-up", closed))) {
+            assertEquals(500, problems.other(failure).getStatusCode().value());
+        }
+        assertFalse(output.getAll().contains("made-up"), output.getAll());
+
+        // Between the server and something else, such as the database of an adapter.
+        for (var fault : List.of(new EOFException("made-up-end"), new IOException("made-up: Connection reset by peer"),
+                new IllegalStateException(new IOException("made-up: Broken pipe")))) {
+            var before = output.getAll().length();
+            assertEquals(500, problems.other(fault).getStatusCode().value());
+            assertTrue(output.getAll().substring(before).contains("made-up"), fault.toString());
+        }
+        problems.storeFailed(new StoreFailed("made-up-store", false, closed));
+        assertTrue(output.getAll().contains("made-up-store"));
     }
 
     /** These go through the page for errors, which stays closed when it is asked directly. */
