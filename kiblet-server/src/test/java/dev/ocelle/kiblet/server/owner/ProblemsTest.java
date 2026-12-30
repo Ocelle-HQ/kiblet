@@ -60,6 +60,7 @@ class ProblemsTest extends RealPort {
         expected.put(new Reason.TooMany(Field.KINDS, 50), "422 too-many {field=kinds, limit=50}");
         expected.put(new Reason.Blank(Field.TEXT), "422 blank {field=text}");
         expected.put(new Reason.BadPath("made-up"), "422 bad-path {}");
+        expected.put(new Reason.ProposalTooLong(40_000), "422 proposal-too-long {limit=40000}");
         expected.put(new Reason.NotAPerson(), "422 not-a-person {}");
         expected.put(new Reason.UnknownProject(new ProjectId("made-up")), "404 unknown-project {}");
         expected.put(new Reason.ProjectExists(new ProjectId("made-up")), "409 project-exists {}");

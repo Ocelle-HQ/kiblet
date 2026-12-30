@@ -38,6 +38,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -160,17 +161,18 @@ public final class MemoryStore implements Store {
                     }
                 }
             }
+            var own = ownVersions();
             var visible = new ArrayList<VisibleRule>();
             for (var rule : MemoryStore.rules(entries)) {
                 var versions = rule.versions().stream()
                         .filter(version -> appliesToAsker(version.content().reach()))
-                        .map(this::visible)
+                        .map(version -> visible(version, own))
                         .toList();
                 if (!versions.isEmpty()) {
                     visible.add(new VisibleRule(rule.id(), versions,
                             versions.size() < rule.versions().size(),
                             rule.versions().stream()
-                                    .anyMatch(version -> version.number() == 1 && isByAsker(version)),
+                                    .anyMatch(version -> version.number() == 1 && own.contains(version.id())),
                             rule.versions().stream().anyMatch(version -> everInForce.contains(version.id()))));
                 }
             }
@@ -196,13 +198,30 @@ public final class MemoryStore implements Store {
             return reach.equals(new Reach.AllProjects()) || reach.equals(new Reach.OneProject(asker));
         }
 
-        private boolean isByAsker(Version version) {
-            return version.proposedFor().equals(Optional.of(asker));
+        /** What the asker proposed; if it is public now, only since it became public. */
+        private Set<VersionId> ownVersions() {
+            var all = new HashSet<VersionId>();
+            var sincePublic = new HashSet<VersionId>();
+            var isPublic = false;
+            for (var entry : entries) {
+                if (entry.act() instanceof Act.Proposed proposed && entry.project().equals(Optional.of(asker))) {
+                    all.add(proposed.version());
+                    sincePublic.add(proposed.version());
+                }
+                var asItIsNow = projectOf(entry.act()).filter(project -> project.id().equals(asker));
+                if (asItIsNow.isPresent()) {
+                    if (asItIsNow.get().isPublic() && !isPublic) {
+                        sincePublic.clear();
+                    }
+                    isPublic = asItIsNow.get().isPublic();
+                }
+            }
+            return isPublic ? sincePublic : all;
         }
 
-        private VisibleVersion visible(Version version) {
+        private VisibleVersion visible(Version version, Set<VersionId> own) {
             return new VisibleVersion(version.id(), version.number(), version.content(), version.state(),
-                    isByAsker(version), version.publicPermission().isPresent());
+                    own.contains(version.id()), version.publicPermission().isPresent());
         }
     }
 
@@ -269,13 +288,18 @@ public final class MemoryStore implements Store {
     private static List<Project> projects(List<Entry> entries) {
         var newest = new LinkedHashMap<ProjectId, Project>();
         for (var entry : entries) {
-            if (entry.act() instanceof Act.ProjectMade made) {
-                newest.put(made.project().id(), made.project());
-            } else if (entry.act() instanceof Act.ProjectChanged changed) {
-                newest.put(changed.project().id(), changed.project());
-            }
+            projectOf(entry.act()).ifPresent(project -> newest.put(project.id(), project));
         }
         return List.copyOf(newest.values()).reversed();
+    }
+
+    /** What an act makes or changes a project to. */
+    private static Optional<Project> projectOf(Act act) {
+        return switch (act) {
+            case Act.ProjectMade(var project) -> Optional.of(project);
+            case Act.ProjectChanged(var project) -> Optional.of(project);
+            default -> Optional.empty();
+        };
     }
 
     private static List<Rule> rules(List<Entry> entries) {

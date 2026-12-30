@@ -43,6 +43,7 @@ import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.core.store.VisibleRule;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -58,6 +59,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
@@ -468,6 +470,117 @@ public abstract class StoreContract {
                         true, false, true),
                 new VisibleRule(rule(6), List.of(
                         new VisibleVersion(version(62), 2, given, State.WAITING, false, false)), true, false, false));
+    }
+
+    // Whose proposal. A project that becomes public starts afresh; one that is private has all of its proposals.
+
+    @Test
+    void aProposalOfAPrivateProjectIsItsOwn() {
+        assertWhose(List.of(Move.PRIVATE, Move.PROPOSE), true);
+    }
+
+    @Test
+    void aProposalFromBeforeTheProjectBecamePublicIsNotItsOwn() {
+        assertWhose(List.of(Move.PRIVATE, Move.PROPOSE, Move.PUBLIC), false);
+    }
+
+    @Test
+    void aProposalOfAPublicProjectIsItsOwn() {
+        assertWhose(List.of(Move.PUBLIC, Move.PROPOSE), true);
+        assertWhose(List.of(Move.PRIVATE, Move.PUBLIC, Move.PROPOSE), true);
+    }
+
+    @Test
+    void aChangeThatLeavesTheProjectPublicIsNoNewBeginning() {
+        assertWhose(List.of(Move.PUBLIC, Move.PROPOSE, Move.RENAMED, Move.PROPOSE), true, true);
+        assertWhose(List.of(Move.PRIVATE, Move.PROPOSE, Move.PUBLIC, Move.PROPOSE, Move.RENAMED), false, true);
+    }
+
+    @Test
+    void aProjectThatIsPrivateAgainHasAllItsProposals() {
+        assertWhose(List.of(Move.PRIVATE, Move.PUBLIC, Move.PROPOSE, Move.PRIVATE, Move.PROPOSE), true, true);
+        assertWhose(List.of(Move.PRIVATE, Move.PROPOSE, Move.PUBLIC, Move.PRIVATE), true);
+    }
+
+    @Test
+    void onlyTheNewestTimeInPublicCounts() {
+        assertWhose(List.of(Move.PRIVATE, Move.PUBLIC, Move.PROPOSE, Move.PRIVATE, Move.PUBLIC), false);
+        assertWhose(List.of(Move.PUBLIC, Move.PROPOSE, Move.PRIVATE, Move.PROPOSE, Move.PUBLIC, Move.PROPOSE),
+                false, false, true);
+    }
+
+    @Test
+    void whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject() {
+        var early = content("early", IN_APPLE);
+        var late = content("late", IN_APPLE);
+        var owners = content("the owner's", IN_APPLE);
+        var next = content("next", IN_APPLE);
+        var moved = content("moved here", IN_APPLE);
+        write(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false))));
+        write(byOwner(2, new Act.ProjectMade(project(BANANA, "Banana", false))));
+        write(byProject(APPLE, 3, proposed(1, 11, 1, early)));
+        // The first version of rule 3 is left out for apple.
+        write(byProject(APPLE, 4, proposed(3, 31, 1, content("elsewhere", IN_BANANA))));
+        write(byOwner(5, new Act.ProjectChanged(project(APPLE, "Apple", true))));
+        write(byProject(APPLE, 6, proposed(1, 12, 2, late)));
+        write(byOwner(7, proposed(2, 21, 1, owners)));
+        write(byProject(APPLE, 8, proposed(2, 22, 2, next)));
+        write(byProject(APPLE, 9, proposed(3, 32, 2, moved)));
+        write(byOwner(10, new Act.ProjectChanged(project(BANANA, "Banana", true))));
+        reopen();
+
+        assertSeenBy(project(APPLE, "Apple", true),
+                new VisibleRule(rule(1), List.of(
+                        new VisibleVersion(version(11), 1, early, State.WAITING, false, false),
+                        new VisibleVersion(version(12), 2, late, State.WAITING, true, false)), false, false, false),
+                new VisibleRule(rule(2), List.of(
+                        new VisibleVersion(version(21), 1, owners, State.WAITING, false, false),
+                        new VisibleVersion(version(22), 2, next, State.WAITING, true, false)), false, false, false),
+                new VisibleRule(rule(3), List.of(
+                        new VisibleVersion(version(32), 2, moved, State.WAITING, true, false)), true, false, false));
+    }
+
+    private enum Move { PRIVATE, PUBLIC, RENAMED, PROPOSE }
+
+    /**
+     * Makes apple with the first move, stores the others as one entry each, and compares which of its proposals are
+     * its own at the end. The order of the entries decides, so it does this with three clocks.
+     */
+    private void assertWhose(List<Move> moves, boolean... isByAsker) {
+        assertWhose("the clock goes on", index -> index, moves, isByAsker);
+        assertWhose("the clock stands still", _ -> 0, moves, isByAsker);
+        assertWhose("the clock goes back", index -> -index, moves, isByAsker);
+    }
+
+    private void assertWhose(String clock, IntUnaryOperator minutes, List<Move> moves, boolean... isByAsker) {
+        store.close();
+        place = newPlace();
+        store = place.get();
+        var apple = project(APPLE, "Apple", moves.getFirst() == Move.PUBLIC, "java");
+        write(byOwner(minutes.applyAsInt(0), new Act.ProjectMade(apple)));
+        // The clock is in the text, so that a failure names it.
+        var content = content(clock, IN_APPLE);
+        var expected = new ArrayList<VisibleRule>();
+        for (var index = 1; index < moves.size(); index++) {
+            var minute = minutes.applyAsInt(index);
+            if (moves.get(index) == Move.PROPOSE) {
+                write(byProject(APPLE, minute, proposed(index, index, 1, content)));
+                var isOwn = isByAsker[expected.size()];
+                expected.add(new VisibleRule(rule(index), List.of(
+                        new VisibleVersion(version(index), 1, content, State.WAITING, isOwn, false)),
+                        false, isOwn, false));
+            } else {
+                apple = switch (moves.get(index)) {
+                    case RENAMED -> project(APPLE, "Green apple", apple.isPublic(), "docs");
+                    case PUBLIC -> project(APPLE, apple.name(), true, "java");
+                    default -> project(APPLE, apple.name(), false, "java");
+                };
+                write(byOwner(minute, new Act.ProjectChanged(apple)));
+            }
+        }
+        reopen();
+
+        assertSeenBy(apple, expected.toArray(VisibleRule[]::new));
     }
 
     @Test

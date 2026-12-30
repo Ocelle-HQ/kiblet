@@ -19,6 +19,7 @@ import static dev.ocelle.kiblet.core.DeskFixture.withKinds;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.ocelle.kiblet.core.Reason.Field;
+import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
 import java.util.List;
 import java.util.Optional;
@@ -371,11 +372,47 @@ class ProjectDeskTest {
         owner.withdraw(withdrawn.version());
         assertVersionKnown(withdrawn);
 
-        // In public only while the project may name the rule.
+        // A project that becomes public starts afresh, and names a version only while it may name the rule.
         desks.setPublic(APPLE, true);
-        assertVersionKnown(first);
+        assertVersionHidden(first);
         assertVersionHidden(withdrawn);
-        assertVersionHidden(desks.yes(apple.proposeRule(content("not released", IN_APPLE))));
+        var inPublic = apple.proposeRule(content("in public", IN_APPLE));
+        assertVersionKnown(inPublic);
+        desks.yes(inPublic);
+        assertVersionHidden(inPublic);
+
+        desks.setPublic(APPLE, false);
+        for (var own : List.of(first, withdrawn, inPublic)) {
+            assertVersionKnown(own);
+        }
+    }
+
+    @Test
+    void aProjectThatBecomesPublicStartsAfresh() {
+        var waiting = apple.proposeRule(content("waiting", IN_APPLE));
+        var rejected = apple.proposeRule(content("rejected", IN_APPLE));
+        owner.no(rejected.version());
+        var given = desks.released(desks.inForce("given", IN_APPLE));
+        apple.proposeVersion(given.rule(), content("private plan", IN_APPLE));
+        desks.setPublic(APPLE, true);
+
+        assertRuleHidden(waiting);
+        assertRuleHidden(rejected);
+        // The waiting text from the private time is not confirmed; the one from now is.
+        assertEquals(3, apple.proposeVersion(given.rule(), content("private plan", IN_APPLE)).number());
+        desks.assertRefused(new Reason.Unchanged(),
+                () -> apple.proposeVersion(given.rule(), content("private plan", IN_APPLE)));
+
+        var inPublic = apple.proposeRule(content("in public", IN_APPLE));
+        owner.changeProject(APPLE, "Green apple", kinds("docs"));
+        assertRuleKnown(inPublic);
+
+        // What it proposed in an earlier time in public is not its own either.
+        desks.setPublic(APPLE, false);
+        assertRuleKnown(waiting);
+        desks.setPublic(APPLE, true);
+        assertRuleHidden(inPublic);
+        assertRuleHidden(waiting);
     }
 
     private void assertVersionHidden(Proposal hidden) {
@@ -467,6 +504,50 @@ class ProjectDeskTest {
 
         desks.assertRefused(new Reason.Unchanged(), () -> apple.proposeVersion(rule.rule(), content("a", IN_APPLE)));
         assertEquals(2, apple.proposeVersion(rule.rule(), content("a", IN_APPLE, part(proposed))).number());
+    }
+
+    // The size of the whole, and text that was stored before a check was there
+
+    @Test
+    void aProposalOfAnyoneHasALargestSize() {
+        var emoji = "\uD83D\uDE00".repeat(10_000);
+        var longest = new Content(emoji, emoji, Priority.P0, IN_APPLE, Set.of(), Set.of(), List.of());
+        var tooLong = new Content(emoji, emoji, Priority.P0, IN_APPLE, Set.of(), Set.of("a"), List.of());
+        var ofApple = apple.proposeRule(longest);
+        var ofTheOwner = owner.proposeRule(longest);
+
+        for (var call : List.<Runnable>of(() -> apple.proposeRule(tooLong), () -> owner.proposeRule(tooLong),
+                () -> apple.proposeVersion(ofApple.rule(), tooLong),
+                () -> owner.proposeVersion(ofTheOwner.rule(), tooLong))) {
+            desks.assertRefused(new Reason.ProposalTooLong(40_000), call);
+        }
+    }
+
+    @Test
+    void whatIsStoredIsNotCheckedAgain() {
+        var store = new MemoryStore();
+        var old = new DeskFixture(store);
+        var texts = List.of("x".repeat(40_001), "Use tabs." + "\u200C\u200D".repeat(72));
+        var proposals = texts.stream().map(text -> {
+            var act = new Act.Proposed(new RuleId(UUID.randomUUID()), new VersionId(UUID.randomUUID()), 1,
+                    content(text, IN_APPLE), Optional.empty());
+            store.change(APPLE, changes -> {
+                changes.propose(NOW, ROBOT, act);
+                return null;
+            });
+            return new Proposal(act.rule(), act.version(), 1);
+        }).toList();
+
+        for (var i = 0; i < texts.size(); i++) {
+            var proposal = proposals.get(i);
+            assertEquals(texts.get(i), old.version(proposal).content().text());
+            old.released(old.yes(proposal));
+            old.setPublic(APPLE, true);
+            assertEquals(List.of(given(proposal, content(texts.get(i), IN_APPLE))), old.apple.rules());
+            old.setPublic(APPLE, false);
+            old.owner.withdraw(proposal.version());
+            assertEquals(State.WITHDRAWN, old.state(proposal));
+        }
     }
 
     private static GivenRule given(Proposal proposal, Content content) {

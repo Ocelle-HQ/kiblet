@@ -242,18 +242,39 @@ class ReplacingTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void aPublicProjectGetsTheSameAnswerWithAndWithoutALinkToAVersionThatIsNotReleased(boolean linked) {
+        // Proposed before the project became public, so it is unknown now.
         var old = desks.yes(desks.apple.proposeRule(content("old", IN_APPLE)));
+        var rule = releasedWithNewerOld(old, linked);
+        desks.setPublic(APPLE, true);
+
+        assertRefusedWithoutATraceOfTheLink(new Reason.UnknownVersion(old.version()), old, rule);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theSameHoldsForAVersionThatItProposedInPublic(boolean linked) {
+        desks.setPublic(APPLE, true);
+        var old = desks.yes(desks.apple.proposeRule(content("old", IN_APPLE)));
+        var rule = releasedWithNewerOld(old, linked);
+
+        assertRefusedWithoutATraceOfTheLink(new Reason.NotInForce(old.version()), old, rule);
+    }
+
+    private Proposal releasedWithNewerOld(Proposal old, boolean linked) {
         var rule = desks.released(linked
                 ? desks.inForce("new", IN_APPLE, whole(old))
                 : desks.inForce("new", IN_APPLE));
-        // So the project may name the rule of the old version, which it proposed itself.
-        var newer = desks.released(desks.inForce(old, "old, better", IN_APPLE));
-        desks.setPublic(APPLE, true);
+        // So the project may name the rule of the old version.
+        desks.released(desks.inForce(old, "old, better", IN_APPLE));
+        return rule;
+    }
 
+    private void assertRefusedWithoutATraceOfTheLink(Reason expected, Proposal old, Proposal rule) {
+        var newer = owner.rule(old.rule()).versions().getLast();
         assertEquals(List.of(
-                new GivenRule(old.rule(), newer.version(), 2, content("old, better", IN_APPLE)),
+                new GivenRule(old.rule(), newer.id(), 2, content("old, better", IN_APPLE)),
                 new GivenRule(rule.rule(), rule.version(), 1, content("new", IN_APPLE))), desks.apple.rules());
-        desks.assertRefused(new Reason.NotInForce(old.version()),
+        desks.assertRefused(expected,
                 () -> desks.apple.proposeVersion(rule.rule(), content("newer", IN_APPLE, whole(old))));
     }
 

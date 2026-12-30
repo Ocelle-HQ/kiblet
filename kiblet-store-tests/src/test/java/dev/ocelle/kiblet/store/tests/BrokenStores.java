@@ -24,6 +24,7 @@ import dev.ocelle.kiblet.core.store.SourceState;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.core.store.VisibleReport;
 import dev.ocelle.kiblet.core.store.VisibleRule;
+import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -33,6 +34,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -99,6 +101,17 @@ final class BrokenStores {
 
     static Supplier<Store> givesTheTimeOfTheNewestEntry() {
         return wrapped(GivesTheTimeOfTheNewestEntry::new);
+    }
+
+    /** A proposal stays the project's when it becomes public. */
+    static Supplier<Store> forgetsThatAPublicProjectStartsAfresh() {
+        return wrapped(store -> new MistakesWhose(store, (later, isByAsker) -> true));
+    }
+
+    /** Every change of a public project counts as one that made it public. */
+    static Supplier<Store> startsAfreshAtEveryChange() {
+        return wrapped(store -> new MistakesWhose(store, (later, isByAsker) ->
+                isByAsker && (later.isEmpty() || !later.getLast().isPublic())));
     }
 
     private static Supplier<Store> wrapped(UnaryOperator<Store> mistake) {
@@ -364,6 +377,97 @@ final class BrokenStores {
                     return view.reports();
                 }
             }));
+        }
+    }
+
+    /** Says of a project's proposals something else than the port asks. */
+    private static final class MistakesWhose extends Wrapper {
+
+        /** Gets what the project was changed to after its proposal, in order, and the right answer. */
+        private final BiPredicate<List<Project>, Boolean> mistake;
+
+        MistakesWhose(Store store, BiPredicate<List<Project>, Boolean> mistake) {
+            super(store);
+            this.mistake = mistake;
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            var history = history();
+            return store.ask(asker, view -> question.apply(new Mistaken(asker, history, view, null)));
+        }
+
+        @Override
+        public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
+            var history = history();
+            return store.change(asker, changes -> change.apply(new Mistaken(asker, history, changes, changes)));
+        }
+
+        private List<Entry> history() {
+            return store.ask(new Owner(Samples.ALICE), OwnerView::history);
+        }
+
+        private final class Mistaken implements ProjectChanges {
+
+            private final ProjectId asker;
+            private final List<Entry> history;
+            private final ProjectView view;
+            private final ProjectChanges changes;
+
+            Mistaken(ProjectId asker, List<Entry> history, ProjectView view, ProjectChanges changes) {
+                this.asker = asker;
+                this.history = history;
+                this.view = view;
+                this.changes = changes;
+            }
+
+            @Override
+            public Optional<Project> project() {
+                return view.project();
+            }
+
+            @Override
+            public List<VisibleRule> rules() {
+                return view.rules().stream().map(rule -> new VisibleRule(rule.id(), rule.versions().stream()
+                        .map(version -> new VisibleVersion(version.id(), version.number(), version.content(),
+                                version.state(), isByAsker(rule.id(), version.number(), version.proposedByAsker()),
+                                version.publicPermission())).toList(),
+                        rule.versionsLeftOut(), isByAsker(rule.id(), 1, rule.firstProposedByAsker()),
+                        rule.everInForce())).toList();
+            }
+
+            /** What this change has added itself is not in the history yet and keeps the right answer. */
+            private boolean isByAsker(RuleId rule, int number, boolean right) {
+                for (var index = 0; index < history.size(); index++) {
+                    if (history.get(index).act() instanceof Act.Proposed proposed && proposed.rule().equals(rule)
+                            && proposed.number() == number) {
+                        return history.get(index).project().equals(Optional.of(asker))
+                                && mistake.test(changesAfter(index), right);
+                    }
+                }
+                return right;
+            }
+
+            private List<Project> changesAfter(int index) {
+                return history.stream().skip(index).map(Entry::act).filter(Act.ProjectChanged.class::isInstance)
+                        .map(Act.ProjectChanged.class::cast).map(Act.ProjectChanged::project)
+                        .filter(project -> project.id().equals(asker)).toList();
+            }
+
+            @Override
+            public List<VisibleReport> reports() {
+                return view.reports();
+            }
+
+            @Override
+            public void propose(Instant at, Identity by, Act.Proposed proposed) {
+                changes.propose(at, by, proposed);
+            }
+
+            @Override
+            public void dealtWith(Instant at, Identity by, EntryId report) {
+                changes.dealtWith(at, by, report);
+            }
         }
     }
 

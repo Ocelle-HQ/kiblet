@@ -5,12 +5,14 @@ import static java.util.stream.Collectors.toSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.Answer;
 import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.GivenRule;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.Priority;
+import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Proposal;
 import dev.ocelle.kiblet.core.Reach;
@@ -23,12 +25,15 @@ import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.store.Act;
+import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.Store;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -70,11 +75,18 @@ public abstract class RandomHistories {
     private static final int MOST_THREADS = 4;
 
     private static final long FIXED_SEED = 1;
-    private static final int FIXED_HISTORIES = 60;
+    private static final int FIXED_HISTORIES = 100;
 
     /** Refusals about records of sources. No history of rules can reach them. */
     private static final Set<String> NOT_BY_RULES = Set.of("refused UnknownReport", "refused UnknownSource",
             "refused UnknownQuestion", "refused RecordChanged", "refused QuestionAnswered");
+    /** Its texts would make every history slow. The tests of the core have it. */
+    private static final String TOO_BIG = "refused ProposalTooLong";
+
+    /** What a project meets that names its own rule, without a yes so far, after the project was changed. */
+    private static final String STARTED_AFRESH = "own rule unknown since the project is public";
+    private static final String STAYED_PUBLIC = "own rule known after a change in public";
+    private static final String PRIVATE_AGAIN = "own rule known again after a time in public";
 
     private static final Identity READER = new Identity("Reader", Identity.Kind.PERSON);
     private static final ProjectId NOWHERE = new ProjectId("nowhere");
@@ -121,9 +133,11 @@ public abstract class RandomHistories {
                         named("act ", Act.class.getPermittedSubclasses()),
                         named("refused ", Reason.class.getPermittedSubclasses()),
                         Stream.of(State.values()).map(state -> "state " + state),
-                        FIELDS.keySet().stream().map(field -> "only " + field))
+                        FIELDS.keySet().stream().map(field -> "only " + field),
+                        Stream.of(STARTED_AFRESH, STAYED_PUBLIC, PRIVATE_AGAIN))
                 .flatMap(names -> names)
-                .filter(name -> !NOT_BY_RULES.contains(name) && !counts.containsKey(name)).toList();
+                .filter(name -> !NOT_BY_RULES.contains(name) && !name.equals(TOO_BIG))
+                .filter(name -> !counts.containsKey(name)).toList();
         assertEquals(List.of(), missing, "never happened");
     }
 
@@ -273,6 +287,14 @@ public abstract class RandomHistories {
 
     private static void count(ConcurrentMap<String, Integer> counts, Step step, Object reply, List<Rule> before,
             Model after) {
+        if (step instanceof Step.ProposeVersion(_, var asker, var rule, _) && asker.isPresent()) {
+            var changes = changesSinceItProposed(asker.get(), rule, before, after);
+            if (reply.equals(new Reason.UnknownRule(rule)) && !changes.isEmpty()) {
+                counts.merge(STARTED_AFRESH, 1, Integer::sum);
+            } else if (reply instanceof Proposal && changes.stream().anyMatch(Project::isPublic)) {
+                counts.merge(changes.getLast().isPublic() ? STAYED_PUBLIC : PRIVATE_AGAIN, 1, Integer::sum);
+            }
+        }
         if (reply instanceof Reason) {
             counts.merge("refused " + reply.getClass().getSimpleName(), 1, Integer::sum);
             return;
@@ -287,6 +309,22 @@ public abstract class RandomHistories {
                     .filter(changed -> changed.size() == 1)
                     .forEach(changed -> counts.merge("only " + changed.getFirst(), 1, Integer::sum));
         }
+    }
+
+    /** What the project was changed to since it proposed this rule; nothing if it did not, or if there was a yes. */
+    private static List<Project> changesSinceItProposed(ProjectId id, RuleId rule, List<Rule> rules, Model model) {
+        if (rules.stream().noneMatch(known -> known.id().equals(rule) && isItsWithoutAYes(known, Optional.of(id)))) {
+            return List.of();
+        }
+        return model.history().stream().map(Entry::act)
+                .dropWhile(act -> !(act instanceof Act.Proposed proposed && proposed.rule().equals(rule)))
+                .filter(Act.ProjectChanged.class::isInstance).map(act -> ((Act.ProjectChanged) act).project())
+                .filter(project -> project.id().equals(id)).toList();
+    }
+
+    private static boolean isItsWithoutAYes(Rule rule, Optional<ProjectId> project) {
+        return rule.versions().getFirst().proposedFor().equals(project)
+                && rule.versions().stream().allMatch(version -> version.answer().filter(Answer::yes).isEmpty());
     }
 
     private static List<String> changedFields(Content one, Content other) {
@@ -351,6 +389,7 @@ public abstract class RandomHistories {
         private final Numbers numbers;
         private final Model model = new Model();
         private final ProjectId compared;
+        private final Deque<Supplier<Step>> planned = new ArrayDeque<>();
         /** The rules that only steps of others have made. The compared project never gets one of them. */
         private final Set<RuleId> rulesOfOthers = new HashSet<>();
 
@@ -443,13 +482,19 @@ public abstract class RandomHistories {
             if (!missing.isEmpty() && chance(70)) {
                 return makeProject(one(missing));
             }
+            if (planned.isEmpty() && chance(4)) {
+                planToNameItsOwnRule(project());
+            }
+            if (!planned.isEmpty()) {
+                return planned.removeFirst().get();
+            }
             var kind = random.nextInt(100);
             if (kind < 2) {
                 return makeProject(project());
             } else if (kind < 5) {
-                return new Step.ChangeProject(person(), project(), projectName(), kinds(70));
+                return changeProject(project());
             } else if (kind < 7) {
-                return new Step.SetPublic(person(), project(), chance(65));
+                return setPublic(project());
             } else if (kind < 19 || versions(_ -> true).isEmpty()) {
                 return proposeRule(asker());
             } else if (kind < 47) {
@@ -462,6 +507,31 @@ public abstract class RandomHistories {
                 return new Step.Withdraw(person(), version(inState(State.IN_FORCE)));
             }
             return new Step.AllowInPublic(person(), version(inState(State.IN_FORCE)));
+        }
+
+        /** A project proposes a rule, is changed once or twice, and names the rule. By chance this is rare. */
+        private void planToNameItsOwnRule(ProjectId id) {
+            Supplier<Step> change = () -> chance(40) ? changeProject(id) : setPublic(id);
+            planned.addAll(List.of(change, () -> proposeRule(Optional.of(id)), change));
+            if (chance(50)) {
+                planned.add(change);
+            }
+            planned.add(() -> proposeVersionOfItsOwn(Optional.of(id)));
+        }
+
+        private Step proposeVersionOfItsOwn(Optional<ProjectId> asker) {
+            var own = model.rules().stream().filter(rule -> isItsWithoutAYes(rule, asker)).toList();
+            return own.isEmpty() ? proposeRule(asker) : proposeVersion(asker, one(own));
+        }
+
+        private Step changeProject(ProjectId id) {
+            return new Step.ChangeProject(person(), id, projectName(), kinds(70));
+        }
+
+        /** Mostly to what it is not, so that projects go public and back between their proposals. */
+        private Step setPublic(ProjectId id) {
+            var isPublic = model.projects().stream().anyMatch(project -> project.id().equals(id) && project.isPublic());
+            return new Step.SetPublic(person(), id, isPublic != chance(85));
         }
 
         private Step makeProject(ProjectId id) {
@@ -477,7 +547,10 @@ public abstract class RandomHistories {
             if (known.isEmpty()) {
                 return proposeRule(asker);
             }
-            var rule = one(chance(80) ? known : model.rules());
+            return proposeVersion(asker, one(chance(80) ? known : model.rules()));
+        }
+
+        private Step proposeVersion(Optional<ProjectId> asker, Rule rule) {
             var content = contentKnown(asker, rule);
             if (chance(75)) {
                 content = withOneChange(asker, content);

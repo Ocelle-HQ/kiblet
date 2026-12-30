@@ -150,7 +150,7 @@ class CrashTest {
                     Runtime.getRuntime().halt(Statements.HALTED);
                 }
             });
-            var paths = IntStream.range(0, 50).mapToObj(i -> i + "x".repeat(9_000)).collect(Collectors.toSet());
+            var paths = IntStream.range(0, 4).mapToObj(i -> i + "x".repeat(9_000)).collect(Collectors.toSet());
             new Kiblet(store, InstantSource.system(), UUID::randomUUID).forOwner(CrashChild.ALICE).proposeRule(
                     new Content("big", "because", Priority.P0, new Reach.AllProjects(), Set.of(), paths, List.of()));
         }

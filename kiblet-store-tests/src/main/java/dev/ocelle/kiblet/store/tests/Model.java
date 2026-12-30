@@ -84,10 +84,6 @@ final class Model {
             return content.reach().equals(new Reach.OneProject(project));
         }
 
-        boolean proposedBy(ProjectId project) {
-            return proposed.project().equals(Optional.of(project));
-        }
-
         boolean replacesAsAWhole(VersionId other) {
             return content.links().contains(new Link.Replaces(other, Optional.empty()));
         }
@@ -102,6 +98,8 @@ final class Model {
     /** In the order proposed, so the versions of one rule are in the order of their numbers. */
     private final List<Known> versions = new ArrayList<>();
     private final List<Entry> history = new ArrayList<>();
+    /** How many versions there were when a project last became public. */
+    private final Map<ProjectId, Integer> versionsBeforePublic = new HashMap<>();
 
     /** The reply to a step, or the {@link Reason} why it is refused. */
     Object play(Step step, InstantSource clock, Supplier<UUID> ids) {
@@ -228,6 +226,9 @@ final class Model {
         owner(step.by());
         refuseUnknown(step.id());
         var before = projects.get(step.id());
+        if (step.isPublic() && !before.isPublic()) {
+            versionsBeforePublic.put(step.id(), versions.size());
+        }
         var project = new Project(step.id(), before.name(), step.isPublic(), before.kinds());
         projects.put(project.id(), project);
         return done(step.by(), clock, new Act.ProjectChanged(project));
@@ -297,18 +298,24 @@ final class Model {
         return content.reach().equals(new Reach.OneProject(asker));
     }
 
+    /** A public project has only what it proposed since it became public. */
+    private boolean isOwn(ProjectId asker, Known version) {
+        return version.proposed.project().equals(Optional.of(asker))
+                && (!isPublic(asker) || versions.indexOf(version) >= versionsBeforePublic.get(asker));
+    }
+
     /** Row 5: the project gets the rule, or it proposed the rule first and none of its versions ever counted. */
     private boolean mayName(ProjectId asker, RuleId rule) {
         var all = of(rule);
         return getsRule(asker, rule)
-                || !all.isEmpty() && all.getFirst().proposedBy(asker) && all.stream().noneMatch(Known::everInForce);
+                || !all.isEmpty() && isOwn(asker, all.getFirst()) && all.stream().noneMatch(Known::everInForce);
     }
 
     /** Row 7b. */
     private boolean mayName(ProjectId asker, VersionId id) {
         return versions.stream().filter(version -> version.id.equals(id)).anyMatch(version ->
                 gets(asker, version)
-                        || version.proposedBy(asker) && (!isPublic(asker) || mayName(asker, version.rule))
+                        || isOwn(asker, version) && (!isPublic(asker) || mayName(asker, version.rule))
                         || seesReplaced(asker, version) && versions.stream().anyMatch(other -> gets(asker, other)
                                 && other.content.links().stream().anyMatch(link -> replaces(link, id))));
     }
@@ -329,7 +336,7 @@ final class Model {
     /** "Unchanged" for a project: what it was given, or what it proposed itself and still waits. */
     private boolean knows(ProjectId asker, Known version, Content content) {
         return gets(asker, version) && given(asker, version).content().equals(content)
-                || version.waits() && version.proposedBy(asker) && version.content.equals(content);
+                || version.waits() && isOwn(asker, version) && version.content.equals(content);
     }
 
     private void checkForEveryone(Content content, Predicate<Link.Replaces> kept) {

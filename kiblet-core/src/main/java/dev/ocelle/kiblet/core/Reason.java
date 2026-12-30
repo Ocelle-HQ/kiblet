@@ -45,6 +45,9 @@ public sealed interface Reason {
         }
     }
 
+    /** All parts of a content together, in {@code char}s; {@code TooLong} is about one of them, in code points. */
+    record ProposalTooLong(int limit) implements Reason {}
+
     record NotAPerson() implements Reason {}
 
     record UnknownProject(ProjectId project) implements Reason {
