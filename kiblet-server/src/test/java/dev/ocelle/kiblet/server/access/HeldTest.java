@@ -2,22 +2,31 @@
 package dev.ocelle.kiblet.server.access;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.Identity;
+import dev.ocelle.kiblet.core.OwnerDesk;
 import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.server.owner.ServerWithProjects;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Requests that are let in, and send the rest of their content only later. */
+/** Requests that are let in, and then wait: for the rest of their content, or for the store. */
+@ServerWithProjects
 class HeldTest extends RealPort {
 
     private static final String PROOF = "/owner/projects/content/keys";
@@ -25,10 +34,7 @@ class HeldTest extends RealPort {
     private static final String AGENT = "/agents/test/test/content";
     private static final ProjectId OTHER = new ProjectId("other");
     private static final String REST = "\"secret\":\"made-up\"}";
-
-    private interface Change {
-        void run() throws Exception;
-    }
+    private static final int SQLITE_BUSY = 5;
 
     @BeforeEach
     void nothingIsRead() {
@@ -97,12 +103,14 @@ class HeldTest extends RealPort {
      */
     @Test
     void aSignInThatEndsWhileTheStoreIsHeldMakesNoKey() throws Exception {
+        var lateKey = "{\"name\":\"Late key\",\"end\":\"" + NOW.plus(Duration.ofDays(1)) + "\"}";
         for (var change : List.<Change>of(() -> access.newPassword(HASH, NOW),
                 () -> access.signIns().forEach(one -> access.endSignIn(one.id())),
                 () -> clock.set(NOW.plus(Duration.ofMinutes(10))),
                 () -> clock.set(NOW.plus(TWELVE_HOURS)))) {
             clock.set(NOW);
-            assertCode(401, "refused", madeWhileTheStoreIsHeld(change));
+            assertCode(401, "refused",
+                    whileTheStoreIsHeld("POST /owner/projects/other/keys", lateKey, proven(), change));
             assertTrue(access.keys(OTHER).stream().noneMatch(key -> key.name().equals("Late key")));
         }
     }
@@ -111,21 +119,100 @@ class HeldTest extends RealPort {
         assertEquals(status + " " + code, answer.status() + " " + codeOf(answer));
     }
 
-    private Received madeWhileTheStoreIsHeld(Change meanwhile) throws Exception {
-        var content = "{\"name\":\"Late key\",\"end\":\"" + NOW.plus(Duration.ofDays(1)) + "\"}";
-        try (var other = DriverManager.getConnection("jdbc:sqlite:" + database);
-                var holding = other.createStatement()) {
-            holding.execute("BEGIN EXCLUSIVE");
-            try (var socket = begin("POST /owner/projects/other/keys HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-                    + "Content-Type: application/json\r\n" + bearer(proven()) + "\r\nContent-Length: "
-                    + content.length() + "\r\n\r\n" + content)) {
-                awaitReading(1);
-                // Time to go through the door, which nothing says. If it is too short, this shows less and stays green.
-                Thread.sleep(500);
-                meanwhile.run();
-                holding.execute("ROLLBACK");
-                return receive(socket, false);
+    private OwnerDesk desk() {
+        return kiblet.forOwner(new Identity("Test Owner", Identity.Kind.PERSON));
+    }
+
+    private ProjectId publicProject() {
+        var id = new ProjectId("h-" + UUID.randomUUID());
+        desk().makeProject(id, "Example", Set.of());
+        desk().setPublic(id, true);
+        return id;
+    }
+
+    private boolean isPublic(ProjectId id) {
+        return desk().projects().stream().filter(project -> project.id().equals(id)).findFirst().orElseThrow()
+                .isPublic();
+    }
+
+    /** The door let it in, and says no when the store is free. */
+    private void assertNotStored(int status, String code, Change meanwhile) throws Exception {
+        clock.set(NOW);
+        var project = publicProject();
+
+        assertCode(status, code, whileTheStoreIsHeld("DELETE /owner/projects/" + project.value() + "/public", "",
+                proven(), meanwhile));
+
+        assertTrue(isPublic(project), code);
+    }
+
+    @Test
+    void aChangeThatWaitedIsNotStoredAfterTheSignInHasEnded() throws Exception {
+        assertNotStored(401, "refused", () -> access.newPassword(HASH, NOW));
+        assertNotStored(401, "refused", () -> access.signIns().forEach(one -> access.endSignIn(one.id())));
+        assertNotStored(401, "refused", () -> clock.set(NOW.plus(TWELVE_HOURS)));
+    }
+
+    @Test
+    void aChangeThatWaitedIsNotStoredAfterItsProofHasRunOut() throws Exception {
+        assertNotStored(403, "fresh-proof-needed", () -> clock.set(NOW.plus(Duration.ofMinutes(10))));
+    }
+
+    @Test
+    void aChangeThatWaitedIsNotStoredWithoutTheAccessFile() throws Exception {
+        var away = accessFile().resolveSibling("away.db");
+        try {
+            assertNotStored(503, "storage-failed", () -> Files.move(accessFile(), away));
+        } finally {
+            Files.move(away, accessFile());
+        }
+    }
+
+    /**
+     * What the door cannot stop: the change is written down already and waits only for a reader, such as a backup.
+     * {@code docs/access.md} says so.
+     */
+    @Test
+    void aChangeThatIsBeingWrittenIsStored() throws Exception {
+        // Their first readings write too, and must not be taken for the change.
+        until(() -> desk().sources().stream().allMatch(source -> source.failure().isPresent()),
+                "the sources were not read");
+        var project = publicProject();
+        try (var backup = DriverManager.getConnection("jdbc:sqlite:" + database);
+                var reading = backup.createStatement();
+                var later = DriverManager.getConnection("jdbc:sqlite:" + database);
+                var asking = later.createStatement()) {
+            asking.execute("PRAGMA busy_timeout = 0");
+            reading.execute("BEGIN");
+            read(reading);
+            try (var socket = begin("DELETE /owner/projects/" + project.value() + "/public HTTP/1.1\r\n"
+                    + "Host: 127.0.0.1\r\n" + bearer(proven()) + "\r\n\r\n")) {
+                // From here on a new reader has to wait: the change is at its end.
+                until(() -> isRefusedAsBusy(asking), "the change did not get to its end");
+                access.newPassword(HASH, NOW);
+                reading.execute("ROLLBACK");
+
+                assertEquals(204, receive(socket, false).status());
             }
+        }
+        assertFalse(isPublic(project));
+    }
+
+    private static void read(Statement reader) throws SQLException {
+        try (var row = reader.executeQuery("SELECT count(*) FROM sqlite_master")) {
+            row.next();
+        }
+    }
+
+    private static boolean isRefusedAsBusy(Statement reader) throws SQLException {
+        try {
+            read(reader);
+            return false;
+        } catch (SQLException e) {
+            if (e.getErrorCode() == SQLITE_BUSY) {
+                return true;
+            }
+            throw e;
         }
     }
 

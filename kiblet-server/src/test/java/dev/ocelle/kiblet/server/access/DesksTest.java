@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 
 class DesksTest extends RealPort {
@@ -52,7 +53,7 @@ class DesksTest extends RealPort {
 
     @Test
     void theDoorIsClosedForWhatIsNoKeyOfTheProject() {
-        var desks = new Desks(kiblet);
+        var desks = new Desks(kiblet, new StaticListableBeanFactory().getBeanProvider(DoorAgain.class));
 
         assertFalse(desks.isOpenTo(null, "test"));
         assertFalse(desks.isOpenTo(new PreAuthenticatedAuthenticationToken("test", null, List.of()), "test"));

@@ -181,7 +181,7 @@ printf '%s\n' "$ANSWER" | sed 's/"key":"[^"]*"/"key":"(not shown)"/'
 curl -sS -H @<(auth "$KEY") "$KIBLET/agents/demo"; echo
 ```
 
-The answer has the `project`, the `end` of the key, and `nameInHistory`: how the history names what is done with this key. The other one is `/agents/demo/mcp`: there the agent gets its rules, over MCP. [Connect an agent](agents.md) shows how to set it up. On any other address the same key gets `401` with `"code":"refused"`. All addresses of the owner are in [`openapi/owner.yaml`](../openapi/owner.yaml).
+The answer has the `project`, the `end` of the key, and `nameInHistory`: how the history names what is done with this key. The other one is `/agents/demo/mcp`: there the agent gets its rules, over MCP. [Connect an agent](agents.md) shows how to set it up. On any other address the same key gets `401` with `"code":"refused"`. All addresses of the owner are in [`openapi/owner.yaml`](../openapi/owner.yaml), and [Build an approving app](approving-app.md) tells how to use them.
 
 ## Sign in once with each app before agents get access
 
@@ -288,14 +288,47 @@ curl -sS -X DELETE -H @<(auth "$SIGNIN") "$KIBLET/owner/sign-ins/$ID"
 
 It prints nothing when it worked; `unknown-sign-in` means that no running sign-in has this id. **List the sign-ins again: the one that leaked must be gone.** If you ended the one that you use yourself, the list answers `refused`: sign in again.
 
-Whoever had it could make and change projects, make a project public and withdraw keys. For 10 minutes after you gave a proof with it, they could also make keys and make a project private. So look through the projects, and the keys of each. This lists the projects: `curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/projects"; echo`
+Whoever had it could read all projects, rules, proposals and records; make and change projects and make a project public; reject proposals and withdraw rules; leave records out and mark reports as dealt with; end sign-ins and withdraw keys. For 10 minutes after you gave a proof with it, they could also make keys, make a project private, approve and write rules, approve them for public projects and treat records as accepted. So look through the projects, the keys of each, and [the rules](#the-rules-after-a-leak). This lists the projects: `curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/projects"; echo`
 
 ### The password
 
 Do this when the password leaked, when it suddenly does not work, when `passwordSetAt` shows a time that you do not know, or when your app may have sent it to a program that is not your Kiblet.
 
 1. Set a new one with `new-password` in place of `make-owner`, in the same way as at the [first start](#first-start). All sign-ins end. **Keys go on working.**
-2. Sign in with the new password, and look through the projects and the keys of each project. Withdraw every key that you do not know. Look also at which projects are public: a change that waited for the storage while you set the password, such as making a project private, can still have happened.
+2. Sign in with the new password, and look through the projects and the keys of each project. Withdraw every key that you do not know. Look also at which projects are public, and at [the rules](#the-rules-after-a-leak): whoever had the password could give a proof at any time, and so do everything that is listed [above](#a-sign-in). A change that was already being written while you set the password can still have happened, at most some seconds later, for example while a backup ran.
+
+### The rules after a leak
+
+Look at the rules in force, at those that ended and at what waits. A list comes in pages: when `next` is not `null`, add `&after=` and its value.
+
+```bash
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/rules?limit=100"; echo
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/rules?ended=true&limit=100"; echo
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/proposals?limit=100"; echo
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/questions?limit=100"; echo
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/reports?limit=100"; echo
+```
+
+Rejected versions show among all versions of their rule. Take the `rule` from a list:
+
+```bash
+IFS= read -rp 'Rule: ' RULE
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/rules/$RULE/versions?limit=100"; echo
+```
+
+`answer` and `publicApproval` say who answered and when. The name is that of the owner account, whoever used it, so look at the time `at`. **Some things are in no list:** a rejected proposal of a rule that was never in force, answered questions and reports marked as dealt with.
+
+What can be undone:
+
+- A rule that should not apply: withdraw its version in force. This also ends its approval for public projects.
+
+  ```bash
+  IFS= read -rp 'Version: ' VERSION
+  curl -sS -X PUT -H @<(auth "$SIGNIN") "$KIBLET/owner/versions/$VERSION/withdrawal"; echo
+  ```
+
+- A rule that was withdrawn, replaced or rejected: write its text again as a new version of the same rule, with your app ([Build an approving app](approving-app.md)).
+- A rejection, an answer to a record and a mark "dealt with" cannot be undone.
 
 If an agent may have got to the computer account of Kiblet, first move Kiblet or the agent, as in [the first part of this page](#which-case-is-yours).
 

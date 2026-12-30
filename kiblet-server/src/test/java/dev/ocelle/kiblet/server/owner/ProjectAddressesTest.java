@@ -34,12 +34,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** A server of its own: other tests count the projects of theirs. */
-@TestPropertySource(properties = "made-up.server=projects")
+@ServerWithProjects
 class ProjectAddressesTest extends AgainstTheFile {
 
     private static final String PROJECTS = "/owner/projects";

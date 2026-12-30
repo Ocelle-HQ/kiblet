@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -21,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  * An app written from {@code openapi/owner.yaml} alone: methods, paths, the header for the sign-in and the names of
  * the fields are read from the file. Only the agents' address at the end is not part of it.
  */
-@TestPropertySource(properties = "made-up.server=projects")
+@ServerWithProjects
 class OwnerClientTest extends AgainstTheFile {
 
     private JsonNode followed(JsonNode node) {

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.server.access;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
+import com.sun.management.HotSpotDiagnosticMXBean;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.ProjectId;
@@ -15,6 +17,7 @@ import dev.ocelle.kiblet.store.tests.Keys;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.management.ManagementFactory;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -22,12 +25,18 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.DriverManager;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -65,6 +74,11 @@ public abstract class RealPort {
             return head.lines().filter(line -> line.regionMatches(true, 0, name + ": ", 0, name.length() + 2))
                     .map(line -> line.substring(name.length() + 2)).reduce((one, two) -> one + "|" + two).orElse(null);
         }
+    }
+
+    /** What happens while a request waits. */
+    protected interface Change {
+        void run() throws Exception;
     }
 
     @Value("${local.server.port}")
@@ -138,6 +152,10 @@ public abstract class RealPort {
     }
 
     protected Received sendWith(String content, String request, String... headers) throws IOException {
+        return sendRaw(text(content, request, headers));
+    }
+
+    private String text(String content, String request, String... headers) {
         var bytes = content.getBytes(StandardCharsets.UTF_8);
         var all = new StringBuilder(request + " HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n");
         for (var header : headers) {
@@ -146,7 +164,80 @@ public abstract class RealPort {
         if (bytes.length > 0) {
             all.append("Content-Length: ").append(bytes.length).append("\r\n");
         }
-        return sendRaw(all + "\r\n" + new String(bytes, StandardCharsets.ISO_8859_1));
+        return all + "\r\n" + new String(bytes, StandardCharsets.ISO_8859_1);
+    }
+
+    /**
+     * Sends a request of the owner while something else holds the store, as the reading of a source does for seconds.
+     *
+     * @param change runs while the request waits; then the store is let go
+     */
+    protected Received whileTheStoreIsHeld(String request, String content, Secret secret, Change change)
+            throws Exception {
+        // Other tests come in too.
+        TestAddresses.ENTERED.drainPermits();
+        try (var other = DriverManager.getConnection("jdbc:sqlite:" + database);
+                var holding = other.createStatement()) {
+            holding.execute("BEGIN EXCLUSIVE");
+            try (var socket = begin(text(content, request, "Content-Type: application/json", bearer(secret)))) {
+                assertTrue(TestAddresses.ENTERED.tryAcquire(1, TimeUnit.MINUTES), "it did not come in");
+                until(() -> ownersWaitingForTheStore() > 0, "the request did not get to the store");
+                change.run();
+                holding.execute("ROLLBACK");
+                return receive(socket, false);
+            }
+        }
+    }
+
+    /** Sends two requests while something else holds the store, so that both are there at once. Either may win. */
+    protected List<Received> atOnce(String request, String content, String other, String otherContent, Secret secret)
+            throws Exception {
+        var second = new AtomicReference<Socket>();
+        try {
+            var first = whileTheStoreIsHeld(request, content, secret, () -> {
+                second.set(begin(text(otherContent, other, "Content-Type: application/json", bearer(secret))));
+                until(() -> ownersWaitingForTheStore() == 2, "the second request did not get to the store");
+            });
+            return List.of(first, receive(second.get(), false));
+        } finally {
+            if (second.get() != null) {
+                second.get().close();
+            }
+        }
+    }
+
+    /** Sends everything but the last byte of the content, and that one after the change. */
+    protected Received whileTheLastByteIsHeld(String request, String content, Secret secret, Change change)
+            throws Exception {
+        TestAddresses.READING.drainPermits();
+        var all = text(content, request, "Content-Type: application/json", bearer(secret));
+        try (var socket = begin(all.substring(0, all.length() - 1))) {
+            assertTrue(TestAddresses.READING.tryAcquire(1, TimeUnit.MINUTES), "it is not read");
+            change.run();
+            socket.getOutputStream().write(all.charAt(all.length() - 1));
+            return receive(socket, false);
+        }
+    }
+
+    /** By a dump, because the thread of a request is a virtual one, and the other ways to its stack leave those out. */
+    private static long ownersWaitingForTheStore() throws IOException {
+        var folder = Files.createTempDirectory("threads");
+        var dump = folder.resolve("dump.txt");
+        ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class).dumpThreads(dump.toString(),
+                HotSpotDiagnosticMXBean.ThreadDumpFormat.TEXT_PLAIN);
+        var threads = Files.readString(dump).split("\\R\\R");
+        Files.delete(dump);
+        Files.delete(folder);
+        return Stream.of(threads)
+                .filter(stack -> stack.contains("OwnerDesk.") && stack.contains("SqliteStore.")).count();
+    }
+
+    protected static void until(Callable<Boolean> condition, String failure) throws Exception {
+        var end = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
+        while (!condition.call()) {
+            assertTrue(System.nanoTime() < end, failure);
+            Thread.onSpinWait();
+        }
     }
 
     /** Sends each character as one byte, and reads one answer. */
@@ -184,14 +275,15 @@ public abstract class RealPort {
         if (length.find()) {
             return new String(in.readNBytes(Integer.parseInt(length.group(1))), StandardCharsets.UTF_8);
         }
-        var all = new StringBuilder();
+        // A character can lie across two chunks.
+        var all = new ByteArrayOutputStream();
         if (head.contains("Transfer-Encoding: chunked")) {
             for (var size = Integer.parseInt(line(in), 16); size > 0; size = Integer.parseInt(line(in), 16)) {
-                all.append(new String(in.readNBytes(size), StandardCharsets.UTF_8));
+                all.write(in.readNBytes(size));
                 line(in);
             }
         }
-        return all.toString();
+        return all.toString(StandardCharsets.UTF_8);
     }
 
     private static String line(InputStream in) throws IOException {

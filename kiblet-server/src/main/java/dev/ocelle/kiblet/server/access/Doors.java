@@ -11,6 +11,7 @@ import java.time.InstantSource;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
@@ -50,7 +51,11 @@ public class Doors {
     /** Method and address of everything that asks the owner for a fresh proof. */
     public static final List<String> NEED_PROOF = List.of(
             "DELETE /owner/projects/{project}/public",
-            "POST /owner/projects/{project}/keys");
+            "POST /owner/projects/{project}/keys",
+            "PUT /owner/versions/{version}",
+            "PUT /owner/versions/{version}/approval",
+            "PUT /owner/versions/{version}/public-approval",
+            "PUT /owner/questions/{question}/accepted");
 
     public static final Duration PROOF_COUNTS = Duration.ofMinutes(10);
     private static final String HEALTH = "/actuator/health";
@@ -131,8 +136,8 @@ public class Doors {
     }
 
     @Bean
-    Desks desks(Kiblet kiblet) {
-        return new Desks(kiblet);
+    Desks desks(Kiblet kiblet, ObjectProvider<DoorAgain> door) {
+        return new Desks(kiblet, door);
     }
 
     @Bean

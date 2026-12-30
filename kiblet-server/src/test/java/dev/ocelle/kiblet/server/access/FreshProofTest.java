@@ -6,14 +6,30 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class FreshProofTest extends RealPort {
 
+    private static final String JSON = "Content-Type: application/json";
     private static final Duration TEN_MINUTES = Duration.ofMinutes(10);
     private static final List<String> WITH_PROOF =
             List.of("POST /owner/projects/test/keys", "DELETE /owner/projects/test/public");
+
+    private static final String NOTHING = "00000000-0000-4000-8000-000000000000";
+    /**
+     * The addresses of versions and records that ask for a proof, each with content that names nothing there is, so
+     * that the answer is 404 with and without an address behind the door.
+     */
+    private static final Map<String, String> NAMING_NOTHING = Map.of(
+            "PUT /owner/versions/" + NOTHING, "{\"rule\":\"" + NOTHING + "\",\"inForce\":null,\"text\":\"Example\","
+                    + "\"reason\":\"Example\",\"priority\":\"P2\",\"kinds\":[],\"paths\":[],\"source\":null,"
+                    + "\"links\":[],\"project\":\"test\"}",
+            "PUT /owner/versions/" + NOTHING + "/approval", "",
+            "PUT /owner/versions/" + NOTHING + "/public-approval", "",
+            "PUT /owner/questions/" + NOTHING + "/accepted", "{\"seen\":\"" + NOTHING + "\"}");
 
     private Secret provenAt(Instant at) {
         return signIn(NOW.plus(TWELVE_HOURS), Optional.of(at));
@@ -38,6 +54,17 @@ class FreshProofTest extends RealPort {
         }
         assertEquals(runs, TestAddresses.RUNS.get());
         assertEquals(200, send("PUT /owner/projects/test/public", bearer(signIn())).status());
+    }
+
+    @Test
+    void theAddressesOfVersionsAndRecordsAskForAProof() throws Exception {
+        for (var request : NAMING_NOTHING.entrySet()) {
+            var without = sendWith(request.getValue(), request.getKey(), JSON, bearer(signIn()));
+            var with = sendWith(request.getValue(), request.getKey(), JSON, bearer(provenAt(NOW)));
+
+            assertEquals("403 fresh-proof-needed", without.status() + " " + codeOf(without), request.getKey());
+            assertEquals(404, with.status(), request.getKey());
+        }
     }
 
     @Test
@@ -78,7 +105,7 @@ class FreshProofTest extends RealPort {
 
     @Test
     void nobodyElseLearnsThatAProofIsNeeded() throws Exception {
-        for (var request : WITH_PROOF) {
+        for (var request : Stream.concat(WITH_PROOF.stream(), NAMING_NOTHING.keySet().stream()).toList()) {
             var refusal = send("GET /unknown");
             assertEquals(refusal, send(request));
             assertEquals(refusal, send(request, bearer(key("test"))));
@@ -89,7 +116,9 @@ class FreshProofTest extends RealPort {
     /** Nobody adds or removes one without a look at this test. */
     @Test
     void theseNeedAProof() {
-        assertEquals(List.of("DELETE /owner/projects/{project}/public", "POST /owner/projects/{project}/keys"),
+        assertEquals(List.of("DELETE /owner/projects/{project}/public", "POST /owner/projects/{project}/keys",
+                "PUT /owner/versions/{version}", "PUT /owner/versions/{version}/approval",
+                "PUT /owner/versions/{version}/public-approval", "PUT /owner/questions/{question}/accepted"),
                 Doors.NEED_PROOF);
     }
 }

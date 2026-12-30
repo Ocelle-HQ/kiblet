@@ -5,6 +5,7 @@ import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.OwnerDesk;
 import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.Refused;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.MethodParameter;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -21,9 +22,12 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 final class Desks implements HandlerMethodArgumentResolver {
 
     private final Kiblet kiblet;
+    private final ObjectProvider<DoorAgain> door;
 
-    Desks(Kiblet kiblet) {
+    /** @param door only when it is needed, because the door is built with this */
+    Desks(Kiblet kiblet, ObjectProvider<DoorAgain> door) {
         this.kiblet = kiblet;
+        this.door = door;
     }
 
     /** Asks for the project only when the key belongs to the one in the address. */
@@ -62,7 +66,7 @@ final class Desks implements HandlerMethodArgumentResolver {
             return asker;
         }
         if (type == OwnerDesk.class && asker instanceof Asker.Owner owner) {
-            return kiblet.forOwner(owner.identity());
+            return kiblet.forOwner(owner.identity(), () -> door.getObject().ask());
         }
         if (type == ProjectDesk.class && asker instanceof Asker.Agent agent) {
             return desk(agent);
