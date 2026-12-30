@@ -23,6 +23,7 @@ import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.Work;
 import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
@@ -88,6 +89,21 @@ public abstract class RandomHistories {
     private static final String STAYED_PUBLIC = "own rule known after a change in public";
     private static final String PRIVATE_AGAIN = "own rule known again after a time in public";
 
+    /** A rule that the project gets and that its work leaves out. */
+    private static final String LEFT_OUT = "rule left out for the work";
+
+    /**
+     * Works whose files match a path of the generator only where the two are equal. No file below {@code docs} is
+     * among them, because a pattern of the generator matches those.
+     */
+    private static final List<Work> WORKS = List.of(
+            new Work(List.of("java"), List.of("src")),
+            new Work(List.of("docs"), List.of("lib/x.c")),
+            new Work(List.of("tests", "java"), List.of()),
+            new Work(List.of(), List.of("lib/x.c", "src")),
+            new Work(List.of("java", "no-such-kind"), List.of("lib/x.c")),
+            new Work(List.of("tests"), List.of("src", "a*")));
+
     private static final Identity READER = new Identity("Reader", Identity.Kind.PERSON);
     private static final ProjectId NOWHERE = new ProjectId("nowhere");
     private static final List<ProjectId> PROJECTS =
@@ -134,7 +150,7 @@ public abstract class RandomHistories {
                         named("refused ", Reason.class.getPermittedSubclasses()),
                         Stream.of(State.values()).map(state -> "state " + state),
                         FIELDS.keySet().stream().map(field -> "only " + field),
-                        Stream.of(STARTED_AFRESH, STAYED_PUBLIC, PRIVATE_AGAIN))
+                        Stream.of(STARTED_AFRESH, STAYED_PUBLIC, PRIVATE_AGAIN, LEFT_OUT))
                 .flatMap(names -> names)
                 .filter(name -> !NOT_BY_RULES.contains(name) && !name.equals(TOO_BIG))
                 .filter(name -> !counts.containsKey(name)).toList();
@@ -222,6 +238,7 @@ public abstract class RandomHistories {
                 for (var project : PROJECTS) {
                     var rules = rules(kiblet, project);
                     assertEquals(model.rulesFor(project), rules, "the rules of " + project);
+                    assertRulesForWork(kiblet, project, rules, numbered.number(), counts);
                     if (project.equals(history.compared())) {
                         seen.add(new Seen(ownReply(history, numbered, reply), rules));
                     }
@@ -267,6 +284,41 @@ public abstract class RandomHistories {
 
     private static Object rules(Kiblet kiblet, ProjectId project) {
         return reply(() -> kiblet.forProject(project, READER).rules());
+    }
+
+    /** {@code rules} is what {@link #rules} gave for the project: its rules, or why it is refused. */
+    private static void assertRulesForWork(Kiblet kiblet, ProjectId id, Object rules, int step,
+            ConcurrentMap<String, Integer> counts) {
+        if (!(rules instanceof List<?> list)) {
+            return;
+        }
+        var desk = kiblet.forProject(id, READER);
+        var all = list.stream().map(GivenRule.class::cast).toList();
+        assertEquals(all, desk.rulesFor(new Work(List.of(), List.of())).rules(), "nothing named, " + id);
+
+        var work = WORKS.get(step % WORKS.size());
+        var known = desk.project().kinds().stream().map(WorkKind::value).collect(toSet());
+        var expected = all.stream().filter(rule -> applies(rule.content(), known, work)).toList();
+        assertEquals(expected, desk.rulesFor(work).rules(), work + " for " + id);
+        if (expected.size() < all.size()) {
+            counts.merge(LEFT_OUT, 1, Integer::sum);
+        }
+    }
+
+    /** Section 2 of the contract, read a second time, for {@link #WORKS} and the paths of the generator. */
+    private static boolean applies(Content content, Set<String> known, Work work) {
+        var kinds = content.kinds().stream().map(WorkKind::value).toList();
+        var namedKinds = known.containsAll(work.kinds()) ? work.kinds() : List.<String>of();
+        var namedFiles = work.files().stream().anyMatch(file -> file.contains("*")) ? List.<String>of()
+                : work.files();
+        if (kinds.isEmpty() && content.paths().isEmpty()) {
+            return true;
+        }
+        var byKind = !kinds.isEmpty() && (namedKinds.isEmpty() || !known.containsAll(kinds)
+                || !Collections.disjoint(kinds, namedKinds));
+        var byFile = !content.paths().isEmpty()
+                && (namedFiles.isEmpty() || !Collections.disjoint(content.paths(), namedFiles));
+        return byKind || byFile;
     }
 
     private static Object reply(Supplier<Object> call) {

@@ -9,6 +9,7 @@ import dev.ocelle.kiblet.core.store.Store;
 import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -84,6 +85,22 @@ public final class ProjectDesk {
      */
     public List<GivenRule> rules() {
         return store.ask(asker, view -> new Sight(existing(view), view.rules()).given());
+    }
+
+    /**
+     * Those of {@link #rules} that apply to the kinds of work and files of this work, in the same order. In doubt a
+     * rule is given. The contract is {@code kitty-specs/kiblet-agents-01MB0V5J/contracts/choosing.md}. The store is
+     * asked once, and the rules are picked after that.
+     *
+     * @throws Refused {@code UnknownProject}
+     */
+    public Applying rulesFor(Work work) {
+        Objects.requireNonNull(work, "work");
+        var gets = store.ask(asker, view -> {
+            var project = existing(view);
+            return new Gets(project.kinds(), new Sight(project, view.rules()).given());
+        });
+        return Applying.of(work, gets.kinds(), gets.rules());
     }
 
     /**
@@ -182,6 +199,9 @@ public final class ProjectDesk {
             return null;
         });
     }
+
+    /** What one question to the store gives {@link #rulesFor}. */
+    private record Gets(Set<WorkKind> kinds, List<GivenRule> rules) {}
 
     private Proposal propose(BiFunction<Project, ProjectChanges, Act.Proposed> decide) {
         return store.change(asker, changes -> {

@@ -22,6 +22,7 @@ import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.SourceChanges;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -58,6 +59,7 @@ class OneCallTest {
         assertCalls("1 asks, 0 changes", owner::history);
         assertCalls("1 asks, 0 changes", apple::project);
         assertCalls("1 asks, 0 changes", apple::rules);
+        assertCalls("1 asks, 0 changes", () -> apple.rulesFor(new Work(List.of("build"), List.of("src/a.txt"))));
         assertCalls("1 asks, 0 changes", kiblet::checkStore);
         assertCalls("1 asks, 0 changes", owner::sources);
         assertCalls("1 asks, 0 changes", apple::reports);
