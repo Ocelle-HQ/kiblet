@@ -33,7 +33,8 @@ class TextRulesTest {
 
     @ParameterizedTest
     @ValueSource(ints = {0x00, 0x08, 0x0B, 0x0C, 0x1F, 0x7F, 0x85, 0x9F, 0x2028, 0x2029, 0xFFF9, 0xFFFA, 0xFFFB,
-            0xD800, 0xDFFF, 0x00AD, 0x180E, 0x200B, 0x202E, 0x3164, 0xFEFF, 0xE0001, 0x13430, 0x1343F, 0xFFFE, 0xFFFF})
+            0xD800, 0xDFFF, 0x00AD, 0x180E, 0x200B, 0x202E, 0x3164, 0xFEFF, 0xE0001, 0x13430, 0x1343F, 0xFFFE, 0xFFFF,
+            0xFDD0, 0xFDEF, 0x1FFFE, 0x1FFFF, 0x10FFFE, 0x10FFFF})
     void refusesACharacterThatAPersonCannotSee(int codePoint) {
         var text = "ab" + Character.toString(codePoint) + "c";
 
@@ -42,7 +43,7 @@ class TextRulesTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"a\tb", "a\nb", "a\r\nb", "a\u200Cb", "a\u200Db", "\u2764\uFE0E", "\u2764\uFE0F",
-            "\uD83D\uDE00", "\u00e4 \u4e2d", "\uD80C\uDC00\uD80D\uDC2F\uD80D\uDC40", "\uFFFD"})
+            "\uD83D\uDE00", "\u00e4 \u4e2d", "\uD80C\uDC00\uD80D\uDC2F\uD80D\uDC40", "\uFFFD", "\uFDCF\uFDF0"})
     void acceptsWhatAPersonSees(String text) {
         assertDoesNotThrow(() -> TextRules.check(content(text)));
     }

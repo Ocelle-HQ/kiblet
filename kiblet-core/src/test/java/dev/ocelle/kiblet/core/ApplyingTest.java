@@ -98,7 +98,8 @@ class ApplyingTest {
                 "src/A.java#L42", "src/A.java#L42-L50", "src/A.java:42,50", "src/a:42.java", "src/1:2.c",
                 "src/A.java:L42", "src/A.java:foo", "src/A.java::foo", "src/A.java:", "src/A.java#42",
                 "src/A.java#l42", "src/A.java(42)", "src/A.java(42:7)", "src/A.java(42-50)", "src/A.java[42]",
-                "src/A.java(42)/");
+                "src/A.java(42)/", "src/A.java(L42)", "src/A.java[L42]", "src/A.java(l42-L50)", "src/A.java#main",
+                "src/A.java#section-2", "src/A.java#", "src/A.java#main/");
 
         for (var file : bad) {
             assertApplying(NONE, List.of(file), Optional.empty(), unusable(1, file), "java");
@@ -109,7 +110,8 @@ class ApplyingTest {
     void aFileWithSomethingAroundItOrBeforeItCannotBeUsed() {
         rule("java", "", "src/*.java");
         var bad = List.of("@src/A.java", "\"src/A.java\"", "'src/A.java'", "`src/A.java`", "'src/A.java",
-                "src/A.java'", "file:src/A.java");
+                "src/A.java'", "file:src/A.java", "<src/A.java>", "\u2018src/A.java\u2019", "\u201Csrc/A.java\u201D",
+                "(src/A.java)", "[src/A.java]", "(A.java)", "(src/(x)/[y]/A.java)", "(src/)");
 
         for (var file : bad) {
             assertApplying(NONE, List.of(file), Optional.empty(), unusable(1, file), "java");
@@ -124,6 +126,8 @@ class ApplyingTest {
                 "src/A.java, docs/a.md", "src/A.java,\u00A0docs/a.md", "src/A.java,docs/a.md", "src/A.java;docs/a.md",
                 "src/A.java docs/a.md", "src/A.java\u00A0docs/a.md", "src/A.java\u3000docs/a.md", "My Docs/a.md",
                 "src/A.java|docs/a.md", "src/A.java:docs/a.md",
+                "src/A.java\u3001docs/a.md", "src/A.java\uFF0Cdocs/a.md", "src/A.java\uFF1Bdocs/a.md",
+                "src/A.java\uFF1Adocs/a.md",
                 "src/A.java\u200B", "src/A.java\u200D",
                 "src/A.java\uFE0F", "src/A\u200Cb.java",
                 // These draw nothing, although Unicode calls them neither space nor ignorable.
@@ -140,7 +144,9 @@ class ApplyingTest {
 
         for (var file : List.of("src/42", "42", "src/C#/Lines.cs", "src/L42", "L42", "#L", "4#L/2", "src/#a",
                 "src/(42)/a.c", "src/f(x)", "src/()", "it's/a.c", "app/(group)/[id]/page.tsx",
-                "packages/@scope/x.ts")) {
+                "packages/@scope/x.ts", "C#/A.cs", "src/C#", "src/#a", "a#b", "src/a#b/c.ts", "src/a#b.c",
+                "(group)/page.tsx", "(group)", "(group)/", "(group)/[id]", "(group)/(sub)/", "[id]/page.tsx",
+                "src/f(L)", "it\u2019s/a.c")) {
             assertApplying(NONE, List.of(file, "src/A.java"), Optional.empty(), Optional.empty(), "java");
         }
     }

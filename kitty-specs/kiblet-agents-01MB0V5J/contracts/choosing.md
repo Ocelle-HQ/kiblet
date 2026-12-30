@@ -19,13 +19,13 @@ This is core code, without knowledge of MCP. Every row of the tables is a test.
 | Not in a usable file | Because |
 |---|---|
 | `\`, `*`, `?`, `{`, a part `...` | It means a pattern, and comparing two patterns could hide a rule. |
-| `~` at its beginning, `:` (`C:/a`, `file:a`, an address) | It is a place on a computer or elsewhere, not in the repository. That `/a` is one shows as an empty part. |
-| `:`, `#` or `#L` or `#l` before a digit, and digits, commas, colons or hyphens in `( )` or `[ ]` at its end | It names a place in a file: `A.java:42`, `A.java:foo`, `A.java#L42`, `A.java(42)`. |
-| white space, a line end, `,`, `;`, `:`, `\|` | It can be several files in one entry. |
-| `"` or a backtick anywhere, `'` at its beginning or end, `@` at its beginning | It stands around or before a file. |
+| `~` at its beginning, `:` or its wide form (`C:/a`, `file:a`, an address) | It is a place on a computer or elsewhere, not in the repository. That `/a` is one shows as an empty part. |
+| `:`; `#`, `#L` or `#l` before a digit; `#` after a `.` in its last part; a line number in `( )` or `[ ]` at its end | It names a place in a file: `A.java:foo`, `A.java#L42`, `guide.md#limits`, `A.java(42)`, `A.java[L42]`. |
+| white space, a line end, `,`, `;`, `:`, their wide forms and `、`, `\|` | It can be several files in one entry. |
+| `<`, `>`, `"`, a curly double quote or a backtick anywhere; `'` or a curly one at its beginning or end; `@` at its beginning; `( )` or `[ ]` around all of it, with a `/` or `.` in it | It stands around or before a file. |
 | a character that nobody sees | It can stand at the end of a name. |
 
-A pattern for `*.java` would miss such an entry without a word, and Kiblet cannot tell it from a file with this name. So a file that really has one of these in its name (`src/a:b.java`, `src/#42`) gives a notice and every rule, never a rule less. Names that frameworks use stay usable: `app/(group)/[id]/page.tsx`, `packages/@scope/x.ts`. One `/` at the end is allowed and says that it is a folder.
+A pattern for `*.java` would miss such an entry without a word, and Kiblet cannot tell it from a file with this name. So a file that really has one of these in its name (`src/a:b.java`, `src/#42`) gives a notice and every rule, never a rule less. Names that frameworks use stay usable: `app/(group)/[id]/page.tsx`, `packages/@scope/x.ts`, `(group)/page.tsx`, `C#/A.cs`. One `/` at the end is allowed and says that it is a folder.
 
 The answer shows the first three entries that cannot be used, unknown kinds too, up to 200 characters of each, and how many there are.
 
@@ -49,15 +49,13 @@ Judged at one moment: the project's kinds and the rules come from one question t
 
 Both are split at `/`. The pattern can hold everything that the core accepts in a path of a rule; Kiblet never refuses or changes one because of matching. In doubt it matches.
 
-First the pattern is looked at as written. It matches every file if it can mean something else than one path, for the same reasons as in section 1. The signs are the same as there:
+First the pattern is looked at as written. It matches every file if it can mean something else than one path, for the same reasons and by the same signs as in section 1, also when they are in brackets. Only these differ:
 
-- a comma that is not between `{` and `}`; or white space, a line end, `;`, `|` or `:` anywhere, also in brackets: it can be several patterns in one entry;
-- `"` or a backtick anywhere, `'` at its beginning or end, `@` at its beginning: it stands around or before a pattern;
-- `#`, `#L` or `#l` before a digit: it names a place in a file;
-- a character that nobody sees;
-- a part that is exactly `...`: in Go it stands for everything below.
+- `\`, `*`, `?` and `{` are what patterns are made of.
+- A comma between `{` and `}` is a choice.
+- Brackets at the end, such as `[0-9]`, or around all of it are read by rules 6 and 7.
 
-So `My Docs/**` and `@(a|b)/x.ts` give more rules, never fewer. `|` was part of rule 7 before, and then hid `lib/**` in `src/**|lib/**`. Digits in brackets at the end, such as `[0-9]`, are not among the signs here, because rule 6 reads them. If the patterns of one rule have together more than 4,000 characters, the rule matches every file.
+So `My Docs/**` and `@(a|b)/x.ts` give more rules, never fewer. `|` was part of rule 7 before, and then hid `lib/**` in `src/**|lib/**`. If the patterns of one rule have together more than 4,000 characters, the rule matches every file.
 
 1. `**` as a whole part stands for any number of parts, also none. `*` inside a part stands for any characters of that part. A part that holds `**` and more counts as `**`, also if rule 6 fits it.
 2. A pattern with one part matches at any depth: `*.java` is `**/*.java`.
@@ -96,6 +94,9 @@ So `My Docs/**` and `@(a|b)/x.ts` give more rules, never fewer. `|` was part of 
 | `@src/**` | `src/a.c` | yes | around |
 | `file:src/**` | `src/a.c` | yes | around |
 | `src/A.java#L42` | `src/A.java` | yes | place |
+| `docs/guide.md#limits` | `docs/guide.md` | yes | place |
+| `~/src/**` | `src/a.c` | yes | around |
+| `<src/**>` | `src/a.c` | yes | around |
 | `packages/@scope/**` | `packages/other/x.ts` | no | 1 |
 | `app/(group)/**` | `lib/x.ts` | no | 6 |
 | `app/[id]/**` | `lib/x.ts` | no | 6 |

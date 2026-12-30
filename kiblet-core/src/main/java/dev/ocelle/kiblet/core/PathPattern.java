@@ -21,6 +21,10 @@ final class PathPattern {
     private static final String ANY_BELOW_IN_GO = "...";
     /** As in {@code A.java#L42} and {@code A.java#42}. */
     private static final Pattern LINE = Pattern.compile("#[lL]?\\d");
+    /** The last ones are the curly double quotes, and the wide forms of the comma, the semicolon and the colon. */
+    private static final String UNCLEAR = ";|:<>\"`\u201C\u201D\u3001\uFF0C\uFF1B\uFF1A";
+    /** An apostrophe can be inside a name. */
+    private static final String SINGLE_QUOTES = "'\u2018\u2019";
     private static final String ANY_ONE = "*";
     private static final List<String> EVERY_FILE = List.of(ANY_DEPTH);
 
@@ -82,11 +86,19 @@ final class PathPattern {
      * end. A colon also comes before a place in a file, and in {@code C:/a} and an address.
      */
     static boolean isUnclear(String entry) {
-        return entry.codePoints().anyMatch(character -> ";|:\"`".indexOf(character) >= 0
+        return entry.codePoints().anyMatch(character -> UNCLEAR.indexOf(character) >= 0
                         || TextRules.isInvisible(character))
-                || entry.startsWith("@") || entry.startsWith("'") || entry.endsWith("'")
-                || LINE.matcher(entry).find()
+                || !entry.isEmpty() && ("~@" + SINGLE_QUOTES).indexOf(entry.charAt(0)) >= 0
+                || !entry.isEmpty() && SINGLE_QUOTES.indexOf(entry.charAt(entry.length() - 1)) >= 0
+                || LINE.matcher(entry).find() || hasAnchor(entry)
                 || List.of(entry.split("/")).contains(ANY_BELOW_IN_GO);
+    }
+
+    /** As in {@code guide.md#limits}, but not in {@code C#} or {@code a#b.c}: there no {@code .} is before it. */
+    private static boolean hasAnchor(String entry) {
+        var name = entry.substring(entry.lastIndexOf('/') + 1);
+        var dot = name.indexOf('.');
+        return dot >= 0 && name.lastIndexOf('#') > dot;
     }
 
     /** A comma is between braces only if both braces are there. */

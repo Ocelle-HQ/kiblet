@@ -27,8 +27,8 @@ public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Op
     private static final int MAX_FILES = 200;
     private static final int MAX_FILE_CHARACTERS = 1_000;
     private static final int MAX_PARTS = 50;
-    /** A place in a file, as in {@code A.java(42)}. In a pattern, {@code [0-9]} means something else. */
-    private static final Pattern PLACE = Pattern.compile("[(\\[][\\d,:-]+[)\\]]$");
+    /** As in {@code A.java(42)} and {@code A.java[L42]}. In a pattern, {@code [0-9]} means something else. */
+    private static final Pattern PLACE = Pattern.compile("[(\\[][lL]?\\d[\\dlL-]*[)\\]]$");
     private static final int SHOWN = 3;
     private static final int SHOWN_CHARACTERS = 200;
 
@@ -91,14 +91,31 @@ public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Op
     }
 
     private static boolean isUsable(String file) {
-        if (file.codePointCount(0, file.length()) > MAX_FILE_CHARACTERS || isPattern(file) || file.startsWith("~")
+        if (file.codePointCount(0, file.length()) > MAX_FILE_CHARACTERS || isPattern(file)
                 || file.indexOf(',') >= 0) {
             return false;
         }
         var path = file.endsWith("/") ? file.substring(0, file.length() - 1) : file;
         // A pattern for *.java would miss such an entry.
-        return !PathPattern.isUnclear(path) && !PLACE.matcher(path).find()
+        return !PathPattern.isUnclear(path) && !PLACE.matcher(path).find() && !isInBrackets(path)
                 && path.split("/", -1).length <= MAX_PARTS && isPathOfARule(path);
+    }
+
+    /** As a whole, as in {@code (src/A.java)}. A folder can be {@code (group)}, so only with a / or . in it. */
+    private static boolean isInBrackets(String path) {
+        var open = 0;
+        for (var index = 0; index < path.length(); index++) {
+            var character = path.charAt(index);
+            if (character == '(' || character == '[') {
+                open++;
+            } else if (character == ')' || character == ']') {
+                open--;
+            }
+            if (open == 0) {
+                return index > 0 && index == path.length() - 1 && (path.contains("/") || path.contains("."));
+            }
+        }
+        return false;
     }
 
     /** Comparing two patterns could hide a rule. A {@code \} is no separator of parts here. */

@@ -71,7 +71,7 @@ The agent can say what kind of work it does and which files it touches. A kind i
 | some paths | if one file fits, or it named no file |
 | kinds and paths | if one of the two rows above says so |
 
-**In doubt it gets the rule.** An unknown kind, or a file that Kiblet cannot use, never hides a rule: the agent then gets the rules of all kinds or of all paths, and a notice. This is also so for a file with a space, `,`, `;`, `:` or `|` in its name, with quotes around it or with a line number, because Kiblet cannot tell which file or files are meant.
+**In doubt it gets the rule.** An unknown kind, or a file that Kiblet cannot use, never hides a rule: the agent then gets the rules of all kinds or of all paths, and a notice. This is also so for a file with a space, `,` or `:` in its name, with quotes around it, with a line number or an anchor (`guide.md#limits`), or similar, because Kiblet cannot tell which file or files are meant.
 
 A path in a rule can be a pattern. `*` stands for anything in one name, `**` for any number of folders.
 
@@ -84,7 +84,7 @@ A path in a rule can be a pattern. `*` stands for anything in one name, `**` for
 
 Capital and small letters are the same. Tools read `?`, `[ ]`, `{ }` and `!` in different ways, so a pattern with one of them can fit more files than you expect, never fewer.
 
-**Write one pattern in each entry.** A pattern with a space, a line end, `;`, `|`, `:`, or a comma outside `{ }` can be several patterns, so it fits every file. So `My Docs/**` fits every file too. The same holds for a pattern with quotes around it, with `@` before it, with a line number such as `#L42`, or with a part `...`, as in `src/...`.
+**Write one pattern in each entry.** A pattern with a space, a line end, `;`, a comma outside `{ }`, or similar can be several patterns, so it fits every file. So `My Docs/**` fits every file too. The same holds for a pattern with quotes around it, with `@` or `~` before it, with a line number or an anchor, or with a part `...`, as in `src/...`.
 
 A rule has the priority P0 or P2. This is only an order: P0 comes first, and the agent must follow both.
 

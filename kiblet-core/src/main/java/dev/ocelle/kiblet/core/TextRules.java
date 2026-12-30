@@ -128,12 +128,17 @@ public final class TextRules {
         return switch (codePoint) {
             // Tab and line feed; the joiners and two variation selectors, which scripts and emoji need.
             case '\t', '\n', 0x200C, 0x200D, 0xFE0E, 0xFE0F -> false;
-            // The last two are noncharacters, which never stand for anything.
-            case 0x2028, 0x2029, 0xFFF9, 0xFFFA, 0xFFFB, 0xFFFE, 0xFFFF -> true;
+            case 0x2028, 0x2029, 0xFFF9, 0xFFFA, 0xFFFB -> true;
             // A surrogate is a code point of its own only when it has no partner.
             default -> Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.SURROGATE
-                    || isDefaultIgnorable(codePoint) || isHieroglyphControl(codePoint);
+                    || isDefaultIgnorable(codePoint) || isHieroglyphControl(codePoint)
+                    || isNoncharacter(codePoint);
         };
+    }
+
+    /** The 66 code points that Unicode never gives a meaning. */
+    private static boolean isNoncharacter(int codePoint) {
+        return codePoint >= 0xFDD0 && codePoint <= 0xFDEF || (codePoint & 0xFFFE) == 0xFFFE;
     }
 
     /** They arrange Egyptian hieroglyphs. A program can show nothing for them. */

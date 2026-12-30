@@ -3,6 +3,7 @@ package dev.ocelle.kiblet.server.agents;
 
 import static java.util.stream.Collectors.joining;
 
+import dev.ocelle.kiblet.core.Applying;
 import dev.ocelle.kiblet.core.Applying.NotNamed;
 import dev.ocelle.kiblet.core.GivenRule;
 import dev.ocelle.kiblet.core.Link;
@@ -45,7 +46,8 @@ final class RuleTools {
                     case 1 -> "1 approved rule applies. Follow it.";
                     default -> count + " approved rules apply. Follow them.";
                 }),
-                named(work).map(named -> "This is for the " + named + " that you named. Ask again for others."),
+                used(work, applying).map(used -> "This is for the " + used
+                        + " that you named. Ask again for others."),
                 Stream.of("Kinds of work here: "
                         + (applying.kinds().isEmpty() ? "none" : sorted(applying.kinds())) + "."),
                 applying.kindsNotNamed().stream().map(RuleTools::kindsNotUsed),
@@ -56,9 +58,9 @@ final class RuleTools {
     }
 
     /** Said also when no rule applies, so that it says nothing about rules that are left out. */
-    private static Stream<String> named(Work work) {
-        var kinds = Stream.of("kinds").filter(_ -> !work.kinds().isEmpty());
-        var files = Stream.of("files").filter(_ -> !work.files().isEmpty());
+    private static Stream<String> used(Work work, Applying applying) {
+        var kinds = Stream.of("kinds").filter(_ -> !work.kinds().isEmpty() && applying.kindsNotNamed().isEmpty());
+        var files = Stream.of("files").filter(_ -> !work.files().isEmpty() && applying.filesNotNamed().isEmpty());
         return Stream.concat(kinds, files).reduce((one, other) -> one + " and " + other).stream();
     }
 
@@ -75,11 +77,11 @@ final class RuleTools {
             case NotNamed.TooMany(var limit) -> "You sent more than " + limit + ".";
             case NotNamed.Unusable(var first, var count) -> "Kiblet cannot use " + count + " of them. Write one file "
                     + "in each entry, from the root of the repository, with / between folders and without a line "
-                    + "number, such as src/app/Main.java. It cannot have \\, *, ?, {, |, :, .., ... or invisible "
-                    + "characters, no quotes around it and no @ before it, and at most 50 parts and 1000 "
-                    + "characters. Nor can it have white space, a line end, a comma or a semicolon: Kiblet cannot "
-                    + "tell such an entry from several files, so no rule is missing because of it. "
-                    + asSent(first, count);
+                    + "number or an anchor, such as src/app/Main.java. It cannot have \\, *, ?, {, |, :, <, >, .., "
+                    + "... or invisible characters, no quotes or brackets around it and no @ or ~ before it, and at "
+                    + "most 50 parts and 1000 characters. Nor can it have white space, a line end, a comma "
+                    + "or a semicolon: Kiblet cannot tell such an entry from several files, so no rule is missing "
+                    + "because of it. " + asSent(first, count);
         };
     }
 
