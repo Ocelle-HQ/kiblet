@@ -4,7 +4,7 @@ This page tells you where Kiblet keeps its data, how to make a backup and bring 
 
 You need Java 25 and the file `kiblet-server.jar`. `./gradlew verify` builds it into `kiblet-server/build/libs/`. Run the commands on this page as the same user that runs the server: nobody else can read Kiblet's files.
 
-You can run Kiblet, sign in, make projects and keys, back it up and restore it. It can follow your decision records: see [Sources](sources.md). [Agents](agents.md) can ask for approved rules and propose new ones. **There is no way yet to approve a rule from outside the program**, so every proposal waits.
+You can run Kiblet, sign in, make projects and keys, back it up and restore it. It can follow your decision records: see [Sources](sources.md). [Agents](agents.md) can ask for approved rules and propose new ones. You approve and write rules with [an app of the owner](approving-app.md).
 
 ## Where the data is
 
@@ -181,7 +181,7 @@ Hundreds of waiting calls can also make a stop of the server take a little longe
 
 Proposals for all projects make each call of every project a little slower, also when they wait, were rejected or have ended. 200 of the longest add about 0.12 seconds to each call, or 0.3 seconds if the text is not in Latin letters. We measured this on a busy computer. They stay until a later version of Kiblet can remove them.
 
-So what one project has stored and is not approved is [limited](agents.md#limits) to 5,000,000 characters, which is 125 of the longest. That is up to 10 MB of the server's memory for each such project. We filled ten projects with text that is not in Latin letters: a server with 256 MB of memory (`-Xmx256m`) started in 5 seconds, and each call took about 2 seconds, or up to 18 when eight came at once. That took most of its memory, so with more such projects give it more. The limit does not count approved rules or what the owner proposes, and it is for each project, not for the whole server. A project that you make public starts again at nothing.
+So what one project has stored and is not approved is [limited](agents.md#limits) to 5,000,000 characters, which is 125 of the longest. That is up to 10 MB of the server's memory for each such project. We filled ten projects with text that is not in Latin letters: a server with 256 MB of memory (`-Xmx256m`) started in 5 seconds, and each call took about 2 seconds, or up to 18 when eight came at once. That took most of its memory, so with more such projects give it more. Your approving app waits too: one new rule took about 2 seconds, and up to 24 when eight came at once. With 14 such projects the same server had too little memory to store a new rule and answered 503. The limit does not count approved rules or what the owner proposes, and it is for each project, not for the whole server. A project that you make public starts again at nothing.
 
 A key has a [limit](agents.md#limits) for proposals. Kiblet counts with the clock of the computer. If a key is at its limit and you then set the clock far back, the key stays there until the time that the refusal names, or until you restart Kiblet.
 
