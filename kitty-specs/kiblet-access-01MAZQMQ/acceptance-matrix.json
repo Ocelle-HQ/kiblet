@@ -1,0 +1,299 @@
+{
+  "mission_slug": "kiblet-access-01MAZQMQ",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AccessCommandsTest.theOwnerAccountIsMade, aSecondOwnerIsRefused; AccessCrashTest.ofFourProcessesThatClaimAtTheSameMomentOneMakesTheAccount; DoorsArchitectureTest.onlyTheCommandsMakeTheOwner; AccessStoreContract",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:57:35.675652+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AccessCommandsTest.withoutATerminalNothingIsAsked, aPasswordIsNoArgument, twoDifferentPasswordsAreRefused; AccessPackagedJarTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:57:39.019759+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AccessCommandsTest.aNewPasswordEndsAllSignInsAndKeepsKeys, anotherAccountOfTheComputerIsRefused; SignInTest.aPasswordThatWasChangedMeanwhileIsWrong; HeldTest.aSignInThatEndsWhileTheStoreIsHeldMakesNoKey",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:57:42.304822+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AccessConfigurationTest.theLogNamesTheFileAndSaysHowToMakeTheOwner; AccessPackagedJarTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:57:45.598623+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "SignInTest.aSignInWorksForTwelveHoursAndUseDoesNotMakeItLonger, theNameOfTheAppHasTheRulesOfTheOwnersName",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:57:48.591296+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "SignInTest.theListHoldsWhatWorksTheNewestFirst, aSignInCanEndOthersAndItself",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:57:51.648482+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "FreshProofTest.aProofCountsForLessThanTenMinutes, usingAProofDoesNotMakeItLonger, theProofOfAnotherSignInDoesNotCount, aProofEndsWithItsSignIn",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:57:54.601203+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "FreshProofTest.theseNeedAProof; KeyAddressesTest.makingAKeyNeedsAFreshProof; FreshProofAtRealAddressesTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:57:57.788089+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WaitsTest.the5thWrongOneBeginsAWaitThatDoublesUpTo15Minutes; LockOutTest.whoGuessesForADayDoesNotKeepAKnownAppOut, whoGuessesProofsMakesOnlyThatSignInWait",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:00.848236+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WaitsTest.twoChecksForAddressesAndTwoForSignInsRunAtOnce; LockOutTest.aFloodThatKeepsTheOpenChecksBusyDoesNotReachAKnownApp",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:03.949085+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "ProjectAddressesTest.aNewProjectIsPrivateAndInTheList, anOldKeyDoesNotOpenANewProjectWithTheSameIdentifier, aFormThatWasOpenedEarlierDoesNotChangeWhetherItIsPublic",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:07.133685+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "KeyAddressesTest.theKeyIsInOneAnswerOnly, theEndMustBeLaterThanNow, aKeyWorksOnItsProjectOnlyAndNotFromItsEndOn",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:10.300962+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "KeyAddressesTest.aWithdrawnKeyIsRefusedAtOnceAndStaysInTheList, theNewestKeyComesFirstAndThenByIdentifier; HeldTest.aKeyCanBeWithdrawnOrEnd",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:13.318904+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AgentAddressTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:16.272103+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "DesksTest.theHistoryNamesTheKeyWithItsIdentifier, anAddressGetsTheDeskOfItsVisitor; DoorsArchitectureTest.anAddressGetsADeskAndNeverKiblet",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:19.344797+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "EveryAddressTest.everyAddressStandsBehindItsDoor, aMistakeIsNoticed",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:22.042794+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Verify FR-017 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "OneRefusalTest.everyWrongSecretIsRefusedEverywhere",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:25.057434+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "Verify FR-018 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "EveryAddressTest.everyAddressStandsBehindItsDoor",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:28.124887+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-019",
+      "description": "Verify FR-019 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "OriginsTest; AccessConfigurationTest.aWrongOriginStopsTheStart. By hand in the landing review: a real browser",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:30.950057+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-020",
+      "description": "Verify FR-020 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "OneRefusalTest; SecretsTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:33.992946+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-021",
+      "description": "Verify FR-021 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "NoReadableSecretTest.noSecretCanBeRead",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:37.044112+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-022",
+      "description": "Verify FR-022 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AccessPackagedJarTest.anOwnerIsMadeAndARestoreBringsNothingBack; NoReadableSecretTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:40.221225+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-023",
+      "description": "Verify FR-023 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "OpenApiMatchesServerTest; OwnerClientTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:43.356480+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-024",
+      "description": "Verify FR-024 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "OpenApiCheckTest.aHarmfulChangeIsRed, aHarmlessChangePasses. Not proven: the choice of the branch to compare with has no test",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:46.315379+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-025",
+      "description": "Verify FR-025 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "OpenApiMatchesServerTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:49.744070+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-026",
+      "description": "Verify FR-026 is satisfied",
+      "proof_type": "code_review",
+      "evidence": "docs/access.md, followed step by step by two reviewers; nginx and Caddy with a certificate of their own; the container commands in the landing review. Not proven: systemd, Caddy fetching its certificate",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:52.842052+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-027",
+      "description": "Verify FR-027 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "ProxyTest.onlyANamedSenderIsBelieved, theLastAddressThatIsNoNamedProxyCounts; LockOutTest.aVisitorBehindTheProxyCannotChooseItsPlace. Not proven: IPv6 over real connections",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:55.771718+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-028",
+      "description": "Verify FR-028 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AccessFileTest; AdapterJarTest.theNamedAdapterIsUsedAlsoWhenAVirtualThreadOfItDies; AccessConfigurationTest.aRefusedRulesDatabaseMakesNoAccessFile; AccessCommandsTest.theSettingNamesAnotherFile, aForeignOrNewerFileIsRefused",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:58:58.764028+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-029",
+      "description": "Verify FR-029 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "StoreHealthTest; KibletTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-29T21:59:02.004372+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}
