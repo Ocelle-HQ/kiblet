@@ -46,6 +46,8 @@ A second source is `kiblet.sources[1]`, and so on.
 
 Environment variables work too, for example `KIBLET_SOURCES_0_NAME`, `KIBLET_SOURCES_0_KEY_FILE` and `KIBLET_SOURCECOPIES`. Set each setting in one spelling only: `KIBLET_SOURCES_0_KEY_FILE` cannot replace a `key-file` from a file, because Kiblet sees the same setting under two spellings and does not start. The same holds for `public-projects`.
 
+With `public-projects`, agents of public projects can see the address of the source in the link of a record, so a path on your server or the name of a host, unless you set `links`.
+
 **A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again.
 
 ## Keys and the branch

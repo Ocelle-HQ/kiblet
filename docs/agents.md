@@ -8,6 +8,11 @@ If an agent runs on the same computer and under the same account as Kiblet, it c
 
 You need a running Kiblet, a project and a key. [Who may use Kiblet](access.md) shows how to get them. The examples here use the project `demo` and a Kiblet on your own computer.
 
+**Connecting has two parts, and you need both:**
+
+1. Connect the agent, as shown next.
+2. [Put a short text into the instructions of your team](#needed-tell-the-agent-to-ask). Without it, an agent can work without any rule and not tell you.
+
 ## Claude Code on your computer
 
 Go to the folder of your code. Run this line alone, paste the key and press Enter. The key does not show:
@@ -23,7 +28,9 @@ claude mcp add --transport http kiblet http://127.0.0.1:8080/agents/demo/mcp --h
   unset KEY; claude mcp list
 ```
 
-The last command must say `kiblet: ... Connected`. If it does not:
+The last command must say `kiblet: ... Connected`. **You are not done yet:** now [tell the agent to ask](#needed-tell-the-agent-to-ask).
+
+If it does not say so:
 
 | It says | What to do |
 |---|---|
@@ -31,14 +38,16 @@ The last command must say `kiblet: ... Connected`. If it does not:
 | `ECONNREFUSED`, or that it is unable to connect | Kiblet does not run, or has another address. |
 | `self signed certificate` | Kiblet has a [certificate of its own](access.md#your-own-computer-with-agents-on-it). Write `https` in the address, and run `export NODE_EXTRA_CA_CERTS=/opt/kiblet/kiblet.crt` in the terminal before you start `claude`. |
 
+Before you try again, run `claude mcp remove kiblet -s local`. Otherwise Claude Code says that `kiblet` already exists, and keeps the old address and key.
+
 - **The key is now in `~/.claude.json`, in readable form.** Every program under your computer account can read it, and use Kiblet as this agent. It is not in the folder of your code. While `claude mcp add` runs, other programs can also see it in the list of running programs.
 - This holds for one folder. Do the same in the folder of each project, with the key of that project.
-- For a new key, run `claude mcp remove kiblet` first, then the lines above.
+- For a new key, run `claude mcp remove kiblet -s local` first, then the lines above.
 - Claude Code asks you before it uses a tool. `get_rules`, `waiting_records` and `get_proposals` only read. `propose_rule` and `record_done` change something.
 
 **Another agent tool** needs three things: the kind of connection "HTTP" (also called "streamable HTTP"), the address `http://127.0.0.1:8080/agents/demo/mcp`, and the header `Authorization` with the value `Bearer`, a space and the key.
 
-## Tell the agent to ask
+## Needed: tell the agent to ask
 
 Kiblet tells each agent at the start when to ask for rules. Kiblet does not change the settings or files of your agent. So put this into the instructions of your team, such as `CLAUDE.md` or `AGENTS.md`:
 
@@ -46,10 +55,10 @@ Kiblet tells each agent at the start when to ask for rules. Kiblet does not chan
 Kiblet holds the approved rules of this project.
 
 - Before you plan or change anything, call `get_rules` of Kiblet. Call it again when you know which files you will touch. Follow every rule that it gives.
-- If the tools of Kiblet are missing or do not answer, stop and tell me. Do not work without the rules.
+- If the tools of Kiblet are missing, still give an error after a second try, or do not give you all parts of the answer, stop and tell me. Do not work without the rules.
 ```
 
-**Do not leave out the second point.** We tried a wrong key once with this text and once without it. With it, Claude Code stopped and said so. Without it, it did the work without any rule and did not mention that. The text is only an instruction: an agent can still miss it.
+**Do not leave out the second point.** We tried a wrong key once with a shorter form of this text and once without it. With it, Claude Code stopped and said so. Without it, it did the work without any rule and did not mention that. The text is only an instruction: an agent can still miss it.
 
 ## Which rules an agent gets
 
@@ -58,11 +67,11 @@ The agent can say what kind of work it does and which files it touches. A kind i
 | The rule is for | The agent gets it |
 |---|---|
 | nothing special | always |
-| some kinds | if one kind is the same, or it named no kind |
+| some kinds | if one kind is the same, or it named no kind, or the rule names a kind that this project does not have |
 | some paths | if one file fits, or it named no file |
 | kinds and paths | if one of the two rows above says so |
 
-**In doubt it gets the rule.** An unknown kind, or a file that Kiblet cannot use, never hides a rule: the agent then gets the rules of all kinds or of all paths, and a notice. This is also so for a file with a space, a comma or a semicolon in its name, because Kiblet cannot tell it from several files.
+**In doubt it gets the rule.** An unknown kind, or a file that Kiblet cannot use, never hides a rule: the agent then gets the rules of all kinds or of all paths, and a notice. This is also so for a file with a space, `,`, `;`, `:` or `|` in its name, with quotes around it or with a line number, because Kiblet cannot tell which file or files are meant.
 
 A path in a rule can be a pattern. `*` stands for anything in one name, `**` for any number of folders.
 
@@ -74,6 +83,10 @@ A path in a rule can be a pattern. `*` stands for anything in one name, `**` for
 | `docs` | everything in a folder or file `docs`, wherever it is | `src/Shop.java` |
 
 Capital and small letters are the same. Tools read `?`, `[ ]`, `{ }` and `!` in different ways, so a pattern with one of them can fit more files than you expect, never fewer.
+
+**Write one pattern in each entry.** A pattern with a space, a line end, `;`, `|`, `:`, or a comma outside `{ }` can be several patterns, so it fits every file. So `My Docs/**` fits every file too. The same holds for a pattern with quotes around it, with `@` before it, with a line number such as `#L42`, or with a part `...`, as in `src/...`.
+
+A rule has the priority P0 or P2. This is only an order: P0 comes first, and the agent must follow both.
 
 A long answer comes in parts, and each part tells the agent how to get the next one.
 
@@ -111,9 +124,10 @@ If an agent sends the same proposal again, Kiblet stores nothing and tells it th
 
 - One key can store 200 proposals in 24 hours, and 5 new versions of one rule. A restart of Kiblet forgets the count. [Running Kiblet](operating.md#many-agents-at-once) says what a wrong clock does.
 - A proposal has at most 40,000 characters in all, and its text and its reason at most 10,000 each.
-- One question for rules can name 50 kinds and 200 files. With more, the agent gets every rule, and a notice.
+- One question for rules can name 50 kinds and 200 files. With more kinds, no rule is left out because of its kinds. With more files, none is left out because of its paths. A notice says so.
 - At most four calls of one project run at the same time, those of all its agents together. The next ones wait. After 10 seconds without a turn, the agent is told that Kiblet is busy: nothing was done, and it got no rules. It should try again in a minute.
 - A call with more than 50,000 characters or 1,000 values is refused, and the answer says what to leave out.
+- A call of more than 262,144 bytes gets only the error 400, without an explanation for the agent. Send less, for example fewer files or a shorter text.
 
 ## What cannot connect
 
@@ -145,7 +159,7 @@ In a public repository, everyone can read this address and the name of the proje
 - Under "Network access", allow the host, here `kiblet.example`.
 - Under "Network secrets", save the key for this host, as the header `Authorization` with `Bearer`. Do not put it into an environment variable: the agent could read it there.
 
-**3. Put [the text for your team's instructions](#tell-the-agent-to-ask) into the repository.** If the key is missing or wrong, the agent only notices that the tools of Kiblet are not there.
+**3. Put [the text for your team's instructions](#needed-tell-the-agent-to-ask) into the repository.** If the key is missing or wrong, the agent only notices that the tools of Kiblet are not there.
 
 Know this:
 
