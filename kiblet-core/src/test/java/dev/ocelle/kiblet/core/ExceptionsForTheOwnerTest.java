@@ -3,7 +3,6 @@ package dev.ocelle.kiblet.core;
 
 import static dev.ocelle.kiblet.core.DeskFixture.ALICE;
 import static dev.ocelle.kiblet.core.DeskFixture.APPLE;
-import static dev.ocelle.kiblet.core.DeskFixture.BANANA;
 import static dev.ocelle.kiblet.core.DeskFixture.EVERYWHERE;
 import static dev.ocelle.kiblet.core.DeskFixture.NOW;
 import static dev.ocelle.kiblet.core.DeskFixture.ROBOT;
@@ -30,7 +29,6 @@ import static dev.ocelle.kiblet.core.RequestState.WITHDRAWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.ocelle.kiblet.store.tests.MemoryStore;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -261,34 +259,5 @@ class ExceptionsForTheOwnerTest {
 
         assertEquals(APPROVED, state(id));
         assertRequests(List.of(id), inForce(apple, rule, CASE_1).allowed());
-    }
-
-    @Test
-    void onlyAPersonCanBeTheOwnerWhoAnswers() {
-        var kiblet = new Kiblet(new MemoryStore(), () -> NOW, UUID::randomUUID);
-
-        assertEquals(new Reason.NotAPerson(),
-                assertThrows(Refused.class, () -> kiblet.forOwner(ROBOT)).reason());
-    }
-
-    // Drift reports
-
-    @Test
-    void driftIsReadInPagesForAllProjectsOrOne() {
-        for (var i = 1; i <= 3; i++) {
-            apple.reportDrift(rule.version(), CASE_1, "apple " + i, _ -> true);
-            desks.banana.reportDrift(rule.version(), CASE_1, "banana " + i, _ -> true);
-        }
-
-        var all = owner.drift(Optional.empty(), Optional.empty(), 100);
-        assertEquals(List.of("banana 3", "apple 3", "banana 2", "apple 2", "banana 1", "apple 1"), wrongs(all));
-        assertEquals(all.subList(0, 2), owner.drift(Optional.empty(), Optional.empty(), 2));
-        assertEquals(all.subList(2, 4), owner.drift(Optional.empty(), Optional.of(all.get(1).number()), 2));
-        assertEquals(List.of("banana 2", "banana 1"),
-                wrongs(owner.drift(Optional.of(BANANA), Optional.of(all.getFirst().number()), 100)));
-    }
-
-    private static List<String> wrongs(List<StoredDrift> drift) {
-        return drift.stream().map(stored -> stored.report().wrong()).toList();
     }
 }

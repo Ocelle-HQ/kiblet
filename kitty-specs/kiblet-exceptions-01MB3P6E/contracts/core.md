@@ -53,7 +53,7 @@ WHERE e.project = ?1 AND e.is_public = 1 AND
      ORDER BY p.seq DESC LIMIT 1) = 0
 ```
 
-- A question of a project has `after_history >= ?` in its `WHERE`, so its time does not grow with what was before, and it sorts by `after_history DESC, seq DESC`. Indexes: `(project, after_history)` for both, `(project, digest, after_history)` for reports.
+- A question of a project has `after_history >= ?` in its `WHERE`, so its time does not grow with what was before, and it sorts by `after_history DESC, seq DESC`. Indexes: for requests `(project, after_history, seq, …)` with every column but the long texts, so that a list reads no page with rows of other projects; for reports `(project, digest, after_history)`, and `(project)` for the owner's pages.
 - Long texts are the last columns. Foreign keys: version, exception. `PRAGMA user_version` becomes 3.
 - `drift_report` also has the index `(project)`, for the owner's pages of one project.
 

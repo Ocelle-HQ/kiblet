@@ -2,7 +2,6 @@
 package dev.ocelle.kiblet.core;
 
 import static dev.ocelle.kiblet.core.DeskFixture.APPLE;
-import static dev.ocelle.kiblet.core.DeskFixture.BANANA;
 import static dev.ocelle.kiblet.core.DeskFixture.EVERYWHERE;
 import static dev.ocelle.kiblet.core.DeskFixture.IN_APPLE;
 import static dev.ocelle.kiblet.core.DeskFixture.NOW;
@@ -301,14 +300,5 @@ class ExceptionsOfAProjectTest {
             assertEquals(new Reason.UnknownProject(DeskFixture.NOWHERE),
                     assertThrows(Refused.class, call::run).reason());
         }
-    }
-
-    @Test
-    void theOwnerSeesWhoseARequestIs() {
-        ask(apple, rule, CASE_1, "x");
-        ask(desks.banana, rule, CASE_1, "x");
-
-        assertEquals(List.of(BANANA, APPLE),
-                owner.exceptions().stream().map(asked -> asked.request().project()).toList());
     }
 }

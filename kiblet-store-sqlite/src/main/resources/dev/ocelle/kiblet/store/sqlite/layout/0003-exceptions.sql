@@ -76,7 +76,6 @@ CREATE TABLE drift_report (
     digest TEXT NOT NULL,
     wrong TEXT NOT NULL
 ) STRICT;
-CREATE INDEX drift_report_by_project ON drift_report (project, after_history);
 CREATE INDEX drift_report_by_digest ON drift_report (project, digest, after_history);
 -- For the owner's pages of one project: its entries are in the order of seq.
 CREATE INDEX drift_report_in_order ON drift_report (project);
