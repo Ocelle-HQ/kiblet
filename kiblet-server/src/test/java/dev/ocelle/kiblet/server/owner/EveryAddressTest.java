@@ -2,6 +2,7 @@
 package dev.ocelle.kiblet.server.owner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,6 +12,7 @@ import dev.ocelle.kiblet.server.access.Asker;
 import dev.ocelle.kiblet.server.access.Secret;
 import dev.ocelle.kiblet.server.access.TestAddresses;
 import dev.ocelle.kiblet.server.access.Visitors.Visitor;
+import jakarta.servlet.http.Part;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -20,13 +22,18 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.MethodParameter;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.support.MultipartResolutionDelegate;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerResponse;
@@ -42,8 +49,11 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMappi
  */
 class EveryAddressTest extends AgainstTheFile {
 
-    /** @param request method and address, as in the OpenAPI file; without a method if it has none */
-    private record Address(String request, Class<?> code, List<MethodParameter> takes) {
+    /**
+     * @param request method and address, as in the OpenAPI file; without a method if it has none
+     * @param onlyGet whether its mapping names GET and no other method
+     */
+    private record Address(String request, Class<?> code, boolean onlyGet, List<MethodParameter> takes) {
 
         private boolean isFrom(Class<?> addresses) {
             return code.getNestHost() == addresses;
@@ -68,6 +78,7 @@ class EveryAddressTest extends AgainstTheFile {
             switch (kind) {
                 case RequestMappingInfoHandlerMapping methods -> methods.getHandlerMethods().forEach((info, method) ->
                         requests(info).forEach(request -> all.add(new Address(request, method.getBeanType(),
+                                info.getMethodsCondition().getMethods().equals(Set.of(RequestMethod.GET)),
                                 List.of(method.getMethodParameters())))));
                 case RouterFunctionMapping routes -> assertEquals(null, routes.getRouterFunction());
                 case AbstractUrlHandlerMapping files -> {
@@ -96,9 +107,15 @@ class EveryAddressTest extends AgainstTheFile {
      * request itself, the door is not asked again, and what ended meanwhile still gets in. Whoever needs one more
      * kind says here why it does not read the content, or how the door is asked after it. Content is a record of
      * ours: Spring gives a text or bytes without the limit for content.
+     *
+     * <p>A {@code @RequestParam} is the query and no content where the mapping names GET alone, because Tomcat reads a
+     * form only for POST. A file or a part would be content also then. That none is read for other types relies on
+     * {@code spring.servlet.multipart.enabled=false}: with it, Spring reads multipart content of every method.
      */
-    private static boolean isKnown(MethodParameter taken) {
-        return taken.hasParameterAnnotation(RequestBody.class) && taken.getParameterType().isRecord()
+    private static boolean isKnown(Address address, MethodParameter taken) {
+        return taken.hasParameterAnnotation(RequestParam.class) && address.onlyGet()
+                && !MultipartResolutionDelegate.isMultipartArgument(taken)
+                || taken.hasParameterAnnotation(RequestBody.class) && taken.getParameterType().isRecord()
                 || taken.hasParameterAnnotation(PathVariable.class) || KNOWN.contains(taken.getParameterType());
     }
 
@@ -130,7 +147,7 @@ class EveryAddressTest extends AgainstTheFile {
                 || isAgents && !address.code().getPackageName().equals(SERVER + "agents")) {
             found.add("wrong package");
         }
-        if ((isOwners || isAgents) && !address.takes().stream().allMatch(EveryAddressTest::isKnown)) {
+        if ((isOwners || isAgents) && !address.takes().stream().allMatch(taken -> isKnown(address, taken))) {
             found.add("takes something else");
         }
         if (isOwners && !operations().containsKey(address.request())) {
@@ -192,7 +209,39 @@ class EveryAddressTest extends AgainstTheFile {
             assertTrue(found.get(other).contains("takes something else"), other);
         }
         assertEquals(List.of("no door", "open to everybody", "open to an agent", "open to the owner"),
-                mistakes(new Address("GET /actuator/health?made-up", getClass(), List.of())));
+                mistakes(new Address("GET /actuator/health?made-up", getClass(), true, List.of())));
+    }
+
+    private interface MadeUp {
+        void takes(@RequestParam String text, @RequestParam MultipartFile file, @RequestParam Part part,
+                @RequestParam List<MultipartFile> files);
+    }
+
+    @Test
+    void aQueryIsKnownOnlyWhereNoContentCanFillIt() throws Exception {
+        var method = MadeUp.class.getMethod("takes", String.class, MultipartFile.class, Part.class, List.class);
+        var takes = IntStream.range(0, 4).mapToObj(at -> new MethodParameter(method, at)).toList();
+        var onlyGet = new Address("GET /made-up", getClass(), true, takes);
+
+        assertEquals(List.of(true, false, false, false), takes.stream().map(taken -> isKnown(onlyGet, taken)).toList());
+        // GET and another method, or another method alone.
+        assertFalse(isKnown(new Address("GET /made-up", getClass(), false, takes), takes.getFirst()));
+    }
+
+    /** The content is announced and begun, and never ends: an address that read it would not answer. */
+    @Test
+    void theContentOfAGetIsNotRead() throws Exception {
+        var secret = signIn();
+        for (var type : List.of("application/x-www-form-urlencoded", "multipart/form-data; boundary=made-up")) {
+            try (var socket = begin("GET /owner/proposals HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n"
+                    + bearer(secret) + "\r\nContent-Type: " + type + "\r\nContent-Length: 1000\r\n\r\nlimit=0")) {
+                var answer = receive(socket, false);
+
+                // With limit=0 as a parameter it would be 400.
+                assertEquals(200, answer.status(), type + " " + answer.content());
+                check("GET /owner/proposals", answer);
+            }
+        }
     }
 
     /** For the other tests, which leave the look at each answer to {@link AgainstTheFile}. */
