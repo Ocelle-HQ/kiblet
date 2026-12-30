@@ -89,21 +89,26 @@ public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Op
     }
 
     private static boolean isUsable(String file) {
-        if (file.codePointCount(0, file.length()) > MAX_FILE_CHARACTERS || isPattern(file) || isOnAComputer(file)) {
+        if (file.codePointCount(0, file.length()) > MAX_FILE_CHARACTERS || isPattern(file) || isOnAComputer(file)
+                || holdsSeveral(file)) {
             return false;
         }
         var path = file.endsWith("/") ? file.substring(0, file.length() - 1) : file;
-        return !hasSpaceAround(path) && !namesALine(path)
+        return !namesALine(path)
                 && path.split("/", -1).length <= MAX_PARTS && isPathOfARule(path);
     }
 
-    /** A pattern for {@code *.java} would miss {@code " A.java"} and {@code "A.java "}. */
-    private static boolean hasSpaceAround(String path) {
-        return !path.isEmpty() && (isSpace(path.charAt(0)) || isSpace(path.charAt(path.length() - 1)));
+    /**
+     * White space, a line end, a comma or a semicolon can part several files, and a character that nobody sees can
+     * stand at the end of a name. A pattern for {@code *.java} would miss such an entry.
+     */
+    private static boolean holdsSeveral(String file) {
+        return file.codePoints().anyMatch(character -> character == ',' || character == ';' || isSpace(character)
+                || TextRules.isDefaultIgnorable(character));
     }
 
     /** Also the spaces that do not break a line. */
-    private static boolean isSpace(char character) {
+    private static boolean isSpace(int character) {
         return Character.isWhitespace(character) || Character.isSpaceChar(character);
     }
 

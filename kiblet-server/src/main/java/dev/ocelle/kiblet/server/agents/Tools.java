@@ -5,6 +5,7 @@ import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.dialect.Dialects;
+import dev.ocelle.kiblet.core.Limit;
 import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.store.StoreFailed;
@@ -13,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import org.slf4j.Logger;
@@ -33,20 +36,47 @@ final class Tools {
     private Tools() {}
 
     /** In the order in which the agent sees them. */
-    static List<Tool> all() {
-        return List.of(RuleTools.GET_RULES);
+    static List<Tool> all(Limit limit) {
+        return List.of(RuleTools.GET_RULES, RecordTools.WAITING_RECORDS, RecordTools.RECORD_DONE,
+                ProposalTools.proposeRule(limit), ProposalTools.GET_PROPOSALS);
     }
 
-    /** @param form its JSON schema */
-    record Argument(String name, Map<String, Object> form) {
+    /**
+     * @param form its JSON schema
+     * @param needed whether a call without it is refused
+     */
+    record Argument(String name, Map<String, Object> form, boolean needed) {
 
         static Argument text(String name, String description) {
-            return new Argument(name, inOrder("type", "string", "description", description));
+            return of(name, inOrder("type", "string", "description", description));
         }
 
         static Argument list(String name, String description) {
-            return new Argument(name, inOrder("type", "array", "items", Map.of("type", "string"),
-                    "description", description));
+            return of(name, inOrder("type", "array", "items", Map.of("type", "string"), "description", description));
+        }
+
+        static Argument flag(String name, String description) {
+            return of(name, inOrder("type", "boolean", "description", description));
+        }
+
+        static Argument oneOf(String name, List<String> values, String description) {
+            return of(name, inOrder("type", "string", "enum", values, "description", description));
+        }
+
+        Argument required() {
+            return new Argument(name, form, true);
+        }
+
+        private static Argument of(String name, Map<String, Object> form) {
+            return new Argument(name, form, false);
+        }
+    }
+
+    /** What a tool says when it does not do what was asked, and the core has no reason for it. */
+    static final class NotDone extends RuntimeException {
+
+        NotDone(String words) {
+            super(words);
         }
     }
 
@@ -65,11 +95,13 @@ final class Tools {
         Answer call(ProjectDesk desk, Map<String, Object> sent) {
             try {
                 return new Answer(work.apply(desk, sent), false);
+            } catch (NotDone notDone) {
+                return new Answer(notDone.getMessage(), true);
             } catch (Refused refused) {
                 return new Answer(Words.of(refused.reason()), true);
             } catch (StoreFailed failure) {
                 LOG.error("The storage failed at {}", name, failure);
-                return new Answer(failure.outcomeUnknown() ? Words.OUTCOME_UNKNOWN : Words.NOTHING_STORED, true);
+                return new Answer(failure.outcomeUnknown() ? Words.outcomeUnknown(name) : Words.NOTHING_STORED, true);
             } catch (RuntimeException failure) {
                 LOG.error("The tool {} failed", name, failure);
                 return new Answer(Words.FAILED, true);
@@ -79,7 +111,12 @@ final class Tools {
         Map<String, Object> schema() {
             var properties = new LinkedHashMap<String, Object>();
             arguments.forEach(argument -> properties.put(argument.name(), argument.form()));
-            return inOrder("type", "object", "properties", properties, "additionalProperties", false);
+            var schema = inOrder("type", "object", "properties", properties, "additionalProperties", false);
+            var needed = arguments.stream().filter(Argument::needed).map(Argument::name).toList();
+            if (!needed.isEmpty()) {
+                schema.put("required", needed);
+            }
+            return schema;
         }
     }
 
@@ -100,7 +137,9 @@ final class Tools {
             }
             // The name of an argument can have lines that look like a rule.
             var words = Words.cut(found.getFirst().toString(), LONGEST).replace('\n', ' ');
-            return ValidationResponse.asInvalid(Words.visible(words));
+            // Only a proposal has a reason. It is never lost without a word.
+            var before = ((Map<?, ?>) schema.get("properties")).containsKey("reason") ? "Nothing was stored. " : "";
+            return ValidationResponse.asInvalid(before + Words.visible(words));
         }
 
         List<Error> mistakes(Map<String, Object> schema, Object sent) {
@@ -113,6 +152,17 @@ final class Tools {
     /** Empty if it was not sent. */
     static List<String> list(Map<String, Object> sent, String name) {
         return sent.get(name) instanceof List<?> list ? list.stream().map(String.class::cast).toList() : List.of();
+    }
+
+    /** Only in the form in which Kiblet writes it. */
+    static Optional<UUID> identifier(String sent) {
+        try {
+            var id = UUID.fromString(sent);
+            // The reader of Java also accepts shorter forms, which then name something.
+            return Optional.of(id).filter(read -> read.toString().equalsIgnoreCase(sent));
+        } catch (IllegalArgumentException _) {
+            return Optional.empty();
+        }
     }
 
     /** The order of {@link Map#of} is another one after each start. */

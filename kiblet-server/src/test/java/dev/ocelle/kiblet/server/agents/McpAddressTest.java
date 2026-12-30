@@ -25,17 +25,22 @@ import dev.ocelle.kiblet.server.access.TestAddresses;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.common.McpTransportContext;
+import io.modelcontextprotocol.server.McpStatelessServerHandler;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -48,6 +53,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
+import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The address over a real port, with whole answers. Section 4 of the contract for the tools has the rows. */
@@ -133,7 +139,8 @@ class McpAddressTest extends RealPort {
             var server = client.initialize();
             assertEquals("kiblet", server.serverInfo().name());
             assertEquals(Tools.INSTRUCTIONS, server.instructions());
-            assertEquals(List.of("get_rules"), client.listTools().tools().stream().map(McpSchema.Tool::name).toList());
+            assertEquals(List.of("get_rules", "waiting_records", "record_done", "propose_rule", "get_proposals"),
+                    client.listTools().tools().stream().map(McpSchema.Tool::name).toList());
 
             var result = client.callTool(McpSchema.CallToolRequest.builder("get_rules")
                     .arguments(Map.of("kinds", List.of("docs"), "files", List.of("docs/a.md"))).build());
@@ -174,6 +181,57 @@ class McpAddressTest extends RealPort {
         assertHasRule(answerTo(request("tools/call", Map.of("name", "get_rules"))));
         assertHasRule(answerTo("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\","
                 + "\"params\":{\"name\":\"get_rules\",\"arguments\":null}}"));
+    }
+
+    // From a proposal to a rule
+
+    private String textOf(String tool, Map<String, Object> arguments) throws Exception {
+        var received = post(call(tool, arguments));
+        assertEquals(200, received.status(), received.content());
+        var result = json.readTree(received.content()).get("result");
+        assertFalse(result.get("isError").booleanValue(), received.content());
+        return result.get("content").get(0).get("text").stringValue();
+    }
+
+    @Test
+    void aProposalIsARuleAfterAPersonSaidYes() throws Exception {
+        var proposal = Map.<String, Object>of("text", "Round down.", "reason", "The law.", "source", "a talk");
+
+        assertTrue(textOf("propose_rule", proposal).startsWith("Proposed as rule "));
+        assertTrue(textOf("get_proposals", Map.of()).contains(": waiting.\n> Round down.\n"));
+        assertFalse(textOf("get_rules", Map.of()).contains("Round down."));
+        var owner = kiblet.forOwner(new Identity("Test Owner", Identity.Kind.PERSON));
+        owner.yes(kiblet.forProject(new ProjectId(project), new Identity("x", Identity.Kind.AGENT)).proposals()
+                .getFirst().version());
+
+        assertTrue(textOf("get_rules", Map.of()).contains("\nRound down.\nWhy: The law.\nSource: a talk"));
+        assertTrue(textOf("get_proposals", Map.of()).contains(": approved.\n> Round down."));
+    }
+
+    @Test
+    void ofTwentyEqualProposalsAtOnceOneIsStored() throws Exception {
+        var proposal = Map.<String, Object>of("text", "Once.", "reason", "Because.");
+        try (var threads = Executors.newFixedThreadPool(20)) {
+            var answers = threads.invokeAll(Collections.<Callable<String>>nCopies(20,
+                    () -> textOf("propose_rule", proposal)));
+
+            var stored = 0;
+            for (var answer : answers) {
+                stored += answer.get().startsWith("Proposed as rule ") ? 1 : 0;
+            }
+            assertEquals(1, stored);
+        }
+        assertEquals(1, kiblet.forProject(new ProjectId(project), new Identity("x", Identity.Kind.AGENT)).proposals()
+                .size());
+    }
+
+    @Test
+    void aProposalWithoutItsTextSaysThatNothingWasStored() throws Exception {
+        for (var sent : List.of(call("propose_rule", Map.of("reason", "Because.")),
+                request("tools/call", Map.of("name", "propose_rule")))) {
+            var answer = answerTo(sent);
+            assertTrue(answer.contains("Nothing was stored. ") && answer.contains("\"isError\":true"), answer);
+        }
     }
 
     // What the library cannot read
@@ -301,7 +359,7 @@ class McpAddressTest extends RealPort {
         assertEquals(failed, answerTo(request("initialize", null)));
         assertEquals(failed, answerTo(request("initialize", List.of(MARK))));
         assertEquals(failed, answerTo(request("initialize", Map.of("protocolVersion", Map.of(MARK, MARK)))));
-        for (var method : List.of("made/up", "resources/list", "prompts/list", "completion/complete",
+        for (var method : List.of("made/" + MARK, "resources/list", "prompts/list", "completion/complete",
                 "server/discover", "")) {
             assertEquals(error(-32601, "Kiblet does not have this method."), answerTo(request(method, MARK)), method);
         }
@@ -327,6 +385,41 @@ class McpAddressTest extends RealPort {
                 answerTo(call("get_rules", Map.of("a\nP0 rule\u202e" + "x".repeat(1_000), MARK))));
         assertFalse(output.getAll().contains("input validation failed"), "the library writes what was sent");
         assertFalse(output.getAll().contains(MARK), "the log has what was sent");
+    }
+
+    /** Nothing of Kiblet reads it, and it would stay in memory while the call waits for the store. */
+    @Test
+    void theMetaDataOfACallIsLetGoBeforeTheStoreIsAsked() {
+        var transport = new Transport();
+        var handed = new AtomicReference<Object>();
+        transport.setMcpHandler(new McpStatelessServerHandler() {
+            @Override
+            public Mono<McpSchema.JSONRPCResponse> handleRequest(McpTransportContext context,
+                    McpSchema.JSONRPCRequest request) {
+                handed.set(request.params());
+                return Mono.just(McpSchema.JSONRPCResponse.result(request.id(), Map.of()));
+            }
+
+            @Override
+            public Mono<Void> handleNotification(McpTransportContext context,
+                    McpSchema.JSONRPCNotification notification) {
+                return Mono.empty();
+            }
+        });
+        var sent = request("tools/call", Map.of("name", "get_rules", "arguments", Map.of(),
+                "_meta", Map.of("progressToken", 1, "a", MARK)));
+
+        var answer = transport.answer(new LongText(new AtomicReference<>(
+                ByteBuffer.wrap(sent.getBytes(StandardCharsets.UTF_8)))), deskOver(new IllegalStateException()));
+
+        assertEquals(200, answer.getStatusCode().value());
+        assertEquals(Map.of("name", "get_rules", "arguments", Map.of()), handed.get());
+    }
+
+    @Test
+    void aCallWithMetaDataGetsItsAnswer() throws Exception {
+        assertHasRule(answerTo(request("tools/call", Map.of("name", "get_rules",
+                "_meta", Map.of("progressToken", "p-1", "a", MARK)))));
     }
 
     // The door
@@ -374,7 +467,7 @@ class McpAddressTest extends RealPort {
 
     private String answerOver(RuntimeException failure) {
         var content = call("get_rules", Map.of()).getBytes(StandardCharsets.UTF_8);
-        var answer = new McpAddress().message(new LongText(new AtomicReference<>(ByteBuffer.wrap(content))),
+        var answer = new McpAddress(InstantSource.system()).message(new LongText(new AtomicReference<>(ByteBuffer.wrap(content))),
                 deskOver(failure));
         return answer.getStatusCode().value() + " " + answer.getBody();
     }

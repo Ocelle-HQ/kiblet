@@ -15,6 +15,7 @@ import io.modelcontextprotocol.spec.McpSchema.JSONRPCResponse;
 import io.modelcontextprotocol.spec.McpStatelessServerTransport;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -87,13 +88,24 @@ final class Transport implements McpStatelessServerTransport {
             return _ -> INVALID;
         }
         if (!isTooMuch(request.params())) {
-            return desk -> handle(request, desk);
+            var kept = withoutMetaData(request);
+            return desk -> handle(kept, desk);
         }
         if (!McpSchema.METHOD_TOOLS_CALL.equals(request.method())) {
             return _ -> INVALID;
         }
         var answer = json(JSONRPCResponse.result(request.id(), result(new Tools.Answer(Words.TOO_LONG, true))));
         return _ -> answer;
+    }
+
+    /** Nothing of Kiblet reads {@code _meta}, and it would stay in memory while the call waits for the store. */
+    private static JSONRPCRequest withoutMetaData(JSONRPCRequest request) {
+        if (!(request.params() instanceof Map<?, ?> params) || !params.containsKey("_meta")) {
+            return request;
+        }
+        var kept = new LinkedHashMap<Object, Object>(params);
+        kept.remove("_meta");
+        return new JSONRPCRequest(request.jsonrpc(), request.method(), request.id(), kept);
     }
 
     private ResponseEntity<String> handle(JSONRPCRequest request, ProjectDesk desk) {

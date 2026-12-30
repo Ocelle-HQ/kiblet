@@ -28,7 +28,7 @@ final class RuleTools {
             List.of(Argument.list("kinds", "Kinds of work that you will do. Every answer names those of this project. "
                             + "Leave it out if you are not sure."),
                     Argument.list("files", "Files that you will read or change, from the root of the repository, "
-                            + "without line numbers. End a folder with /. At most 200."),
+                            + "without line numbers. One file in each entry. End a folder with /. At most 200."),
                     Argument.text("more", "The value from the last answer, for the next part. Send the same kinds and "
                             + "files with it.")),
             false, RuleTools::rules);
@@ -64,10 +64,12 @@ final class RuleTools {
     private static String filesNotUsed(NotNamed why) {
         return "Your files were not used, so no rule is left out because of its paths. " + switch (why) {
             case NotNamed.TooMany(var limit) -> "You sent more than " + limit + ".";
-            case NotNamed.Unusable(var first, var count) -> "Kiblet cannot use " + count + " of them. Write a file "
-                    + "from the root of the repository, with / between folders and without a line number, such as "
-                    + "src/app/Main.java. It cannot have \\, *, ?, {, .. or white space around it, and at most 50 "
-                    + "parts and 1000 characters. " + asSent(first, count);
+            case NotNamed.Unusable(var first, var count) -> "Kiblet cannot use " + count + " of them. Write one file "
+                    + "in each entry, from the root of the repository, with / between folders and without a line "
+                    + "number, such as src/app/Main.java. It cannot have \\, *, ?, {, .. or invisible characters, "
+                    + "and at most 50 parts and 1000 characters. Nor can it have white space, a line end, a comma or "
+                    + "a semicolon: Kiblet cannot tell such an entry from several files, so no rule is missing "
+                    + "because of it. " + asSent(first, count);
         };
     }
 
@@ -77,8 +79,8 @@ final class RuleTools {
                 + first.stream().map(Words::quoted).collect(joining("\n"));
     }
 
-    /** Begins with an empty line. */
-    private static String shown(GivenRule rule) {
+    /** As a rule to follow, so only for one that the project gets. Begins with an empty line. */
+    static String shown(GivenRule rule) {
         var content = rule.content();
         return Stream.of(
                 Stream.of("\n" + content.priority() + " rule " + rule.rule().value() + ", version " + rule.number()

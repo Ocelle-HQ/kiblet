@@ -101,12 +101,27 @@ class ApplyingTest {
         }
     }
 
+    /** Taken as one file, rules for {@code **}{@code /*.java} would be missing without a word. */
+    @Test
+    void severalFilesInOneEntryCannotBeUsed() {
+        rule("java", "", "**/*.java");
+        var bad = List.of("src/A.java\ndocs/a.md", "src/A.java\r\ndocs/a.md", "src/A.java\tdocs/a.md",
+                "src/A.java, docs/a.md", "src/A.java,\u00A0docs/a.md", "src/A.java,docs/a.md", "src/A.java;docs/a.md",
+                "src/A.java docs/a.md", "src/A.java\u00A0docs/a.md", "src/A.java\u3000docs/a.md", "My Docs/a.md",
+                "src/A.java\u200B", "src/A.java\u200D",
+                "src/A.java\uFE0F", "src/A\u200Cb.java");
+
+        for (var file : bad) {
+            assertApplying(NONE, List.of(file), Optional.empty(), unusable(1, file), "java");
+        }
+    }
+
     @Test
     void aSignThatNamesNoLineCanBeUsed() {
         rule("java", "", "src/*.java");
 
         assertApplying(NONE, List.of("src/a:b.java"), Optional.empty(), Optional.empty(), "java");
-        for (var file : List.of("src/42", "42", "src/a:", "src/a: b", "src/C#/Lines.cs", "src/L42", "src/#42", "L42",
+        for (var file : List.of("src/42", "42", "src/a:", "src/C#/Lines.cs", "src/L42", "src/#42", "L42",
                 "#L", "4#L/2")) {
             assertApplying(NONE, List.of(file, "src/A.java"), Optional.empty(), Optional.empty(), "java");
         }
@@ -117,7 +132,7 @@ class ApplyingTest {
         rule("docs only", "", "docs/**");
         var fine = List.of("src/a.c", "src/", "a".repeat(998) + ".c", "a/".repeat(49) + "a.c",
                 "a/".repeat(50), "\uD83D\uDE00".repeat(998) + ".c", "a~/x.c", "ab:/x.c",
-                "src/[id]/(x)}.c", "a\tb.c", "a\u200Db.c");
+                "src/[id]/(x)}.c");
 
         for (var file : fine) {
             assertApplying(NONE, List.of(file, "src/a.c"), Optional.empty(), Optional.empty());

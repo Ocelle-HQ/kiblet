@@ -10,10 +10,9 @@ import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.TextRules;
 import dev.ocelle.kiblet.core.WorkKind;
 import io.modelcontextprotocol.spec.McpSchema.ErrorCodes;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /** The sentences for what is refused or fails, and the form of text that is not a rule. */
@@ -24,11 +23,12 @@ final class Words {
     static final String NOTHING_STORED = "Kiblet could not do this. Nothing was stored. Try again later.";
     static final String OUTCOME_UNKNOWN = "Kiblet could not confirm this. Send the same proposal again later: it will "
             + "not be stored twice.";
+    private static final String DONE_UNKNOWN = "Kiblet could not confirm this. Call record_done again later with the "
+            + "same values: that is safe.";
     static final String FAILED = "Kiblet could not do this.";
 
     private static final String ONLY_A_PERSON = " Only a person can change that.";
     private static final int LONGEST_SHOWN = 200;
-    private static final Pattern LINE_END = Pattern.compile("\r?\n");
 
     private Words() {}
 
@@ -102,6 +102,11 @@ final class Words {
         };
     }
 
+    /** When nobody can tell whether the store has changed. */
+    static String outcomeUnknown(String tool) {
+        return "record_done".equals(tool) ? DONE_UNKNOWN : OUTCOME_UNKNOWN;
+    }
+
     /** For an error of the library, whose own words can hold details from inside. */
     static String ofError(int code) {
         return switch (code) {
@@ -113,30 +118,65 @@ final class Words {
 
     /** Text that is not a rule: every line begins with a mark, and no character hides or changes anything. */
     static String quoted(String text) {
-        return Stream.of(LINE_END.split(text, -1)).map(line -> "> " + visible(line)).collect(joining("\n"));
+        return Stream.of(visible(text).split("\n", -1)).map(line -> "> " + line).collect(joining("\n"));
     }
 
-    /** One line of at most 9,999 characters, in which each that the core refuses is written as its code. */
-    static String visible(String line) {
+    /**
+     * The text with each character that the core refuses in a proposal written as its code. Of the invisible ones
+     * that it accepts, that is every one after the second without a visible character between them, also over line
+     * ends. So a value is given here as a whole, not line by line. The CR of a CRLF is left out.
+     */
+    static String visible(String text) {
         var shown = new StringBuilder();
-        var rest = line;
-        for (var bad = firstRefused(rest); bad.isPresent(); bad = firstRefused(rest)) {
-            var index = rest.offsetByCodePoints(0, bad.get().position() - 1);
-            var codePoint = bad.get().codePoint();
-            shown.append(rest, 0, index).append(code(codePoint));
-            rest = rest.substring(index + Character.charCount(codePoint));
+        var known = new HashMap<Integer, Kind>();
+        var hidden = 0;
+        var codePoints = text.codePoints().toArray();
+        for (var index = 0; index < codePoints.length; index++) {
+            var codePoint = codePoints[index];
+            if (codePoint == '\r' && index + 1 < codePoints.length && codePoints[index + 1] == '\n') {
+                continue;
+            }
+            var kind = known.computeIfAbsent(codePoint, Words::kindOf);
+            if (kind == Kind.SEEN) {
+                hidden = 0;
+            } else if (kind == Kind.JOINER) {
+                hidden++;
+            }
+            if (kind == Kind.REFUSED || kind == Kind.JOINER && hidden > 2) {
+                shown.append(code(codePoint));
+            } else {
+                shown.appendCodePoint(codePoint);
+            }
         }
-        return shown.append(rest).toString();
+        return shown.toString();
     }
 
-    private static Optional<Reason.BadCharacter> firstRefused(String line) {
+    /** What the core does with a character. The joiners and selectors are invisible and accepted. */
+    private enum Kind { REFUSED, JOINER, BLANK, SEEN }
+
+    private static Kind kindOf(int codePoint) {
+        // Nothing to ask about: these are most of a text.
+        if (codePoint > ' ' && codePoint < 0x7F) {
+            return Kind.SEEN;
+        }
+        var character = Character.toString(codePoint);
+        if (isRefused(character + "x")) {
+            return Kind.REFUSED;
+        }
+        if (codePoint == 0x200C || codePoint == 0x200D || codePoint == 0xFE0E || codePoint == 0xFE0F) {
+            return Kind.JOINER;
+        }
+        // A third joiner is refused only if this character does not end the row of the first two.
+        return isRefused("\u200d\u200d" + character + "\u200dx") ? Kind.BLANK : Kind.SEEN;
+    }
+
+    private static boolean isRefused(String text) {
         try {
-            // The letter is there because the core also refuses a text in which there is nothing to see.
-            TextRules.check(new Content(line + "x", "x", null, new Reach.AllProjects(), Set.of(), Set.of(), List.of()));
-            return Optional.empty();
+            TextRules.check(new Content(text, "x", null, new Reach.AllProjects(), Set.of(), Set.of(), List.of()));
+            return false;
         } catch (Refused refused) {
-            if (refused.reason() instanceof Reason.BadCharacter bad) {
-                return Optional.of(bad);
+            if (refused.reason() instanceof Reason.BadCharacter) {
+                return true;
             }
             throw refused;
         }

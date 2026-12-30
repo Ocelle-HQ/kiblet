@@ -6,6 +6,7 @@ import dev.ocelle.kiblet.server.access.LongText;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.time.InstantSource;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.http.MediaType;
@@ -20,7 +21,7 @@ class McpAddress {
 
     private final Transport transport = new Transport();
 
-    McpAddress() {
+    McpAddress(InstantSource clock) {
         McpServer.sync(transport)
                 .serverInfo("kiblet", "0.1")
                 .instructions(Tools.INSTRUCTIONS)
@@ -29,7 +30,7 @@ class McpAddress {
                 .jsonSchemaValidator(new Tools.FirstMistake())
                 // On the thread of the request. Otherwise the library takes one of a small number of its own.
                 .immediateExecution(true)
-                .tools(Tools.all().stream().map(McpAddress::forTheLibrary).toList())
+                .tools(Tools.all(new ProposalLimits(clock)).stream().map(McpAddress::forTheLibrary).toList())
                 .build();
     }
 

@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class ToolListTest {
         var desk = new Kiblet(new MemoryStore(), () -> Instant.EPOCH, UUID::randomUUID)
                 .forProject(new ProjectId("test"), new Identity("agent", Identity.Kind.AGENT));
         var content = ByteBuffer.wrap(request.getBytes(StandardCharsets.UTF_8));
-        var answer = new McpAddress().message(new LongText(new AtomicReference<>(content)), desk);
+        var answer = new McpAddress(InstantSource.system()).message(new LongText(new AtomicReference<>(content)), desk);
         return JSON.readTree(answer.getBody()).get("result");
     }
 
