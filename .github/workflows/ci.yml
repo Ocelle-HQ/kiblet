@@ -32,7 +32,7 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
           cache-provider: basic
       - name: Build, test and check
-        run: ./gradlew verify --no-daemon
+        run: ./gradlew verify sonarLibraries --no-daemon
       - name: Decide whether Sonar runs
         id: sonar
         env:

@@ -48,6 +48,8 @@ class RepositoryTest {
             var isMain = folder.endsWith("/src/main/java");
             assertTrue(sonar.getProperty(isMain ? "sonar.java.binaries" : "sonar.java.test.binaries")
                     .contains(module + "/build/classes/java/"), folder);
+            assertTrue(sonar.getProperty(isMain ? "sonar.java.libraries" : "sonar.java.test.libraries")
+                    .contains(module + "/build/sonar-libraries/"), folder);
             assertTrue(!isMain || sonar.getProperty("sonar.coverage.jacoco.xmlReportPaths")
                     .contains(module + "/build/reports/jacoco/"), folder);
         }

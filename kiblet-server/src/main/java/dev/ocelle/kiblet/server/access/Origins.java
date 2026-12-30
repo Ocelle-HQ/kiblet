@@ -27,7 +27,7 @@ final class Origins {
     private static final int SHOWN = 100;
 
     private static final Pattern VALID = Pattern.compile(
-            "[a-z][a-z0-9+.-]*://([a-z0-9_-]+(\\.[a-z0-9_-]+)*|\\[[0-9a-f:.]+])(:[1-9][0-9]{0,4})?");
+            "[a-z][a-z0-9+.-]*://([a-z0-9_-]+(\\.[a-z0-9_-]+)*+|\\[[0-9a-f:.]+])(:[1-9][0-9]{0,4})?");
     /** A browser leaves the usual port out, so with it an entry would never fit. */
     private static final Pattern USUAL_PORT = Pattern.compile("http:.*:80|https:.*:443");
 

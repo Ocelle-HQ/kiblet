@@ -33,7 +33,8 @@ class GivenRuleTest {
 
     private static String parts(Class<?> type) {
         return Arrays.stream(type.getRecordComponents())
-                .map(part -> part.getGenericType().getTypeName().replaceAll("[\\w.]+[.$]", "") + " " + part.getName())
+                .map(part -> part.getGenericType().getTypeName().replaceAll("\\b(?:\\w++[.$])++", "")
+                        + " " + part.getName())
                 .toList().toString();
     }
 }

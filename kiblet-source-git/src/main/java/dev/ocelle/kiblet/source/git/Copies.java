@@ -124,14 +124,19 @@ class Copies implements AutoCloseable {
 
     private static FileChannel lock(Path file) throws IOException {
         var channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        var isLocked = false;
         try {
-            if (channel.tryLock() != null) {
-                return channel;
-            }
+            isLocked = channel.tryLock() != null;
         } catch (OverlappingFileLockException e) {
             // Another server in this process, which happens in tests.
+        } finally {
+            if (!isLocked) {
+                channel.close();
+            }
         }
-        channel.close();
+        if (isLocked) {
+            return channel;
+        }
         throw new SourcesRefused(file + ": another Kiblet uses this folder. Stop it, or set another folder with"
                 + " kiblet.source-copies.");
     }

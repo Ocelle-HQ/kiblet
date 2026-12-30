@@ -66,7 +66,17 @@ final class Database implements AutoCloseable {
             new Setting("fullfsync", "1"),
             new Setting("foreign_keys", "1"));
 
-    private record Setting(String name, String value) {}
+    /** SQLite takes no "?" in a PRAGMA, so the names and values are only the constants above. */
+    private record Setting(String name, String value) {
+
+        String change() {
+            return "PRAGMA " + name + " = " + value;
+        }
+
+        String question() {
+            return "PRAGMA " + name;
+        }
+    }
 
     private final Path path;
     private final Lock lock;
@@ -393,9 +403,9 @@ final class Database implements AutoCloseable {
 
     private static void set(Connection connection, Setting setting) throws SQLException {
         try (var statement = connection.createStatement()) {
-            statement.executeUpdate("PRAGMA " + setting.name() + " = " + setting.value());
+            statement.executeUpdate(setting.change());
         }
-        var value = pragma(connection, setting.name());
+        var value = ask(connection, setting.question());
         if (!setting.value().equals(value)) {
             throw new SQLException("the setting " + setting.name() + " is " + value + " and not " + setting.value());
         }
@@ -403,20 +413,20 @@ final class Database implements AutoCloseable {
 
     /** For a file whose plain header must not be read again. */
     static void checkMark(Connection connection, Path database, Kind kind) throws SQLException {
-        if (Integer.parseInt(pragma(connection, "application_id")) != kind.mark) {
+        if (Integer.parseInt(ask(connection, "PRAGMA application_id")) != kind.mark) {
             throw notKiblet(database, kind);
         }
     }
 
     /** Step 6. Read through SQLite: opening may have rolled back a killed upgrade, and the header with it. */
     static int layoutNumber(Connection connection, Path database, Kind kind, int newest) throws SQLException {
-        var number = Integer.parseInt(pragma(connection, "user_version"));
+        var number = Integer.parseInt(ask(connection, "PRAGMA user_version"));
         checkNumber(database, kind, number, newest);
         return number;
     }
 
-    private static String pragma(Connection connection, String name) throws SQLException {
-        try (var statement = connection.createStatement(); var row = statement.executeQuery("PRAGMA " + name)) {
+    private static String ask(Connection connection, String pragma) throws SQLException {
+        try (var statement = connection.createStatement(); var row = statement.executeQuery(pragma)) {
             return row.getString(1);
         }
     }

@@ -42,14 +42,7 @@ class Reading {
 
     /** Returns when the thread has ended. Throws whatever the work throws. */
     Optional<FolderAt> result() throws Throwable {
-        var interrupted = false;
-        while (!waitForEnd()) {
-            interrupted = true;
-            stop();
-        }
-        if (interrupted) {
-            Thread.currentThread().interrupt();
-        }
+        waitForEnd();
         if (result.state() == FutureTask.State.SUCCESS) {
             return result.resultNow();
         }
@@ -78,13 +71,14 @@ class Reading {
         return thread.join(most);
     }
 
-    /** False if the caller was interrupted. */
-    private boolean waitForEnd() {
+    /** An interrupt of the caller stops the work. The caller still waits for its end, and stays interrupted. */
+    private void waitForEnd() {
         try {
             thread.join();
-            return true;
         } catch (InterruptedException e) {
-            return false;
+            stop();
+            waitForEnd();
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -96,6 +90,7 @@ class Reading {
                 stop();
             }
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
         }
     }

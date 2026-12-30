@@ -38,7 +38,7 @@ record SourceSettings(List<Configured> sources, Path copies, long fetchSize, Dur
      */
     record Configured(Source source, Optional<Supplier<String>> secret, Duration every) {}
 
-    private static final String SOURCES = "kiblet.sources";
+    private static final String ALL_SOURCES = "kiblet.sources";
     private static final List<String> NAMES = List.of("name", "address", "branch", "folder", "project",
             "public-projects", "key", "key-file", "links", "every");
     /** A number, and after it the name of a setting. */
@@ -47,16 +47,16 @@ record SourceSettings(List<Configured> sources, Path copies, long fetchSize, Dur
     static SourceSettings read(Environment environment) {
         var binder = Binder.get(environment);
         // Spring passes over such a value if there are sources beside it.
-        if (!value(binder, SOURCES).orElse("").isEmpty()) {
-            throw new SettingsRefused(SOURCES + " must not have a value of its own. A source is set with "
-                    + SOURCES + "[0].name and so on.");
+        if (!value(binder, ALL_SOURCES).orElse("").isEmpty()) {
+            throw new SettingsRefused(ALL_SOURCES + " must not have a value of its own. A source is set with "
+                    + ALL_SOURCES + "[0].name and so on.");
         }
         var names = new HashSet<String>();
         var sources = new ArrayList<Configured>();
         numbered(binder).forEach((number, values) -> {
-            var source = source(SOURCES + "[" + number + "].", values);
+            var source = source(ALL_SOURCES + "[" + number + "].", values);
             if (!names.add(source.source().key().name())) {
-                throw new SettingsRefused(SOURCES + "[" + number + "].name is the name of another source too.");
+                throw new SettingsRefused(ALL_SOURCES + "[" + number + "].name is the name of another source too.");
             }
             sources.add(source);
         });
@@ -67,22 +67,22 @@ record SourceSettings(List<Configured> sources, Path copies, long fetchSize, Dur
     private static Map<Integer, Map<String, String>> numbered(Binder binder) {
         Map<String, String> all;
         try {
-            all = binder.bind(SOURCES, Bindable.mapOf(String.class, String.class)).orElse(Map.of());
+            all = binder.bind(ALL_SOURCES, Bindable.mapOf(String.class, String.class)).orElse(Map.of());
         } catch (RuntimeException e) {
             // Without the cause, as everywhere here: Spring's message can hold the value.
-            throw unreadable(SOURCES);
+            throw unreadable(ALL_SOURCES);
         }
         var sources = new TreeMap<Integer, Map<String, String>>();
         all.forEach((key, value) -> {
             var setting = SETTING.matcher(key);
             if (!setting.matches()) {
-                throw unknown(SOURCES);
+                throw unknown(ALL_SOURCES);
             }
             var number = Integer.parseInt(setting.group(1));
             var name = NAMES.stream().filter(each -> plain(each).equals(plain(setting.group(2)))).findFirst()
-                    .orElseThrow(() -> unknown(SOURCES + "[" + number + "]"));
+                    .orElseThrow(() -> unknown(ALL_SOURCES + "[" + number + "]"));
             if (sources.computeIfAbsent(number, none -> new HashMap<>()).put(name, value) != null) {
-                throw new SettingsRefused(SOURCES + "[" + number + "]." + name + " is set under two spellings.");
+                throw new SettingsRefused(ALL_SOURCES + "[" + number + "]." + name + " is set under two spellings.");
             }
         });
         return sources;

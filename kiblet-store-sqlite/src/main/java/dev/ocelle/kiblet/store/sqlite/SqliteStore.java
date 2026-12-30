@@ -440,13 +440,17 @@ public final class SqliteStore implements Store {
     }
 
     static void insert(Connection on, String tableAndColumns, Object... values) throws SQLException {
-        var marks = "?, ".repeat(values.length - 1) + "?";
-        try (var statement = on.prepareStatement("INSERT INTO " + tableAndColumns + " VALUES (" + marks + ")")) {
+        try (var statement = on.prepareStatement(insertion(tableAndColumns, values.length))) {
             for (var i = 0; i < values.length; i++) {
                 statement.setObject(i + 1, values[i]);
             }
             statement.executeUpdate();
         }
+    }
+
+    /** The table and its columns are constants of our code. The values go through "?". */
+    private static String insertion(String tableAndColumns, int values) {
+        return "INSERT INTO " + tableAndColumns + " VALUES (" + "?, ".repeat(values - 1) + "?)";
     }
 
     private static int execute(Connection on, String sql) throws SQLException {

@@ -19,7 +19,7 @@ import java.util.UUID;
  */
 public record StandingsText(List<Standing> standings, Report.Differs differs, Optional<QuestionId> earlierQuestion) {
 
-    private static final String STANDINGS = "standings 1";
+    private static final String FIRST_LINE = "standings 1";
     private static final String MESSAGES = "messages 1";
 
     public StandingsText {
@@ -29,7 +29,7 @@ public record StandingsText(List<Standing> standings, Report.Differs differs, Op
     }
 
     public String write() {
-        var text = new StringBuilder(STANDINGS).append('\n');
+        var text = new StringBuilder(FIRST_LINE).append('\n');
         for (var standing : standings) {
             var decision = standing.point().decision();
             text.append(decision.isPresent() ? "decision " + decision.getAsInt() : "whole")
@@ -61,7 +61,7 @@ public record StandingsText(List<Standing> standings, Report.Differs differs, Op
         boolean title = false;
         boolean pageStatus = false;
         var question = Optional.<QuestionId>empty();
-        for (var line : lines(text, STANDINGS)) {
+        for (var line : lines(text, FIRST_LINE)) {
             var words = line.split(" ", 3);
             if (line.startsWith("  ")) {
                 var above = standings.isEmpty() ? null : standings.removeLast();
