@@ -22,6 +22,7 @@ import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.SourceChanges;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -58,6 +59,8 @@ class OneCallTest {
         assertCalls("1 asks, 0 changes", owner::history);
         assertCalls("1 asks, 0 changes", apple::project);
         assertCalls("1 asks, 0 changes", apple::rules);
+        assertCalls("1 asks, 0 changes", () -> apple.rulesFor(new Work(List.of("build"), List.of("src/a.txt"))));
+        assertCalls("1 asks, 0 changes", apple::proposals);
         assertCalls("1 asks, 0 changes", kiblet::checkStore);
         assertCalls("1 asks, 0 changes", owner::sources);
         assertCalls("1 asks, 0 changes", apple::reports);
@@ -82,6 +85,11 @@ class OneCallTest {
         assertCalls("0 asks, 1 changes", () -> apple.proposeRule(content("f", IN_APPLE)));
         var own = others.apple.proposeRule(content("g", IN_APPLE)).rule();
         assertCalls("0 asks, 1 changes", () -> apple.proposeVersion(own, content("h", IN_APPLE)));
+        Limit none = (_, _) -> { };
+        for (var again = 0; again < 2; again++) {
+            assertCalls("0 asks, 1 changes", () -> apple.proposeRule(content("i", IN_APPLE), none));
+            assertCalls("0 asks, 1 changes", () -> apple.proposeVersion(own, content("j", IN_APPLE), none));
+        }
     }
 
     @Test

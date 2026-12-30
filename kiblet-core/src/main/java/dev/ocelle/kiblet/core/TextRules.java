@@ -3,12 +3,17 @@ package dev.ocelle.kiblet.core;
 
 import dev.ocelle.kiblet.core.Reason.Field;
 import java.util.Arrays;
+import java.util.stream.Stream;
 
-/** What text, lists and file paths a desk accepts. */
+/** What text, lists and file paths a desk accepts, and how much together. Only what is new is checked. */
 public final class TextRules {
 
     private static final int MAX_CHARACTERS = 10_000;
     private static final int MAX_ENTRIES = 50;
+    /** So that an app can send a whole content back in one request of 262,144 bytes: JSON needs up to 6 for a char. */
+    private static final int MAX_CHARS_IN_ALL = 40_000;
+    /** The longest row that emoji and scripts need. A longer one can carry text that nobody sees. */
+    private static final int MAX_INVISIBLE_IN_A_ROW = 2;
 
     /**
      * First and last code point of each range of Default_Ignorable_Code_Point in Unicode 16.0.0, the
@@ -40,6 +45,9 @@ public final class TextRules {
         content.paths().stream().sorted().forEach(TextRules::path);
         atMost(MAX_ENTRIES, Field.KINDS, content.kinds().size());
         atMost(MAX_ENTRIES, Field.LINKS, content.links().size());
+        if (charsIn(content) > MAX_CHARS_IN_ALL) {
+            throw new Refused(new Reason.ProposalTooLong(MAX_CHARS_IN_ALL));
+        }
     }
 
     public static void check(Project project) {
@@ -55,6 +63,18 @@ public final class TextRules {
         return Arrays.stream(DEFAULT_IGNORABLE).anyMatch(range -> codePoint >= range[0] && codePoint <= range[1]);
     }
 
+    /** All that the asker wrote, in UTF-16 units. */
+    static int charsIn(Content content) {
+        var links = content.links().stream().map(link -> switch (link) {
+            case Link.ComesFrom(var text) -> text;
+            case Link.Replaces(_, var part) -> part.orElse("");
+            case Link.Contradicts _ -> "";
+        });
+        return Stream.of(Stream.of(content.text(), content.reason()), content.kinds().stream().map(WorkKind::value),
+                        content.paths().stream(), links)
+                .flatMap(texts -> texts).mapToInt(String::length).sum();
+    }
+
     private static void atMost(int limit, Field field, int entries) {
         if (entries > limit) {
             throw new Refused(new Reason.TooMany(field, limit));
@@ -66,23 +86,43 @@ public final class TextRules {
         if (text.codePointCount(0, text.length()) > MAX_CHARACTERS) {
             throw new Refused(new Reason.TooLong(field, MAX_CHARACTERS));
         }
-        var position = 1;
-        for (var index = 0; index < text.length(); position++) {
-            var codePoint = text.codePointAt(index);
-            index += Character.charCount(codePoint);
-            // A carriage return is accepted only as part of a line end.
-            if (isRefused(codePoint) && !(codePoint == '\r' && text.startsWith("\n", index))) {
-                throw new Refused(new Reason.BadCharacter(field, position, codePoint));
-            }
-        }
+        characters(field, text);
         if (text.codePoints().allMatch(TextRules::isInvisible)) {
             throw new Refused(new Reason.Blank(field));
         }
     }
 
-    /** White space of any kind, also what does not break a line, and the joiners and selectors accepted below. */
-    private static boolean isInvisible(int codePoint) {
-        return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) || isDefaultIgnorable(codePoint);
+    private static void characters(Field field, String text) {
+        var position = 1;
+        var invisibleInARow = 0;
+        for (var index = 0; index < text.length(); position++) {
+            var codePoint = text.codePointAt(index);
+            index += Character.charCount(codePoint);
+            if (isDefaultIgnorable(codePoint)) {
+                invisibleInARow++;
+            } else if (!isInvisible(codePoint)) {
+                // What draws nothing does not end the row: a person does not see what stands around it either.
+                invisibleInARow = 0;
+            }
+            // A carriage return is accepted only as part of a line end.
+            var isBad = isRefused(codePoint) && !(codePoint == '\r' && text.startsWith("\n", index));
+            if (isBad || invisibleInARow > MAX_INVISIBLE_IN_A_ROW) {
+                throw new Refused(new Reason.BadCharacter(field, position, codePoint));
+            }
+        }
+    }
+
+    /**
+     * White space of any kind, also what does not break a line; the joiners and selectors accepted below; and three
+     * characters that draw nothing although Unicode does not call them ignorable.
+     */
+    static boolean isInvisible(int codePoint) {
+        return switch (codePoint) {
+            // The empty braille pattern, the filler of the Khitan small script, the null note head.
+            case 0x2800, 0x16FE4, 0x1D159 -> true;
+            default -> Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)
+                    || isDefaultIgnorable(codePoint);
+        };
     }
 
     private static boolean isRefused(int codePoint) {
@@ -92,8 +132,19 @@ public final class TextRules {
             case 0x2028, 0x2029, 0xFFF9, 0xFFFA, 0xFFFB -> true;
             // A surrogate is a code point of its own only when it has no partner.
             default -> Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.SURROGATE
-                    || isDefaultIgnorable(codePoint);
+                    || isDefaultIgnorable(codePoint) || isHieroglyphControl(codePoint)
+                    || isNoncharacter(codePoint);
         };
+    }
+
+    /** The 66 code points that Unicode never gives a meaning. */
+    private static boolean isNoncharacter(int codePoint) {
+        return codePoint >= 0xFDD0 && codePoint <= 0xFDEF || (codePoint & 0xFFFE) == 0xFFFE;
+    }
+
+    /** They arrange Egyptian hieroglyphs. A program can show nothing for them. */
+    private static boolean isHieroglyphControl(int codePoint) {
+        return codePoint >= 0x13430 && codePoint <= 0x1343F;
     }
 
     private static void path(String path) {

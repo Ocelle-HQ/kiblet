@@ -20,7 +20,8 @@ import org.springframework.stereotype.Component;
 final class Connections implements WebServerFactoryCustomizer<TomcatServletWebServerFactory> {
 
     private static final String SETTING = "server.tomcat.max-connections";
-    private static final long MEMORY_FOR_ONE = 512 * 1024;
+    /** The largest content takes half of it. The rest is for what the requests need when all of it is there. */
+    private static final long MEMORY_FOR_ONE = 768L * 1024;
     /** What Tomcat takes by itself. */
     private static final int MOST = 8192;
 
@@ -44,7 +45,8 @@ final class Connections implements WebServerFactoryCustomizer<TomcatServletWebSe
                     + "HTTP/2 to the outside.");
         }
         // Requests that are held have had their time when the server stops. By itself Tomcat gives them 2 seconds more,
-        // and containers are killed after 10. Not 0, which would wait for ever.
+        // and containers are often killed after 10. With hundreds of waiting calls a stop can still take up to 12. Not 0,
+        // which would wait for ever.
         server.addContextCustomizers(context -> ((StandardContext) context).setUnloadDelay(100));
         if (!isSet) {
             server.addConnectorCustomizers(connector -> ((AbstractProtocol<?>) connector.getProtocolHandler())

@@ -233,6 +233,7 @@ What the port promises, and who checks it:
 | A view is what the entries so far give, as `OwnerView` describes it. The history holds every entry once, complete, in the order added. | shared tests |
 | Text comes back exactly as given, except an unpaired surrogate (a broken character), and times to the millisecond. The store returns what it has stored, even if Kiblet's rules for new text would refuse it today. | shared tests |
 | A project sees exactly the rules that have a version for it or for all projects, and of each only those versions. The three yes-or-no facts of a rule are about the whole rule, as `ProjectView` says. | shared tests |
+| A project that becomes public starts afresh: what it proposed before does not count as its own while it is public. The order of the entries decides, not their time. | shared tests |
 | A reading sees and stores only what is kept about its own source. Sources whose keys differ in any part share nothing. | shared tests |
 | Of each record the owner and a reading see the last entry added, the last one with a report, every answer it ever got and the marks of that report; of each source the last state. | shared tests |
 | They also see the time of the entry with the report, and the time at which the question of the last entry was first asked. | shared tests |
@@ -306,6 +307,8 @@ Storage adapter in use: acme
 If the storage does not answer within 3 seconds, the server starts all the same. The log then has a `WARN` with `have not answered in 3 seconds`, and the health address says `DOWN` until the storage answers.
 
 To upgrade an adapter, stop the server, **empty the folder first** (`rm adapters/*.jar`), then copy the new jars in. Old and new versions of a library side by side get mixed. A new Kiblet needs a new build of the adapter.
+
+The meaning of `proposedByAsker` and `firstProposedByAsker` has changed: for a public project they are true only for what was proposed after it became public. An older adapter still builds and runs, but shows agents what was proposed before. So change it, and run the shared tests again.
 
 ### What the setting covers
 

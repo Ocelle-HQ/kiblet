@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -302,10 +303,11 @@ final class Records {
         boolean sameWords = Compare.pages(last.page(), now.page()).equals(NOTHING);
         return new WaitingReport(reported.id(),
                 new Report(reported.report().orElseThrow(), last.says().differs()),
-                shown(source, sameWords ? now : last), since);
+                shown(source, sameWords ? now : last, now), since);
     }
 
-    private static Shown shown(Source source, Kept kept) {
+    /** All of {@code kept}, but why a decision is unclear is taken from {@code reasons}. */
+    private static Shown shown(Source source, Kept kept, Kept reasons) {
         var entry = kept.entry();
         var standings = kept.standings();
         var decisions = standings.stream().skip(standings.size() > 1 ? 1 : 0).map(standing -> {
@@ -316,10 +318,37 @@ final class Records {
                             .forEach(cause -> replacedBy.add(cause.other().orElseThrow()));
                 }
             }
-            return new Decision(standing.point(), standing.how(), List.copyOf(replacedBy));
+            return new Decision(standing.point(), standing.how(), List.copyOf(replacedBy),
+                    unclear(standing, reasons));
         }).toList();
         return new Shown(source.key().name(), entry.number(), kept.page().title(entry.number()), decisions,
                 entry.revision(), entry.file(), entry.text(), source.link(entry.revision(), entry.file()));
+    }
+
+    /**
+     * Why a point was unclear that counts all the same, which only a person's yes can do. A point that waits or was
+     * left out gives nothing.
+     *
+     * <p>The entry can have another list than the point is from. A decision that is not in it stands as the whole
+     * record does, so it gets the reasons of the whole record. The whole record gets those of each decision that
+     * counts. A decision that is only in the entry adds nothing to another decision.
+     */
+    private static List<WaitingReport.Why> unclear(Standing shown, Kept entry) {
+        if (shown.how() != How.COUNTS) {
+            return List.of();
+        }
+        return entry.standings().stream()
+                .filter(standing -> standing.how() == How.COUNTS && (standing.point().equals(Point.WHOLE)
+                        || shown.point().equals(Point.WHOLE) || standing.point().equals(shown.point())))
+                .flatMap(standing -> standing.reasons().stream()).distinct()
+                .map(cause -> why(cause, entry.entry().number())).toList();
+    }
+
+    private static WaitingReport.Why why(Cause cause, int number) {
+        if (cause.kind() == Cause.Kind.MANY || cause.sentence().isEmpty()) {
+            return new WaitingReport.Why(cause.kind(), OptionalInt.empty(), Optional.empty());
+        }
+        return new WaitingReport.Why(cause.kind(), OptionalInt.of(cause.other().orElse(number)), cause.sentence());
     }
 
     // Questions
@@ -344,7 +373,8 @@ final class Records {
         var differs = record.reported().map(reported -> differs(Kept.of(reported), newest.page(), newest.standings()))
                 .orElse(NOTHING);
         return new SourceView.Question(id, newest.entry().id(), about.stream().map(Standing::point).toList(), reasons,
-                differs, shown(source, newest), otherWordsReported(record, newest).map(last -> shown(source, last)),
+                differs, shown(source, newest, newest),
+                otherWordsReported(record, newest).map(last -> shown(source, last, last)),
                 record.askedAt().orElseThrow());
     }
 

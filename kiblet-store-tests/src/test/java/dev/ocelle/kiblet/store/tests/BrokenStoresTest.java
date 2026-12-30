@@ -113,6 +113,26 @@ class BrokenStoresTest {
     }
 
     @Test
+    void noticesAStoreThatForgetsThatAPublicProjectStartsAfresh() {
+        assertFailures(BrokenStores::forgetsThatAPublicProjectStartsAfresh, Map.ofEntries(
+                Map.entry("aProposalFromBeforeTheProjectBecamePublicIsNotItsOwn",
+                        "the view of project apple in a question differs for rule"),
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "the view of project apple in a question differs for rule"),
+                Map.entry("onlyTheNewestTimeInPublicCounts",
+                        "the view of project apple in a question differs for rule"),
+                Map.entry("whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject",
+                        "the view of project apple in a question differs for rule")));
+    }
+
+    @Test
+    void noticesAStoreThatStartsAfreshAtEveryChange() {
+        assertFailures(BrokenStores::startsAfreshAtEveryChange, Map.ofEntries(
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "the view of project apple in a question differs for rule")));
+    }
+
+    @Test
     void noticesAStoreThatMixesTwoSources() {
         assertSourceFailures(BrokenStores::mixesTwoSources, Map.ofEntries(
                 Map.entry("sourcesThatDifferInOnePartOfTheKeyShareNothing",

@@ -7,6 +7,14 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-security'
+    ['io.modelcontextprotocol.sdk:mcp-core:2.2.1', 'io.modelcontextprotocol.sdk:mcp-json-jackson3:2.2.1',
+            'com.networknt:json-schema-validator:3.0.9'].each {
+        // They ask for a newer Jackson and would raise it for the whole server. Spring Boot's version stays.
+        implementation(it) {
+            exclude group: 'tools.jackson.core'
+            exclude group: 'tools.jackson.dataformat'
+        }
+    }
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'com.networknt:json-schema-validator:3.0.9'
     testImplementation 'com.tngtech.archunit:archunit-junit6:1.5.1'

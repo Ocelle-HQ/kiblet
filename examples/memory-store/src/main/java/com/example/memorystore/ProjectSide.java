@@ -7,6 +7,7 @@ import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.Version;
+import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -20,6 +21,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /** What one project reads, proposes and marks, during one call. */
@@ -33,9 +35,10 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
     @Override
     public List<VisibleRule> rules() {
         var book = new RuleBook(data.entries());
+        var own = Projects.proposalsOf(asker, data.entries());
         return book.rules().stream()
                 .filter(rule -> rule.versions().stream().anyMatch(this::isForAsker))
-                .map(rule -> visible(rule, book.wasEverInForce(rule)))
+                .map(rule -> visible(rule, own, book.wasEverInForce(rule)))
                 .toList();
     }
 
@@ -76,17 +79,18 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
     }
 
     /** Only the versions for the asker are shown. The three facts are about the whole rule. */
-    private VisibleRule visible(Rule rule, boolean everInForce) {
-        var shown = rule.versions().stream().filter(this::isForAsker).map(this::visible).toList();
+    private VisibleRule visible(Rule rule, Set<VersionId> own, boolean everInForce) {
+        var shown = rule.versions().stream().filter(this::isForAsker)
+                .map(version -> visible(version, own.contains(version.id()))).toList();
         var leftOut = shown.size() < rule.versions().size();
         var firstByAsker = rule.versions().stream()
-                .anyMatch(version -> version.number() == 1 && isByAsker(version));
+                .anyMatch(version -> version.number() == 1 && own.contains(version.id()));
         return new VisibleRule(rule.id(), shown, leftOut, firstByAsker, everInForce);
     }
 
-    private VisibleVersion visible(Version version) {
+    private VisibleVersion visible(Version version, boolean isByAsker) {
         return new VisibleVersion(version.id(), version.number(), version.content(), version.state(),
-                isByAsker(version), version.publicPermission().isPresent());
+                isByAsker, version.publicPermission().isPresent());
     }
 
     private boolean isForAsker(Version version) {
@@ -94,9 +98,5 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
             case Reach.AllProjects all -> true;
             case Reach.OneProject one -> one.project().equals(asker);
         };
-    }
-
-    private boolean isByAsker(Version version) {
-        return version.proposedFor().equals(Optional.of(asker));
     }
 }

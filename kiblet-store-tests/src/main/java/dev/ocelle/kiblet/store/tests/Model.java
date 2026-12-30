@@ -6,10 +6,12 @@ import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.GivenRule;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Link;
+import dev.ocelle.kiblet.core.OwnProposal;
 import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Proposal;
+import dev.ocelle.kiblet.core.ProposalState;
 import dev.ocelle.kiblet.core.PublicPermission;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Reason;
@@ -39,7 +41,8 @@ import java.util.function.Supplier;
 /**
  * What the core should answer: a second opinion, written from the specification and the contract "checks and
  * replies" without reading the desks. The contract is
- * {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}; the tables and rows named here are in it. This class
+ * {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}; the tables and rows named here are in it. What a
+ * project proposes twice is in {@code kitty-specs/kiblet-agents-01MB0V5J/contracts/proposals.md}. This class
  * is written for reading, not for speed: one flat list of versions, searched from the start each time. Only the rules
  * for text are shared with the core.
  */
@@ -84,10 +87,6 @@ final class Model {
             return content.reach().equals(new Reach.OneProject(project));
         }
 
-        boolean proposedBy(ProjectId project) {
-            return proposed.project().equals(Optional.of(project));
-        }
-
         boolean replacesAsAWhole(VersionId other) {
             return content.links().contains(new Link.Replaces(other, Optional.empty()));
         }
@@ -98,10 +97,17 @@ final class Model {
         }
     }
 
+    private static final List<ProposalState> LISTED = List.of(
+            ProposalState.WAITING, ProposalState.APPROVED, ProposalState.REJECTED, ProposalState.ENDED);
+    private static final List<ProposalState> PREFERRED = List.of(
+            ProposalState.APPROVED, ProposalState.WAITING, ProposalState.REJECTED, ProposalState.ENDED);
+
     private final Map<ProjectId, Project> projects = new HashMap<>();
     /** In the order proposed, so the versions of one rule are in the order of their numbers. */
     private final List<Known> versions = new ArrayList<>();
     private final List<Entry> history = new ArrayList<>();
+    /** How many versions there were when a project last became public. */
+    private final Map<ProjectId, Integer> versionsBeforePublic = new HashMap<>();
 
     /** The reply to a step, or the {@link Reason} why it is refused. */
     Object play(Step step, InstantSource clock, Supplier<UUID> ids) {
@@ -204,6 +210,66 @@ final class Model {
                 && (!isPublic(asker) || version.permission != null);
     }
 
+    /** The newest proposal of a project for each rule, or the reason why it gets none. */
+    Object proposalsOf(ProjectId asker) {
+        if (!projects.containsKey(asker)) {
+            return new Reason.UnknownProject(asker);
+        }
+        return versions.stream().filter(version -> isOwn(asker, version))
+                .filter(version -> of(version.rule).stream()
+                        .noneMatch(other -> other.number > version.number && isOwn(asker, other)))
+                .map(version -> asSeen(asker, version, false))
+                .sorted(Comparator.comparing((OwnProposal own) -> LISTED.indexOf(own.state()))
+                        .thenComparing(own -> own.content().priority())
+                        .thenComparing(own -> own.rule().value().toString()))
+                .toList();
+    }
+
+    /** Section 2 of the contract about proposals, row by row. */
+    private ProposalState stateFor(ProjectId asker, Known version) {
+        if (version.waits()) {
+            return ProposalState.WAITING;
+        }
+        if (version.state == State.REJECTED) {
+            return ProposalState.REJECTED;
+        }
+        if (gets(asker, version)) {
+            return ProposalState.APPROVED;
+        }
+        var gotAYes = version.answer != null && version.answer.yes();
+        var isNotTold = gotAYes && isPublic(asker) && version.permission == null
+                && of(version.rule).stream().noneMatch(other -> seesReplaced(asker, other));
+        return isNotTold ? ProposalState.WAITING : ProposalState.ENDED;
+    }
+
+    private OwnProposal asSeen(ProjectId asker, Known version, boolean stored) {
+        return new OwnProposal(version.rule, version.id, version.number, given(asker, version).content(),
+                stateFor(asker, version), stored);
+    }
+
+    /** Section 3, step 2. For a new rule the reason, the priority and the links do not count. */
+    private Optional<OwnProposal> repeated(ProjectId asker, Optional<RuleId> rule, Content content) {
+        return versions.stream().filter(version -> rule.isEmpty() || rule.get().equals(version.rule))
+                .filter(version -> isOwn(asker, version) && isSame(rule.isEmpty(), version.content, content)
+                        || gets(asker, version)
+                                && isSame(rule.isEmpty(), given(asker, version).content(), content))
+                .map(version -> asSeen(asker, version, false))
+                .min(Comparator.comparing((OwnProposal own) -> PREFERRED.indexOf(own.state()))
+                        .thenComparing(own -> own.rule().value().toString())
+                        .thenComparing(own -> -own.number()));
+    }
+
+    private static boolean isSame(boolean isNewRule, Content one, Content other) {
+        return trimmed(one.text()).equals(trimmed(other.text())) && one.reach().equals(other.reach())
+                && one.kinds().equals(other.kinds()) && one.paths().equals(other.paths())
+                && (isNewRule || trimmed(one.reason()).equals(trimmed(other.reason()))
+                        && one.priority() == other.priority() && one.links().equals(other.links()));
+    }
+
+    private static String trimmed(String text) {
+        return String.join("\n", text.split("\r\n", -1)).strip();
+    }
+
     // Changes to projects.
 
     private Object makeProject(Step.MakeProject step, InstantSource clock) {
@@ -228,6 +294,9 @@ final class Model {
         owner(step.by());
         refuseUnknown(step.id());
         var before = projects.get(step.id());
+        if (step.isPublic() && !before.isPublic()) {
+            versionsBeforePublic.put(step.id(), versions.size());
+        }
         var project = new Project(step.id(), before.name(), step.isPublic(), before.kinds());
         projects.put(project.id(), project);
         return done(step.by(), clock, new Act.ProjectChanged(project));
@@ -235,13 +304,17 @@ final class Model {
 
     // Proposals: tables 1 and 4 of the contract.
 
-    private Proposal proposeRule(Step.ProposeRule step, InstantSource clock, Supplier<UUID> ids) {
+    private Object proposeRule(Step.ProposeRule step, InstantSource clock, Supplier<UUID> ids) {
         var content = step.content();
         if (step.asker().isPresent()) {
             var asker = step.asker().get();
             asker(asker, step.by(), content);
             refuseIf(!content.reach().equals(new Reach.AllProjects()) && !isFor(asker, content),
                     new Reason.ReachNotAllowed());
+            var repeated = repeated(asker, Optional.empty(), content);
+            if (repeated.isPresent()) {
+                return repeated.get();
+            }
             refuseLinksThatAskerMayNotName(asker, content);
         } else {
             owner(step.by());
@@ -251,18 +324,21 @@ final class Model {
         return add(new RuleId(ids.get()), step.by(), step.asker(), content, clock, ids);
     }
 
-    private Proposal proposeVersion(Step.ProposeVersion step, InstantSource clock, Supplier<UUID> ids) {
+    private Object proposeVersion(Step.ProposeVersion step, InstantSource clock, Supplier<UUID> ids) {
         var content = step.content();
         var rule = step.rule();
         if (step.asker().isPresent()) {
             var asker = step.asker().get();
             asker(asker, step.by(), content);
             refuseIf(!isFor(asker, content), new Reason.ReachNotAllowed());
+            var repeated = repeated(asker, Optional.of(rule), content);
+            if (repeated.isPresent()) {
+                return repeated.get();
+            }
             refuseIf(!mayName(asker, rule), new Reason.UnknownRule(rule));
             refuseIf(!of(rule).stream().allMatch(version -> version.isOnlyFor(asker)),
                     new Reason.NewVersionsFromOwner());
             refuseLinksThatAskerMayNotName(asker, content);
-            refuseIf(of(rule).stream().anyMatch(version -> knows(asker, version, content)), new Reason.Unchanged());
         } else {
             owner(step.by());
             TextRules.check(content);
@@ -276,15 +352,16 @@ final class Model {
         return add(rule, step.by(), step.asker(), content, clock, ids);
     }
 
-    private Proposal add(RuleId rule, Identity by, Optional<ProjectId> asker, Content content,
+    private Object add(RuleId rule, Identity by, Optional<ProjectId> asker, Content content,
             InstantSource clock, Supplier<UUID> ids) {
         var id = new VersionId(ids.get());
         var number = of(rule).size() + 1;
         var outdated = outdate(rule);
         var entry = new Entry(now(clock), by, asker, new Act.Proposed(rule, id, number, content, outdated));
         history.add(entry);
-        versions.add(new Known(rule, id, number, content, entry));
-        return new Proposal(rule, id, number);
+        var added = new Known(rule, id, number, content, entry);
+        versions.add(added);
+        return asker.isPresent() ? asSeen(asker.get(), added, true) : new Proposal(rule, id, number);
     }
 
     private void asker(ProjectId asker, Identity by, Content content) {
@@ -297,18 +374,24 @@ final class Model {
         return content.reach().equals(new Reach.OneProject(asker));
     }
 
+    /** A public project has only what it proposed since it became public. */
+    private boolean isOwn(ProjectId asker, Known version) {
+        return version.proposed.project().equals(Optional.of(asker))
+                && (!isPublic(asker) || versions.indexOf(version) >= versionsBeforePublic.get(asker));
+    }
+
     /** Row 5: the project gets the rule, or it proposed the rule first and none of its versions ever counted. */
     private boolean mayName(ProjectId asker, RuleId rule) {
         var all = of(rule);
         return getsRule(asker, rule)
-                || !all.isEmpty() && all.getFirst().proposedBy(asker) && all.stream().noneMatch(Known::everInForce);
+                || !all.isEmpty() && isOwn(asker, all.getFirst()) && all.stream().noneMatch(Known::everInForce);
     }
 
     /** Row 7b. */
     private boolean mayName(ProjectId asker, VersionId id) {
         return versions.stream().filter(version -> version.id.equals(id)).anyMatch(version ->
                 gets(asker, version)
-                        || version.proposedBy(asker) && (!isPublic(asker) || mayName(asker, version.rule))
+                        || isOwn(asker, version) && (!isPublic(asker) || mayName(asker, version.rule))
                         || seesReplaced(asker, version) && versions.stream().anyMatch(other -> gets(asker, other)
                                 && other.content.links().stream().anyMatch(link -> replaces(link, id))));
     }
@@ -324,12 +407,6 @@ final class Model {
                 refuseIf(!mayName(asker, replaces.version()), new Reason.UnknownVersion(replaces.version()));
             }
         }
-    }
-
-    /** "Unchanged" for a project: what it was given, or what it proposed itself and still waits. */
-    private boolean knows(ProjectId asker, Known version, Content content) {
-        return gets(asker, version) && given(asker, version).content().equals(content)
-                || version.waits() && version.proposedBy(asker) && version.content.equals(content);
     }
 
     private void checkForEveryone(Content content, Predicate<Link.Replaces> kept) {

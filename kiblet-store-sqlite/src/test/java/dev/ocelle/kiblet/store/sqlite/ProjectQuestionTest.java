@@ -79,6 +79,38 @@ class ProjectQuestionTest {
         assertNotEquals(ownerSteps, steps(() -> store.ask(ALICE, OwnerView::rules)), "the steps are not counted");
     }
 
+    /** Which proposals are its own depends on the entries about the project, not on those about others. */
+    @Test
+    void howOftenOthersWentPublicAndBackIsNotRead() throws SQLException {
+        goPublicAndBack(APPLE);
+        change(APPLE, true);
+        goPublicAndBack(new ProjectId("banana-2"));
+        var steps = steps(() -> assertEquals(1, store.ask(APPLE, ProjectView::rules).size()));
+
+        IntStream.range(3, 50).forEach(number -> {
+            var banana = new ProjectId("banana-" + number);
+            addProjectWithARule(banana, number);
+            goPublicAndBack(banana);
+        });
+
+        assertEquals(steps, steps(() -> store.ask(APPLE, ProjectView::rules)), "steps for the rules");
+        goPublicAndBack(APPLE);
+        assertNotEquals(steps, steps(() -> store.ask(APPLE, ProjectView::rules)), "the steps are not counted");
+    }
+
+    private void goPublicAndBack(ProjectId project) {
+        for (var isPublic : List.of(true, false, true, false)) {
+            change(project, isPublic);
+        }
+    }
+
+    private void change(ProjectId project, boolean isPublic) {
+        store.change(ALICE, changes -> {
+            changes.add(Instant.EPOCH, new Act.ProjectChanged(new Project(project, "name", isPublic, Set.of())));
+            return null;
+        });
+    }
+
     @Test
     void theRecordsReportsAndMarksOfOthersAreNotRead() throws SQLException {
         var shared = source(Optional.empty());

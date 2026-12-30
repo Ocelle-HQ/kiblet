@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.store.Store;
+import java.util.List;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
@@ -53,14 +54,29 @@ class RandomHistoriesFailureTest {
         assertEquals(2, places[0], "one place with the steps of others, one without");
     }
 
+    @Test
+    void theFixedHistoriesFindAMistakeAboutWhoseAProposalIs() {
+        for (var broken : List.<Supplier<Supplier<Store>>>of(BrokenStores::forgetsThatAPublicProjectStartsAfresh,
+                BrokenStores::startsAfreshAtEveryChange)) {
+            var message = assertThrows(AssertionError.class,
+                    historiesOn(broken)::historiesWithAFixedSeedReachEverything).getMessage();
+            assertTrue(message.contains(" ==> expected: <"), message);
+            assertTrue(SEED.matcher(message).find(), message);
+        }
+    }
+
     private static String failure() {
-        var histories = new RandomHistories() {
+        return assertThrows(AssertionError.class,
+                historiesOn(BrokenStores::losesAnEffect)::historiesWithFreshSeedsAgreeWithTheModel).getMessage();
+    }
+
+    private static RandomHistories historiesOn(Supplier<Supplier<Store>> places) {
+        return new RandomHistories() {
             @Override
             protected Supplier<Store> newPlace() {
-                return BrokenStores.losesAnEffect();
+                return places.get();
             }
         };
-        return assertThrows(AssertionError.class, histories::historiesWithFreshSeedsAgreeWithTheModel).getMessage();
     }
 
     private static void useSeed(String seed) {

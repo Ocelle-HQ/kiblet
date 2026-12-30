@@ -175,13 +175,13 @@ printf '%s\n' "$ANSWER" | sed 's/"key":"[^"]*"/"key":"(not shown)"/'
 
 **The key is shown only once.** `printf '%s\n' "$KEY"` prints it. Put it where your agent keeps its secrets.
 
-**3. The agent asks.** With its key, an agent reaches only the addresses of its project. Today there is one, to try the connection:
+**3. The agent asks.** With its key, an agent reaches only the two addresses of its project. One is to try the connection:
 
 ```bash
 curl -sS -H @<(auth "$KEY") "$KIBLET/agents/demo"; echo
 ```
 
-The answer has the `project`, the `end` of the key, and `nameInHistory`: how the history names what is done with this key. On any other address the same key gets `401` with `"code":"refused"`. All addresses of the owner are in [`openapi/owner.yaml`](../openapi/owner.yaml).
+The answer has the `project`, the `end` of the key, and `nameInHistory`: how the history names what is done with this key. The other one is `/agents/demo/mcp`: there the agent gets its rules, over MCP. [Connect an agent](agents.md) shows how to set it up. On any other address the same key gets `401` with `"code":"refused"`. All addresses of the owner are in [`openapi/owner.yaml`](../openapi/owner.yaml).
 
 ## Sign in once with each app before agents get access
 

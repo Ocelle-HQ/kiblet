@@ -71,7 +71,7 @@ public final class Problem extends RuntimeException {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-project");
     }
 
-    static Problem storageFailed() {
+    public static Problem storageFailed() {
         return new Problem(HttpStatus.SERVICE_UNAVAILABLE, "storage-failed");
     }
 
@@ -103,6 +103,7 @@ public final class Problem extends RuntimeException {
             case Reason.BadCharacter bad -> Map.of(FIELD, nameOf(bad.field()), "position", bad.position());
             case Reason.TooLong tooLong -> Map.of(FIELD, nameOf(tooLong.field()), LIMIT, tooLong.limit());
             case Reason.TooMany tooMany -> Map.of(FIELD, nameOf(tooMany.field()), LIMIT, tooMany.limit());
+            case Reason.ProposalTooLong(var limit) -> Map.of(LIMIT, limit);
             case Reason.Blank blank -> Map.of(FIELD, nameOf(blank.field()));
             case Reason.QuestionAnswered(var answer) ->
                     Map.of("yes", answer.yes(), "by", answer.by().name(), "at", answer.at());

@@ -18,7 +18,10 @@ public interface ProjectView {
     /**
      * Shared: exactly the rules that have a version for the asker's project or for all projects, and of each only
      * those versions. The three yes-or-no facts of a {@link VisibleRule} are about the whole rule, also about
-     * versions left out. Rules and versions come in no promised order; the core sorts.
+     * versions left out.
+     * <p>Shared: a project that becomes public starts afresh. What it proposed before is not proposed by the asker, as
+     * {@link VisibleVersion} says; while it is private, all that it ever proposed is.
+     * <p>Rules and versions come in no promised order; the core sorts.
      */
     List<VisibleRule> rules();
 

@@ -4,7 +4,7 @@ This page tells you where Kiblet keeps its data, how to make a backup and bring 
 
 You need Java 25 and the file `kiblet-server.jar`. `./gradlew verify` builds it into `kiblet-server/build/libs/`. Run the commands on this page as the same user that runs the server: nobody else can read Kiblet's files.
 
-Kiblet has no way yet to add rules from outside the program. You can already run it, sign in, make projects and keys, back it up and restore it. It can also follow your decision records: see [Sources](sources.md).
+You can run Kiblet, sign in, make projects and keys, back it up and restore it. It can follow your decision records: see [Sources](sources.md). [Agents](agents.md) can ask for approved rules and propose new ones. **There is no way yet to approve a rule from outside the program**, so every proposal waits.
 
 ## Where the data is
 
@@ -144,6 +144,46 @@ A restore unpacks the whole database first. It needs that much free space for a 
 - Everything after your last backup, if the disk fails or the database is damaged or deleted.
 - Power cut: Kiblet asks the disk to store every change before it answers. Our tests can kill the program, but no test of ours can prove what a disk does when the power goes. Some disks report that data is stored before it is. On macOS, one step of SQLite does not ask the disk to empty its cache, so a power cut just after an answer can still undo that one change. Kiblet was not tried on macOS.
 - A full disk: a change usually fails at the very end. Then Kiblet cannot tell whether it was stored, and refuses everything until you restart it. Free some space, restart the server, and look whether the change is there.
+
+## When a project becomes public
+
+A public project gets only rules that are allowed in public, and no source of a rule. For its agents, the proposals start afresh: they no longer see what they proposed before, and can propose it again. You keep all of it. If the project becomes private again, its agents see their old proposals again.
+
+Look at these points before you make a project public. Its agents can still see or notice:
+
+- The rules that are allowed in public, and the names of its kinds of work.
+- Reports of [sources](sources.md) that are open to public projects. A report that was done before does not come back, and the agents are not told why.
+- That a rule they had is gone, but not why.
+- That one of their proposals has ended, because the rule got a newer version or a yes. They do not see what that version says, or that there was a yes.
+- That a person said yes to a proposal without allowing it in public. If the project never got a version of that rule, the list still says "waiting", but the agent can no longer propose a new version of that rule.
+- The number of a version. It shows that a rule had other versions.
+- That only a person can write a new version of a rule. This can show that an earlier version was for another project or for all.
+- That the limit of a key also counts what it proposed before.
+
+What an agent has read before stays with it.
+
+## Many agents at once
+
+Kiblet answers one question to the database at a time, so agents wait for each other, also those of other projects. Normally nobody notices. An agent, or a program with its key, can also send hundreds of calls at once. So at most four calls of tools of one project run at the same time. The next ones wait for up to 10 seconds, and then get the answer that Kiblet is busy. Nothing was done then, and the agent can try again in a minute.
+
+Other projects still wait a little. We measured on a computer with four processors:
+
+| What one project sent at once | Longest wait of another project |
+|---|---|
+| 300 calls for the list of records, while 2,000 records of 15 KB waited | 7 seconds |
+| 330 calls for rules, with 3,000 very long rules, while another program locked the database for 9 seconds | 14 seconds |
+
+These times hold only while fewer programs are connected than Kiblet lets in at once. With all 341 connections of a server with 256 MB of memory busy with long texts, and the database locked, a call took up to 26 seconds.
+
+In both cases of the table about nine of ten calls of the first project got the answer that Kiblet is busy. If several projects do this at once, the others wait longer. If a key does it without need, [withdraw it](access.md#a-key).
+
+Hundreds of waiting calls can also make a stop of the server take a little longer than 10 seconds; we measured up to 12. Two databases that were stopped in this way were intact.
+
+Proposals for all projects make each call of every project a little slower, also when they wait, were rejected or have ended. 200 of the longest add about 0.12 seconds to each call, or 0.3 seconds if the text is not in Latin letters. We measured this on a busy computer. They stay until a later version of Kiblet can remove them.
+
+So what one project has stored and is not approved is [limited](agents.md#limits) to 5,000,000 characters, which is 125 of the longest. That is up to 10 MB of the server's memory for each such project. We filled ten projects with text that is not in Latin letters: a server with 256 MB of memory (`-Xmx256m`) started in 5 seconds, and each call took about 2 seconds, or up to 18 when eight came at once. That took most of its memory, so with more such projects give it more. The limit does not count approved rules or what the owner proposes, and it is for each project, not for the whole server. A project that you make public starts again at nothing.
+
+A key has a [limit](agents.md#limits) for proposals. Kiblet counts with the clock of the computer. If a key is at its limit and you then set the clock far back, the key stays there until the time that the refusal names, or until you restart Kiblet.
 
 ## Is Kiblet well?
 

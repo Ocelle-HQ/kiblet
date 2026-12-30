@@ -261,17 +261,25 @@ public final class SqliteStore implements Store {
 
         @Override
         public List<VisibleRule> rules() {
+            var ownSince = transaction.run(on -> readOwnSince(on, asker));
             var visible = new ArrayList<VisibleRule>();
             transaction.run(on -> readRulesFor(on, asker)).forEach((rule, versions) -> {
-                var seen = versions.stream().filter(this::appliesToAsker).map(this::visible).toList();
+                var seen = versions.stream().filter(this::appliesToAsker)
+                        .map(stored -> visible(stored, ownSince)).toList();
                 if (!seen.isEmpty()) {
                     visible.add(new VisibleRule(rule, seen,
                             seen.size() < versions.size(),
-                            versions.stream().anyMatch(stored -> stored.version().number() == 1 && isByAsker(stored)),
+                            versions.stream().anyMatch(stored ->
+                                    stored.version().number() == 1 && isByAsker(stored, ownSince)),
                             versions.stream().anyMatch(StoredVersion::everInForce)));
                 }
             });
             return visible;
+        }
+
+        /** The proposals of a project are its own after this entry. 0 if all of them are: it is private. */
+        private static long readOwnSince(Connection on, ProjectId asker) throws SQLException {
+            return read(on, MADE_PUBLIC, row -> row.getLong(1), asker.value()).getFirst();
         }
 
         @Override
@@ -296,14 +304,14 @@ public final class SqliteStore implements Store {
             };
         }
 
-        private boolean isByAsker(StoredVersion stored) {
-            return stored.version().proposedFor().equals(Optional.of(asker));
+        private boolean isByAsker(StoredVersion stored, long ownSince) {
+            return stored.seq() > ownSince && stored.version().proposedFor().equals(Optional.of(asker));
         }
 
-        private VisibleVersion visible(StoredVersion stored) {
+        private VisibleVersion visible(StoredVersion stored, long ownSince) {
             var version = stored.version();
             return new VisibleVersion(version.id(), version.number(), version.content(), version.state(),
-                    isByAsker(stored), version.publicPermission().isPresent());
+                    isByAsker(stored, ownSince), version.publicPermission().isPresent());
         }
     }
 
@@ -472,6 +480,11 @@ public final class SqliteStore implements Store {
 
     private static final String NEWEST_OF_PROJECT =
             " WHERE seq = (SELECT max(seq) FROM project_entry WHERE project = ?1)";
+
+    /** The entry that made the project public: the first one after it was last private. Null if it is private now. */
+    private static final String MADE_PUBLIC = """
+            SELECT min(seq) FROM project_entry WHERE project = ?1 AND seq >
+                (SELECT coalesce(max(seq), 0) FROM project_entry WHERE project = ?1 AND is_public = 0)""";
 
     private record StoredVersion(long seq, RuleId rule, Version version, boolean everInForce) {}
 

@@ -1,0 +1,134 @@
+[
+  {
+    "name": "get_rules",
+    "description": "Get the rules that a person approved for this project. Call it before you start work, and again when you know which files you will touch. If the answer is not complete, get all parts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Kinds of work that you will do. Every answer names those of this project. Leave it out if you are not sure."
+        },
+        "files": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Files that you will read or change, from the root of the repository, without line numbers. One file in each entry. End a folder with /. At most 200."
+        },
+        "more": {
+          "type": "string",
+          "description": "The value from the last answer, for the next part. Send the same kinds and files with it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": true}
+  },
+  {
+    "name": "waiting_records",
+    "description": "List what is new in this project's decision records and may need a rule. With `report` you get one of them.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "string",
+          "description": "The identifier of a report from the list."
+        },
+        "more": {
+          "type": "string",
+          "description": "The value from the last answer, for the next part. Send the same report with it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": true}
+  },
+  {
+    "name": "record_done",
+    "description": "Say that you proposed everything that this report needs, or that it needs nothing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "string",
+          "description": "The identifier of the report that you read."
+        }
+      },
+      "additionalProperties": false,
+      "required": ["report"]
+    },
+    "annotations": {"readOnlyHint": false}
+  },
+  {
+    "name": "propose_rule",
+    "description": "Propose a rule, for example from a decision record. A person must approve it before it counts; do not wait for that. Sending the same proposal again is safe. A new version is the whole rule: what you leave out is gone. The priority is only an order: P0 comes before P2, and both must be followed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The rule."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it is needed."
+        },
+        "source": {
+          "type": "string",
+          "description": "Where it comes from, for a report its link."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["P0", "P2"],
+          "description": "P0 without one."
+        },
+        "kinds": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Kinds of work it is for, from those of get_rules."
+        },
+        "paths": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Files it is for, as patterns such as src/**."
+        },
+        "for_all_projects": {
+          "type": "boolean",
+          "description": "For all projects, not only this one."
+        },
+        "new_version_of": {
+          "type": "string",
+          "description": "The identifier of a rule, to propose a new version of it."
+        },
+        "replaces": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Identifiers of versions that it replaces."
+        },
+        "contradicts": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Identifiers of rules that it contradicts."
+        }
+      },
+      "additionalProperties": false,
+      "required": ["text", "reason"]
+    },
+    "annotations": {"readOnlyHint": false}
+  },
+  {
+    "name": "get_proposals",
+    "description": "See what became of the rules proposed for this project. No need to check back while you work.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "more": {
+          "type": "string",
+          "description": "The value from the last answer, for the next part."
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": true}
+  }
+]

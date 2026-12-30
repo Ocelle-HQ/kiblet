@@ -2,7 +2,7 @@
 
 A source is a folder with decision records on one branch of a git repository. Kiblet reads it again and again and notices when a record is new, changed or replaced. Where that is not clear, it asks a person instead of guessing. Nothing in a source ever changes a rule.
 
-For now you see what Kiblet noticed in its log, as numbers. There is no way yet to show the reports and questions themselves, or to answer a question.
+In its log you see what Kiblet noticed, as numbers. An agent sees the reports of its project over MCP: see [Connect an agent](agents.md#decision-records). There is no way yet to show the questions, or to answer one.
 
 ## Connect a repository
 
@@ -45,6 +45,8 @@ A second source is `kiblet.sources[1]`, and so on.
 | `kiblet.source-fetch.time` | The longest time of one reading. | `5m` |
 
 Environment variables work too, for example `KIBLET_SOURCES_0_NAME`, `KIBLET_SOURCES_0_KEY_FILE` and `KIBLET_SOURCECOPIES`. Set each setting in one spelling only: `KIBLET_SOURCES_0_KEY_FILE` cannot replace a `key-file` from a file, because Kiblet sees the same setting under two spellings and does not start. The same holds for `public-projects`.
+
+With `public-projects`, agents of public projects can see the address of the source in the link of a record, so a path on your server or the name of a host, unless you set `links`.
 
 **A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again.
 
@@ -133,6 +135,8 @@ Some harmless sentences under "Status" ask too, for example "We rejected XML", "
 
 The question about a missing file also shows the reasons that were still open before. One deleted file can open two questions: its own, and one about a record that says it replaces the deleted one. After a yes to a missing file, a decision that was said to wait is said to be left out only when the file is back.
 
+After a yes, the project gets the reasons with their sentences: also a sentence of another record of the same source, and one that is no longer in the files, because Kiblet keeps a reason until it ends. Public projects get them too if the source is open to public projects.
+
 While a file is gone and a person has said that its record still counts, a new record that says it replaces it makes a question about the new record only. The old one is judged again when its file is back.
 
 ## What Kiblet does not notice
@@ -182,7 +186,7 @@ While a source cannot be read, nothing that is known of it changes, and the othe
 - Repositories with SHA-256 are not read. Another repository that is linked in is not read. A symbolic link is not followed.
 - A folder may hold 2,000 `.md` files of 256 KiB each and 32 MiB together. A larger file gets a message. More files, more text, or a path over 4,096 bytes stop the whole reading.
 - Over HTTPS one fetch may bring 1,000,000 objects (files, folders and commits), none larger than 100 MB. This counts for the whole repository, also outside the folder.
-- A reading needs memory of Java (the heap, by default a quarter of the memory of the computer). Small folders do not matter: four with 1.6 MB each passed with 64 MB. A folder with 2,000 files and about 30 MB passed the first time with 256 MB, and with 320 MB when every file had changed. Four of them at once passed with 1 GB, not with 768 MB. Kiblet leaves half of the heap to the readings when it has a source, and the other half to connections. So give it 1 GB for one full folder (`java -Xmx1g -jar kiblet-server.jar`) and 2 GB for four.
+- A reading needs memory of Java (the heap, by default a quarter of the memory of the computer). Small folders do not matter: four with 1.6 MB each passed with 64 MB. A folder with 2,000 files and about 30 MB passed with 256 MB, also when every file had changed. Four of them at once passed the first time with 512 MB. But then nobody else was connected: with 166 agents at the same moment, one such folder filled 255 of 256 MB. Kiblet leaves half of the heap to the readings when it has a source, and the other half to connections. So leave room, and give it 1 GB for one full folder (`java -Xmx1g -jar kiblet-server.jar`) and 2 GB for four.
 - With too little memory, a reading ends with `TOO_MUCH`, or it takes minutes while other requests wait. If many visitors connect at the same time, and seldom without them, the server itself can run out of memory. Then it ends with a message, and systemd or Docker starts it again if you set it up as in [Access](access.md#first-start).
 - At the start and after each commit on the branch, Kiblet compares all records with what it knows, and other requests wait. With 100 records that took under a second, with a full folder in which everything had changed 20 seconds on a busy machine. There is no fixed upper limit. If you stop the server meanwhile, nothing of it is stored, and the next start does it again.
 - A repository on this computer is only read: Kiblet sees what is committed. If files in it are pipes, or it is on a network folder that does not answer, its reading can hang for ever. Kiblet reads up to four sources at a time, so up to three such sources stop no other. While a source hangs or a large folder is compared, the server takes up to nine seconds to stop. `docker stop` ends it by force after ten, so on a slow computer give it more time, for example `docker stop -t 30`.
