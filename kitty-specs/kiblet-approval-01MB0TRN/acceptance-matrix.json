@@ -1,0 +1,269 @@
+{
+  "mission_slug": "kiblet-approval-01MB0TRN",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "List proposals",
+      "proof_type": "automated_test",
+      "evidence": "ProposalAddressesTest.p0ComesFirstAlsoAcrossPages, eachFilterLeavesOutWhatDoesNotFit, whatIsAnsweredOrOvertakenBetweenTwoPagesHidesNoOtherOne, aPageHasTwentyEntriesIfNoLimitIsSent",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:05.787526+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Show a proposal",
+      "proof_type": "automated_test",
+      "evidence": "ProposalAddressesTest.everyPartOfAVersionIsThere, aLongTextIsNotShortened; VersionAddressesTest.aRuleForAllProjectsAppliesToAPublicOne",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:09.175174+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Show what a yes does",
+      "proof_type": "automated_test",
+      "evidence": "LookTest (all); VersionAddressesTest.everyFieldOfTheContentThatDiffersIsNamed, whatAYesEndsIsThereInFull",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:12.898813+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Approve",
+      "proof_type": "automated_test",
+      "evidence": "AnswerAddressesTest.aYesCountsForThisVersion, aVersionThatDoesNotWaitGetsNoYes; AnswerRacesTest.aYesDoesNotCountForWhatAnAgentProposedMeanwhile",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:16.302256+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Reject",
+      "proof_type": "automated_test",
+      "evidence": "AnswerAddressesTest.aNoRejectsAndLeavesWhatIsInForce; AnswerRacesTest.ofAYesAndANoOneCountsAndTheOtherHearsWhich",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:19.652799+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Write and approve",
+      "proof_type": "automated_test",
+      "evidence": "ApprovalTest.aNewRuleIsStoredWithItsYes, aStoreThatFailsAtAnyActLeavesNothing; WriteAddressTest.aNewRuleIsInForceAsItWasWritten; AnswerRacesTest.whatTheOwnerWroteCountsAlsoIfAnAgentProposedMeanwhile",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:22.831218+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Seen version in force",
+      "proof_type": "automated_test",
+      "evidence": "WriteAddressTest.anotherVersionInForceThanTheOneSeenIsNamed; ApprovalTest.ofANewRuleNoVersionCanHaveBeenSeen, aRuleOfWhichNothingIsInForceIsWrittenWithoutASeenVersion",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:25.898913+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Counts once",
+      "proof_type": "automated_test",
+      "evidence": "RepeatsTest (all); AnswerRacesTest.theSameTwiceAtOnceIsStoredOnce; QuestionAddressesTest.theSameAnswerAgainIsASuccessAndTheOtherOneIsRefused",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:29.068713+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Preview for public projects",
+      "proof_type": "automated_test",
+      "evidence": "PreviewTest (all); VersionAddressesTest.aPreviewHasTheKindsAndSaysWhatCannotAppear, twoGroupsOfProjectsGetTwoPreviews; RandomHistories compares each preview with what the project gets",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:32.075899+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Approve for public projects",
+      "proof_type": "automated_test",
+      "evidence": "AnswerAddressesTest.theApprovalForPublicProjectsShowsWhatTheyGet, shownPublicWhereNothingIsPublicStoresNothing, aProjectThatBecamePublicAfterTheLookGetsNothing; ApprovalTest.aRuleWithAVersionForSomethingElseNeedsASeparateYes",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:35.377556+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Rules",
+      "proof_type": "automated_test",
+      "evidence": "RuleAddressesTest (all)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:38.710482+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Withdraw",
+      "proof_type": "automated_test",
+      "evidence": "AnswerAddressesTest.aWithdrawnVersionIsOutOfForce; RepeatsTest.aVersionThatWasReplacedIsNotWithdrawn, aWithdrawalIsStoredWhateverHappenedSince",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:42.057613+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Reject many",
+      "proof_type": "automated_test",
+      "evidence": "AnswerAddressesTest.oneThatCannotBeRejectedDoesNotStopTheOthers, atMostOneHundredAtOnce, whatIsNotKnownIsRefusedAndStoresNothing; ApprovalTest.eachVersionThatWaitsIsRejectedAndTheOthersHaveTheirReason",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:45.550081+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Records in question",
+      "proof_type": "automated_test",
+      "evidence": "QuestionAddressesTest.aQuestionIsShownWithTheTextOfItsRecord, anAnswerCountsOnlyForTheTextThatWasShown, afterAYesAgentsGetTheTextThatWasShown, aRecordThatIsLeftOutIsNotOffered",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:49.079477+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "State of the sources",
+      "proof_type": "automated_test",
+      "evidence": "QuestionAddressesTest.aSourceShowsWhatWasReadAndWhatIsWrong",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:52.564541+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Fresh proof",
+      "proof_type": "automated_test",
+      "evidence": "FreshProofAtRealAddressesTest (all); FreshProofTest.theAddressesOfVersionsAndRecordsAskForAProof; AllowedTest (all)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:56.478626+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Owner's door only",
+      "proof_type": "automated_test",
+      "evidence": "EveryAddressTest.everyAddressStandsBehindItsDoor; OneRefusalTest.eachDoorRefusesTheOtherVisitor",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:10:59.861580+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "OpenAPI file",
+      "proof_type": "automated_test",
+      "evidence": "OpenApiMatchesServerTest (all); EveryAddressTest.anAnswerThatIsNotInTheFileIsNoticed; validateOpenApi and checkOpenApiChanges in verify",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:11:03.678177+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-019",
+      "description": "One word",
+      "proof_type": "manual",
+      "evidence": "Search in openapi/owner.yaml and docs/approving-app.md, result in the log of WP07",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:11:07.080730+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-020",
+      "description": "Guide",
+      "proof_type": "manual",
+      "evidence": "docs/approving-app.md; table of its points in the log of WP07; two independent reviews and a trial client written from the guide",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:11:10.535094+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-021",
+      "description": "Size of a rule",
+      "proof_type": "automated_test",
+      "evidence": "WriteAddressTest.theLargestRuleGetsIn, oneCharacterMoreInAllStoresNothing",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:11:14.233626+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-022",
+      "description": "Records that wait for an agent",
+      "proof_type": "automated_test",
+      "evidence": "ReportAddressesTest.aReportIsShownWithTheTextOfItsRecord, aMarkedReportWaitsForNoProjectAnyMore, anOlderReportIsUnknownAndTheNewerOneWaitsOn, theListIsByNumberThenSourceInPages",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:11:17.839831+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-023",
+      "description": "Characters that a screen does not show",
+      "proof_type": "automated_test",
+      "evidence": "HiddenCharactersTest (all); ProposalAddressesTest.charactersThatAScreenDoesNotShowAreNamedAndAnEmojiIsNot; QuestionAddressesTest.charactersThatAScreenDoesNotShowAreNamed; docs/approving-app.md, what must be on the screen",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:11:17.839831+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-001",
+      "description": "Speed",
+      "proof_type": "manual",
+      "evidence": "Measured once on SQLite, numbers in the logs of WP04 and WP05: pages and a look 119 to 258 ms, 100 rejections 142 to 155 ms, the very first request at most 492 ms",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:11:17.839831+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-002",
+      "description": "Size of a page",
+      "proof_type": "automated_test",
+      "evidence": "PageTest (all); LongProposalsTest.aPageOfARealListEndsAtOneMillionCharacters; aPageEndsAtOneMillionCharacters in QuestionAddressesTest and ReportAddressesTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:11:17.839831+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-004",
+      "description": "Light CI",
+      "proof_type": "manual",
+      "evidence": "18 and 25 seconds more than main, measured in pairs, in the log of WP07",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T13:11:17.839831+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}

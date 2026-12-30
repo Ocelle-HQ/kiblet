@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-29T12:03:23.515038Z",
+      "decision_id": "01MB0TY27TJKPEVZT7PMAT66H1",
+      "final_answer": "One yes is enough for a rule made for one project that is public, when the app shows clearly that the project is public next to the exact text. Rules from another project or for all projects still need the separate yes.",
+      "input_key": "public_rule_second_yes",
+      "mission_id": "01MB0TRNA3R5XF6HN8MK5N8GWV",
+      "mission_slug": "kiblet-approval-01MB0TRN",
+      "opened_by": "cli",
+      "options": [
+        "No: one yes is enough when the app shows that the project is public; rules for all projects still need the separate yes (Recommended)",
+        "Yes, always: a rule reaches a public project only after its own second yes"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Does a rule that was made for a public project also need the separate yes for public projects?",
+      "rationale": "Maintainer's answer, passed on by the orchestrator of the programme on 29 December 2026 and written in issue 7.",
+      "resolved_at": "2026-12-29T12:05:09.687875Z",
+      "resolved_by": null,
+      "slot_key": "specify.public.rule-for-public-project",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MB0TRNA3R5XF6HN8MK5N8GWV",
+  "version": 1
+}
