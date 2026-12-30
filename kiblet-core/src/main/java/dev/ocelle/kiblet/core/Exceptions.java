@@ -67,7 +67,9 @@ final class Exceptions {
     DriftAnswer inForce(DriftReport report, Stored stored) {
         var here = here(report);
         var allowed = in(here, RequestState.APPROVED).map(Asked::request).toList();
-        var asked = Stream.concat(in(here, RequestState.WAITING), in(here, RequestState.REJECTED))
+        var answered = here.stream().filter(other ->
+                other.state() == RequestState.REJECTED || other.state() == RequestState.WITHDRAWN);
+        var asked = Stream.concat(in(here, RequestState.WAITING), answered)
                 .filter(other -> allowed.stream().noneMatch(yes -> isSameBreak(yes.wrong(), other.request().wrong())))
                 .toList();
         var elsewhere = allowed.isEmpty() ? atThisPlace(report) : List.<ExceptionRequest>of();

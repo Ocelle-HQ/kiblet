@@ -63,12 +63,12 @@ WHERE e.project = ?1 AND e.is_public = 1 AND
 
 | Row | `DriftAnswer` | Fields |
 |---|---|---|
-| 1, 2 | `InForce` | `allowed`: the newest 10 exceptions for this version and case, and the number of the others; `asked`: the `Asked` for this version and case that wait or were rejected, without those whose `wrong` is the same as that of an exception of this case (compared as for a request, and also if that exception is not among the 10), because the yes came later; those that wait first, then the newest, at most 5, and the number of the others; `elsewhere`: only if `allowed` is empty, the newest 3 exceptions of this version at the same place for other work, and the number of the others; `Stored` |
+| 1, 2 | `InForce` | `allowed`: the newest 10 exceptions for this version and case, and the number of the others; `asked`: the `Asked` for this version and case that wait, were rejected or were withdrawn, without those whose `wrong` is the same as that of an exception of this case (compared as for a request, and also if that exception is not among the 10), because the yes came later; those that wait first, then the newest, at most 5, and the number of the others; `elsewhere`: only if `allowed` is empty, the newest 3 exceptions of this version at the same place for other work, and the number of the others; `Stored` |
 | 3 | `CountedBefore` | `Optional<Current>` |
 | 4 | `OwnProposal` | state, `Optional<Current>` |
 | 5 | `Unknown` | |
 
-Row 1 is `InForce` with something in `allowed`. The core never says that the reported break is allowed: `wrong` of the report is only stored. Withdrawn and ended requests are in none of the lists.
+Row 1 is `InForce` with something in `allowed`. The core never says that the reported break is allowed: `wrong` of the report is only stored. Ended requests are in none of the lists.
 
 `Current(RuleId, VersionId, int number)`: a version that the project gets. `Stored`: `NEW, ALREADY, NOT_LIMIT`. `mayStore` is asked only just before storing. Rows 3 to 5 store nothing.
 

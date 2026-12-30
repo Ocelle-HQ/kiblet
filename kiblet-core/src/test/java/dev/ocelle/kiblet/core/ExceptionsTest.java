@@ -127,20 +127,20 @@ class ExceptionsTest {
     void whatWasAskedHereIsShownFirstWhatWaitsThenTheNewest() {
         var no1 = rejected(desks, rule, CASE_1, "no 1");
         var waits1 = ask(apple, rule, CASE_1, "waits 1");
-        var no2 = rejected(desks, rule, CASE_1, "no 2");
+        var takenBack = withdrawn(desks, rule, CASE_1, "taken back");
         var waits2 = ask(apple, rule, CASE_1, "waits 2");
         var no3 = rejected(desks, rule, CASE_1, "no 3");
         ask(apple, rule, SAME_PLACE, "waits elsewhere");
         ask(apple, rule, SAME_WORK, "waits elsewhere");
 
         var five = inForce(apple, rule, CASE_1);
-        assertAsked(List.of(waits2, waits1, no3, no2, no1), five.asked());
-        assertEquals(List.of(WAITING, WAITING, REJECTED, REJECTED, REJECTED), states(five.asked()));
+        assertAsked(List.of(waits2, waits1, no3, takenBack, no1), five.asked());
+        assertEquals(List.of(WAITING, WAITING, REJECTED, WITHDRAWN, REJECTED), states(five.asked()));
         assertEquals(0, five.moreAsked());
 
         var waits3 = ask(apple, rule, CASE_1, "waits 3");
         var six = inForce(apple, rule, CASE_1);
-        assertAsked(List.of(waits3, waits2, waits1, no3, no2), six.asked());
+        assertAsked(List.of(waits3, waits2, waits1, no3, takenBack), six.asked());
         assertEquals(1, six.moreAsked());
     }
 
@@ -171,14 +171,15 @@ class ExceptionsTest {
     }
 
     @Test
-    void whatWasWithdrawnIsInNoList() {
+    void whatWasWithdrawnAllowsNothingAndIsNamedInItsOwnCase() {
         var id = withdrawn(desks, rule, CASE_1, "It rounds up.");
 
-        for (var about : List.of(CASE_1, SAME_PLACE)) {
-            assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, DriftAnswer.Stored.NEW),
-                    drift(apple, rule, about));
-        }
-        assertEquals(WITHDRAWN, apple.exception(id).asked().state());
+        var here = inForce(apple, rule, CASE_1);
+        assertAsked(List.of(id), here.asked());
+        assertEquals(List.of(WITHDRAWN), states(here.asked()));
+        assertEquals(List.of(), here.allowed());
+        assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, DriftAnswer.Stored.NEW),
+                drift(apple, rule, SAME_PLACE));
     }
 
     @Test

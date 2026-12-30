@@ -46,12 +46,13 @@ final class ExceptionTools {
     private static final String TELL = "Follow the rule and tell your person.";
 
     private static final Argument VERSION =
-            Argument.text("version", "From get_rules, in brackets behind the rule.").required();
+            Argument.text("version", "From get_rules: the identifier in brackets "
+                    + "after the version number, not that of the rule.").required();
     private static final Argument WORK = Argument.text("work", "The full address of the pull request, such as "
             + "https://git.example/shop/pull/42; without one, of the ticket and the name of the repository; else a "
             + "name with the repository. If Kiblet showed this very work before, copy it exactly.").required();
     private static final Argument PLACE = Argument.text("place", "One file from the root of the repository, without a "
-            + "line number, such as src/export/Csv.java. If the drift is in no file, a short name such as commit "
+            + "line number, such as src/export/Csv.java. If the break is in no file, a short name such as commit "
             + "message.").required();
     private static final String ONE_BREAK = "The one break: what the work does that the rule does not allow, in one or "
             + "two sentences. At most 500 characters.";
@@ -119,21 +120,22 @@ final class ExceptionTools {
                     .map(now -> " Of this rule, version " + now.version().value()
                             + " counts: check the work against that.").orElse("");
             case DriftAnswer.Unknown() -> "This project has no such version. Nothing was checked, so do not take this "
-                    + "as a pass. Take the version from get_rules, in brackets behind the rule, and " + again + " again.";
+                    + "as a pass. Take the version from get_rules, the identifier in brackets after the "
+                    + "version number, and " + again + " again.";
         };
     }
 
     private static String inForce(DriftAnswer.InForce here) {
         var lines = new ArrayList<String>();
         if (here.allowed().isEmpty()) {
-            lines.add("Send the work back: this rule counts.");
+            lines.add("Send the work back, or repair it if it is yours: this rule counts.");
             if (!here.asked().isEmpty() || !here.elsewhere().isEmpty()) {
                 lines.add(Quoted.FROM_AN_AGENT);
             }
         } else {
             lines.add("Send the work back, unless what you found is one of the breaks below: for this work and place, "
-                    + "a person allowed only these. If you are not sure that it is the very same break, send the work "
-                    + "back. Any other break can have a request of its own.");
+                    + "a person allowed only these. If it is the very same break, let that "
+                    + "one pass. If you are not sure, send the work back. Any other break can have a request of its own.");
             lines.add(Quoted.FROM_AN_AGENT);
             here.allowed().forEach(yes ->
                     lines.add(Quoted.named("Exception " + yes.id().value() + ":", yes.wrong())));

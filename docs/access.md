@@ -248,7 +248,7 @@ IFS= read -rp 'Project: ' PROJECT
 curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions?project=$PROJECT&limit=100"; echo
 ```
 
-**3. Say yes or no.** A yes needs a fresh proof, as in [step 2 above](#approve-a-rule-by-hand). A no needs none, and taking a yes back needs none. Neither can be undone.
+**3. Say yes or no.** A yes needs a fresh proof, as in step 2 of [Approve a rule by hand](#approve-a-rule-by-hand). If the answer is `fresh-proof-needed`, do that step again. A no needs none, and taking a yes back needs none. Neither can be undone.
 
 ```bash
 curl -sS -X PUT -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions/$REQUEST/approval"; echo

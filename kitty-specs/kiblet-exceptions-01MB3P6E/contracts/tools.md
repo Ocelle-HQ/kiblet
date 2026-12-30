@@ -12,9 +12,9 @@ Three new tools. Words in `<…>` are filled in. The final text may get shorter,
 - `report_drift`: "Say that work breaks a rule, before you send it back or let it pass. The answer says what to do. Report only what this work adds or changes, not what was there already. One report for each break."
 - `request_exception`: "Ask a person to allow one break, in this work and at this place only. Report it with report_drift first: the answer shows what was already asked. Until a person says yes, the rule counts."
 - `get_exceptions`: "See the exceptions that this project asked for, and the answers."
-- `version`: "From get_rules, in brackets behind the rule."
+- `version`: "From get_rules: the identifier in brackets after the version number, not that of the rule."
 - `work`: "The full address of the pull request, such as https://git.example/shop/pull/42; without one, of the ticket and the name of the repository; else a name with the repository. If Kiblet showed this very work before, copy it exactly."
-- `place`: "One file from the root of the repository, without a line number, such as src/export/Csv.java. If the drift is in no file, a short name such as commit message."
+- `place`: "One file from the root of the repository, without a line number, such as src/export/Csv.java. If the break is in no file, a short name such as commit message."
 - `wrong`: "The one break: what the work does that the rule does not allow, in one or two sentences. At most 500 characters." In `request_exception` also: "A yes allows only this. One request for each break."
 - `reason`: "Why this is right here."
 - `side_effects`: "What else this changes or risks."
@@ -31,13 +31,13 @@ Three new tools. Words in `<…>` are filled in. The final text may get shorter,
 
 | Row | Words, in this order |
 |---|---|
-| 1 | "Send the work back, unless what you found is one of the breaks below: for this work and place, a person allowed only these.* If you are not sure that it is the very same break, send the work back.* Any other break can have a request of its own.*" HEADER. For each: "Exception <id>:" and the quoted `wrong`. If there are more: "There are <n> more exceptions here. Until you have read them with get_exceptions, they allow nothing.* Without an identifier it lists the newest 100 requests." Then *Asked here*. |
-| 2 | "Send the work back: this rule counts.*" HEADER, if anything quoted follows. Then *Asked here*, then *Same place*. |
-| Asked here, if there are any | "Asked for this work and place, and not allowed.* If one of these is your break, do not ask for it again in other words." For each: "Request <id>, waiting:" or "Request <id>, rejected:" and the quoted `wrong`. "There are <n> more." |
+| 1 | "Send the work back, unless what you found is one of the breaks below: for this work and place, a person allowed only these.* If it is the very same break, let that one pass. If you are not sure, send the work back.* Any other break can have a request of its own.*" HEADER. For each: "Exception <id>:" and the quoted `wrong`. If there are more: "There are <n> more exceptions here. Until you have read them with get_exceptions, they allow nothing.* Without an identifier it lists the newest 100 requests." Then *Asked here*. |
+| 2 | "Send the work back, or repair it if it is yours: this rule counts.*" HEADER, if anything quoted follows. Then *Asked here*, then *Same place*. |
+| Asked here, if there are any | "Asked for this work and place, and not allowed.* If one of these is your break, do not ask for it again in other words." For each: "Request <id>, waiting:", or rejected, or withdrawn, and the quoted `wrong`. "There are <n> more." |
 | Same place, only in row 2 and if there are any | "For other work, a person allowed exceptions from this rule at this place. They do not count for this work.* Report only what this work adds or changes. Use a name below only if it is the very same work.* get_exceptions with the identifier shows what was allowed." For each: "Exception <id> is for the work:" and the quoted work. "There are <n> more." |
 | 3 | "This version does not count any more. Check the work against version <version> of rule <rule>, which counts now: get it with get_rules.*" or "This version does not count any more, and no other took its place here. Do not send the work back for it.* get_rules gives what counts." |
 | 4 | "This is a proposal, and it <waits for a person / was rejected / has ended>. It does not count. Do not send the work back for it.*" and, if there is one: "Of this rule, version <version> counts: check the work against that.*" |
-| 5 | "This project has no such version. Nothing was checked, so do not take this as a pass.* Take the version from get_rules, in brackets behind the rule, and report again." |
+| 5 | "This project has no such version. Nothing was checked, so do not take this as a pass.* Take the version from get_rules, the identifier in brackets after the version number, and report again." |
 
 Rows 1 and 2 end with one of: "The report is stored." "It was stored already." "The report was not stored: one key can store 200 in 24 hours. The answer counts all the same."
 

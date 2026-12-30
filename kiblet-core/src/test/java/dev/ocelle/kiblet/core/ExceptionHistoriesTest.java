@@ -615,9 +615,11 @@ class ExceptionHistoriesTest {
         private Told inForce(ProjectId project, VersionId id, Case where) {
             var about = compared(where);
             var allowed = here(project, id, about, RequestState.APPROVED).map(request -> request.id).toList();
-            var asked = Stream.of(RequestState.WAITING, RequestState.REJECTED)
-                    .flatMap(state -> here(project, id, about, state).filter(request -> !isSettled(project, request))
-                            .map(request -> request.id + " " + state)).toList();
+            var notAllowed = visible(project).filter(request -> request.isHere(project, id, about)
+                    && Set.of(RequestState.REJECTED, RequestState.WITHDRAWN).contains(stateFor(project, request)));
+            var asked = Stream.concat(here(project, id, about, RequestState.WAITING), notAllowed)
+                    .filter(request -> !isSettled(project, request))
+                    .map(request -> request.id + " " + stateFor(project, request)).toList();
             var elsewhere = !allowed.isEmpty() ? List.<ExceptionId>of()
                     : visible(project).filter(request -> request.isAtPlace(project, id, about)
                             && stateFor(project, request) == RequestState.APPROVED).map(request -> request.id).toList();

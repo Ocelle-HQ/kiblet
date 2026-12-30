@@ -139,7 +139,7 @@
       "properties": {
         "version": {
           "type": "string",
-          "description": "From get_rules, in brackets behind the rule."
+          "description": "From get_rules: the identifier in brackets after the version number, not that of the rule."
         },
         "work": {
           "type": "string",
@@ -147,7 +147,7 @@
         },
         "place": {
           "type": "string",
-          "description": "One file from the root of the repository, without a line number, such as src/export/Csv.java. If the drift is in no file, a short name such as commit message."
+          "description": "One file from the root of the repository, without a line number, such as src/export/Csv.java. If the break is in no file, a short name such as commit message."
         },
         "wrong": {
           "type": "string",
@@ -167,7 +167,7 @@
       "properties": {
         "version": {
           "type": "string",
-          "description": "From get_rules, in brackets behind the rule."
+          "description": "From get_rules: the identifier in brackets after the version number, not that of the rule."
         },
         "work": {
           "type": "string",
@@ -175,7 +175,7 @@
         },
         "place": {
           "type": "string",
-          "description": "One file from the root of the repository, without a line number, such as src/export/Csv.java. If the drift is in no file, a short name such as commit message."
+          "description": "One file from the root of the repository, without a line number, such as src/export/Csv.java. If the break is in no file, a short name such as commit message."
         },
         "wrong": {
           "type": "string",

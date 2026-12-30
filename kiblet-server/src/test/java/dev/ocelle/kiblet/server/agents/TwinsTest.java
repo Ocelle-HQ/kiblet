@@ -380,7 +380,7 @@ class TwinsTest {
     // Drift and requests
 
     private static final String MADE_UP = new UUID(9, 9).toString();
-    private static final String COUNTS = "Send the work back: this rule counts.";
+    private static final String COUNTS = "Send the work back, or repair it if it is yours: this rule counts.";
     private static final String GONE = "This version does not count any more, and no other took its place here.";
 
     /**

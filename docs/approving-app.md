@@ -208,7 +208,7 @@ A repeat of the same answer succeeds, also after a withdrawal or after the reque
 
 ### Drift reports
 
-`GET /owner/drift` lists what agents reported as broken, without asking for an exception, the newest first. There is nothing to answer. Each report has `project`, `version`, `work`, `place`, `wrong`, `reportedBy`, `reportedAt` and `hiddenCharacters`.
+`GET /owner/drift` lists the breaks that agents reported, the newest first, also those for which an agent asked for an exception. There is nothing to answer. For the text of the rule, read `GET /owner/versions/{version}`. Each report has `project`, `version`, `work`, `place`, `wrong`, `reportedBy`, `reportedAt` and `hiddenCharacters`.
 
 ## Sending again
 
