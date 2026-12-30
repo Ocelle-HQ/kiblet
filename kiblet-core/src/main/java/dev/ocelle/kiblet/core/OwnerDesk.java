@@ -173,28 +173,34 @@ public final class OwnerDesk {
             Content content, boolean shownPublic) {
         TextRules.check(content);
         return inChange(changes -> {
-            var rules = ProposalRules.ofOwner(changes.rules());
-            if (rules.version(id).isPresent()) {
-                throw new Refused(new Reason.VersionExists(id));
-            }
-            if (rule.isPresent() && !rules.hasRule(rule.get())) {
-                throw new Refused(new Reason.UnknownRule(rule.get()));
-            }
-            var inForce = rule.flatMap(existing -> rules.inState(State.IN_FORCE, existing));
-            if (!inForce.map(Known::id).equals(seenInForce)) {
-                throw new Refused(new Reason.NotTheVersionInForce(inForce.map(Known::id)));
-            }
-            if (inForce.map(Known::content).equals(Optional.of(content))) {
-                throw new Refused(new Reason.Unchanged());
-            }
-            rule.ifPresent(existing -> rules.checkNoLinkToOwnRule(existing, content));
-            checkTargets(changes, rules, content);
-            var act = rules.next(rule.orElseGet(() -> new RuleId(ids.get())), id, content);
+            var act = written(changes, id, rule, seenInForce, content);
             changes.add(now(), act);
             // What is left to check is what every yes checks.
             approve(changes, id, shownPublic);
             return new Proposal(act.rule(), id, act.number());
         });
+    }
+
+    /** On its own, so that all the rules it reads are free again before the approval reads them once more. */
+    private Act.Proposed written(OwnerChanges changes, VersionId id, Optional<RuleId> rule,
+            Optional<VersionId> seenInForce, Content content) {
+        var rules = ProposalRules.ofOwner(changes.rules());
+        if (rules.version(id).isPresent()) {
+            throw new Refused(new Reason.VersionExists(id));
+        }
+        if (rule.isPresent() && !rules.hasRule(rule.get())) {
+            throw new Refused(new Reason.UnknownRule(rule.get()));
+        }
+        var inForce = rule.flatMap(existing -> rules.inState(State.IN_FORCE, existing));
+        if (!inForce.map(Known::id).equals(seenInForce)) {
+            throw new Refused(new Reason.NotTheVersionInForce(inForce.map(Known::id)));
+        }
+        if (inForce.map(Known::content).equals(Optional.of(content))) {
+            throw new Refused(new Reason.Unchanged());
+        }
+        rule.ifPresent(existing -> rules.checkNoLinkToOwnRule(existing, content));
+        checkTargets(changes, rules, content);
+        return rules.next(rule.orElseGet(() -> new RuleId(ids.get())), id, content);
     }
 
     /**
