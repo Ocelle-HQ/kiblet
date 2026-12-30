@@ -2153,7 +2153,9 @@ components:
         sideEffects: {type: string, description: What else changes if the break is allowed., example: The log shows other times.}
         refutation:
           type: [string, "null"]
-          description: What a second agent found against the reason. `null`, not an empty text, if nobody tried.
+          description: |
+            What a second agent found against the reason, as the agent that asks tells it: Kiblet did not check it.
+            `null`, not an empty text, if nobody tried.
           example: null
         ruleVersion: {$ref: "#/components/schemas/Version"}
         others:

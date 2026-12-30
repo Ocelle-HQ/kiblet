@@ -2,7 +2,6 @@
 package dev.ocelle.kiblet.server.owner;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
-import dev.ocelle.kiblet.core.HiddenCharacters;
 import dev.ocelle.kiblet.core.OwnerDesk;
 import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.SourceView;
@@ -72,9 +71,8 @@ class QuestionAddresses {
         static Shown of(SourceView.Question question) {
             var shown = question.record();
             var earlier = question.yesGives().map(WaitingReport.Shown::text).orElse(null);
-            var hidden = Stream.of(Map.entry("title", shown.title()), Map.entry("text", shown.text()),
-                            Map.entry("earlierText", earlier == null ? "" : earlier))
-                    .filter(field -> HiddenCharacters.in(field.getValue())).map(Map.Entry::getKey).toList();
+            var hidden = ExceptionBody.named(Stream.of(Map.entry("title", shown.title()),
+                    Map.entry("text", shown.text()), Map.entry("earlierText", earlier == null ? "" : earlier)));
             return new Shown(Listed.of(question), question.entry().value(), shown.text(), earlier, hidden);
         }
     }

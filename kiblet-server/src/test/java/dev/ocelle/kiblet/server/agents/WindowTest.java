@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class WindowTest {
@@ -55,5 +57,35 @@ class WindowTest {
         window.take("one");
 
         assertEquals(1, window.size());
+    }
+
+    @Test
+    void ofManyAtOnceExactlyTheLimitGetsThrough() throws InterruptedException {
+        // Each looks at the clock to see whether there is room, and again to note the time. The second look waits, so
+        // that without turns all would see room before any has counted.
+        var looked = new ThreadLocal<Boolean>();
+        var slow = new Window<String>(() -> {
+            if (looked.get() != null) {
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException stopped) {
+                    throw new IllegalStateException(stopped);
+                }
+            }
+            looked.set(true);
+            return now.get();
+        }, 2);
+        var through = new AtomicInteger();
+
+        var threads = IntStream.range(0, 20).mapToObj(_ -> Thread.ofPlatform().start(() -> {
+            if (slow.take("one").isEmpty()) {
+                through.incrementAndGet();
+            }
+        })).toList();
+        for (var thread : threads) {
+            thread.join();
+        }
+
+        assertEquals(2, through.get());
     }
 }

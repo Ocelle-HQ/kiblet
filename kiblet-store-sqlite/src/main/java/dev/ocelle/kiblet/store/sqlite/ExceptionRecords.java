@@ -104,7 +104,8 @@ final class ExceptionRecords {
         return request.value().toString();
     }
 
-    // Reading for a project: only its own rows, so that the time of a reply does not show what others have.
+    // Reading for a project: only its own rows, so that the time of a reply does not grow with those of others. They
+    // share the pages of the file, which can still cost a reply about 0.2 ms.
 
     static List<ExceptionRequest> requestsOf(Transaction transaction, ProjectId asker) {
         return transaction.run(on -> read(on, REQUESTS + """

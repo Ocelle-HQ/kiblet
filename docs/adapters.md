@@ -263,7 +263,7 @@ What the port promises, and who checks it:
 | Requests come the newest first, each with its answer and its withdrawal, with who and when. The owner gets all, and which of them are from before. | shared tests |
 | The owner gets drift reports in pages, the newest first, of all projects or of one. | shared tests |
 | Every entry about a record is kept, also an older one that no view gives any more. | **you** |
-| A question of a project does not read what cannot concern it, so it takes no longer because other projects have more. For requests and drift reports it reads only its own. | **you** |
+| A question of a project does not read what cannot concern it, so the time that it takes does not grow with what other projects have. For requests and drift reports it reads only its own. Rows of all projects in one file can still cost a little: with SQLite we measured about 0.2 ms. | **you** |
 | A list of requests does not read their long texts, and a page of drift reports only what it gives. | **you** |
 | Entries about records, states, answers, marks, requests, withdrawals and drift reports are kept in the same storage as the history, the one that `kiblet.store` names. | **you** |
 | When `change` has returned, the change survives a killed process and a power cut. A store that cannot promise this says so. | **you** |
@@ -331,9 +331,22 @@ If the storage does not answer within 3 seconds, the server starts all the same.
 
 To upgrade an adapter, stop the server, **empty the folder first** (`rm adapters/*.jar`), then copy the new jars in. Old and new versions of a library side by side get mixed. A new Kiblet needs a new build of the adapter.
 
-The meaning of `proposedByAsker` and `firstProposedByAsker` has changed: for a public project they are true only for what was proposed after it became public. An older adapter still builds and runs, but shows agents what was proposed before. So change it, and run the shared tests again.
+The meaning of `proposedByAsker` and `firstProposedByAsker` has changed: for a public project they are true only for what was proposed after it became public. An older adapter can still show agents what was proposed before. So change it, and run the shared tests again.
 
-An adapter that was built before this change starts, but `get_rules` fails. Build it again.
+For requests for an exception and drift reports, the port has ten new methods. An adapter without them does not build, and an old build of it starts, but `get_rules` fails. Add them:
+
+- `ProjectView.exceptions`: the requests of the project that asks, since it last became public
+- `ProjectView.texts`: the long texts of one of them
+- `ProjectView.hasDrift`: whether it has sent this drift report before
+- `ProjectChanges.ask`: stores a request
+- `ProjectChanges.drift`: stores a drift report
+- `OwnerView.exceptions`: the requests of all projects
+- `OwnerView.texts`: the long texts of any request
+- `OwnerView.drift`: one page of drift reports
+- `OwnerChanges.answer` (a new one beside the answer to a question): the yes or no to a request
+- `OwnerChanges.withdraw`: takes a yes back
+
+Their comments say what they must do, and [`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) in the example shows one way. Then run [the shared tests](#the-shared-tests), with `ExceptionsContract` among them.
 
 ### What the setting covers
 

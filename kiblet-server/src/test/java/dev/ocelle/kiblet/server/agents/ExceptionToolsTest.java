@@ -261,7 +261,8 @@ class ExceptionToolsTest {
     void anUnknownVersionIsNoPass() {
         for (var version : unknownVersions()) {
             assertEquals(UNKNOWN, refused(REPORT, drift(version, "A break")), version);
-            assertEquals(NOT_STORED + UNKNOWN, refused(ASK, request(version, "A break")), version);
+            assertEquals(NOT_STORED + UNKNOWN.replace("report again", "ask again"),
+                    refused(ASK, request(version, "A break")), version);
         }
         assertEquals(SEND_BACK + STORED, done(shop.desk, REPORT, drift(id(cents).toUpperCase(), "A break")));
     }

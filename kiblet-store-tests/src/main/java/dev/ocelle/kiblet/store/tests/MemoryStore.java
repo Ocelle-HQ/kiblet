@@ -80,7 +80,7 @@ public final class MemoryStore implements Store {
     }
 
     /** All kinds together, so that a change stores all or nothing. Requests and drift reports are in the order stored. */
-    private record Data(List<Entry> entries, List<MemoryRecords.Kept> records, List<Asked> asked,
+    private record Data(List<Entry> entries, List<MemoryRecords.Kept> records, List<KeptRequest> asked,
             List<Drifted> drifted) {
 
         Data copy() {
@@ -94,7 +94,7 @@ public final class MemoryStore implements Store {
     }
 
     /** {@code after}: how many entries the history had when the request was stored. */
-    private record Asked(int after, ExceptionRequest request, RequestTexts texts) {}
+    private record KeptRequest(int after, ExceptionRequest request, RequestTexts texts) {}
 
     private record Drifted(int after, StoredDrift report, String digest) {}
 
@@ -217,15 +217,15 @@ public final class MemoryStore implements Store {
 
         @Override
         public List<ExceptionRequest> exceptions() {
-            return own().map(Asked::request).toList().reversed();
+            return own().map(KeptRequest::request).toList().reversed();
         }
 
         @Override
         public Optional<RequestTexts> texts(ExceptionId request) {
-            return own().filter(asked -> asked.request().id().equals(request)).map(Asked::texts).findFirst();
+            return own().filter(asked -> asked.request().id().equals(request)).map(KeptRequest::texts).findFirst();
         }
 
-        private Stream<Asked> own() {
+        private Stream<KeptRequest> own() {
             var since = becamePublic(data.entries(), asker);
             return data.asked().stream()
                     .filter(asked -> asked.request().project().equals(asker) && asked.after() >= since);
@@ -241,7 +241,7 @@ public final class MemoryStore implements Store {
         @Override
         public void ask(Instant at, Identity by, ExceptionId request, DriftReport about, RequestTexts texts,
                 String digest) {
-            data.asked().add(new Asked(data.entries().size(), new ExceptionRequest(request, asker, about.version(),
+            data.asked().add(new KeptRequest(data.entries().size(), new ExceptionRequest(request, asker, about.version(),
                     about.about(), about.wrong(), by, at, digest, Optional.empty(), Optional.empty(), false), texts));
         }
 
@@ -333,7 +333,7 @@ public final class MemoryStore implements Store {
 
         @Override
         public Optional<RequestTexts> texts(ExceptionId request) {
-            return data.asked().stream().filter(asked -> asked.request().id().equals(request)).map(Asked::texts)
+            return data.asked().stream().filter(asked -> asked.request().id().equals(request)).map(KeptRequest::texts)
                     .findFirst();
         }
 
@@ -365,7 +365,7 @@ public final class MemoryStore implements Store {
                 throw new IllegalArgumentException("there is no such request, or it has this already");
             }
             data.asked().replaceAll(asked -> asked.request().id().equals(request)
-                    ? new Asked(asked.after(), change.apply(asked.request()), asked.texts()) : asked);
+                    ? new KeptRequest(asked.after(), change.apply(asked.request()), asked.texts()) : asked);
         }
 
         private static ExceptionRequest with(ExceptionRequest request, Optional<Answer> answer,

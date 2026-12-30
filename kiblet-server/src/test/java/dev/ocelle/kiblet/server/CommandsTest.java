@@ -59,7 +59,8 @@ class CommandsTest {
                 "Restored: " + copy,
                 "The last change in it was made at 2026-01-05T09:30:00Z (UTC).",
                 "Everything after this backup is undone. Rules that were withdrawn or replaced can be in force again,"
-                        + " and projects can be public or private as they were then. Check both before anyone uses them."),
+                        + " exceptions that were taken back or had ended can count again, and projects can be public or"
+                        + " private as they were then. Check all of this before anyone uses them."),
                 restored.out().lines().toList());
     }
 

@@ -185,7 +185,7 @@ The answer has the `project`, the `end` of the key, and `nameInHistory`: how the
 
 ## Approve a rule by hand
 
-An agent gets a rule only after you approved it. An app of the owner can show you what waits. Without one, use these commands, in the shell where you [signed in](#sign-in-make-a-project-and-a-key).
+An agent gets a rule only after you approved it. An app of the owner can show you what waits. Without one, use these commands, in the shell where you [signed in](#sign-in-make-a-project-and-a-key). An answer is one long line. If you have Python, you can read it more easily: here and below, write `| python3 -m json.tool --no-ensure-ascii` in place of `; echo` in a command that reads a list or one thing.
 
 **1. List what waits**, and take the `id` of one version (not its `rule`). When `next` is not `null`, more wait: add `&after=` and its value.
 
@@ -239,15 +239,22 @@ IFS= read -rp 'Id of the request: ' REQUEST
 curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions/$REQUEST"; echo
 ```
 
-Read all of it. `wrong` is the one break that your yes allows, for the `work` at the `place`. `ruleVersion` is the rule, and `others` are other requests for the same case. If `hiddenCharacters` is not `[]`, there are characters that you do not see: say no. [What must be on the screen](approving-app.md#what-must-be-on-the-screen-before-this-yes) says when else to say no.
+Read all of it. The agent wrote these texts, also the `refutation`: Kiblet checked none of them. `wrong` is the one break that your yes allows, for the `work` at the `place`. `ruleVersion` is the rule, and `others` are other requests for the same case. If `hiddenCharacters` is not `[]`, there are characters that you do not see: say no. [What must be on the screen](approving-app.md#what-must-be-on-the-screen-before-this-yes) says when else to say no.
 
-**3. Say yes or no.** A yes needs a fresh proof, as in [step 2 above](#approve-a-rule-by-hand). A no needs none and cannot be undone.
+An empty `others` does not mean that this was never asked: a `work` or `place` written another way is a new case, also after a no. So before a yes, also read all requests of the project, and look for those with the same `rule`. When `next` is not `null`, add `&after=` and its value.
+
+```bash
+IFS= read -rp 'Project: ' PROJECT
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions?project=$PROJECT&limit=100"; echo
+```
+
+**3. Say yes or no.** A yes needs a fresh proof, as in [step 2 above](#approve-a-rule-by-hand). A no needs none, and taking a yes back needs none. Neither can be undone.
 
 ```bash
 curl -sS -X PUT -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions/$REQUEST/approval"; echo
 ```
 
-It worked if the answer has `"state":"approved"`. To say no, write `rejection` in place of `approval`. To take a yes back, write `withdrawal`. This also cannot be undone.
+It worked if the answer has `"state":"approved"`. To say no, write `rejection` in place of `approval`. To take a yes back, write `withdrawal`.
 
 **What agents reported as broken** is in a second list. There is nothing to answer. It comes in pages too: add `&after=` and the value of `next`.
 
@@ -354,6 +361,12 @@ curl -sS -X DELETE -H @<(auth "$SIGNIN") "$KIBLET/owner/projects/demo/keys/$ID"
 ```
 
 It prints nothing when it worked. In the list, the key now has a time at `withdrawnAt`. Then make a new key for your agent.
+
+**Its requests for an exception stay, and a yes to one still counts.** List the requests that wait, and say no to each whose `askedBy` has the name that the list of keys shows as `nameInHistory` of this key (step 3 of [Answer a request](#answer-a-request-for-an-exception-by-hand)). For its yeses, list all requests as in [Exceptions after a leak](#exceptions-after-a-leak), look for the same name in `askedBy` with `"state":"approved"`, and take back each one that you now doubt. A list comes in pages: when `next` is not `null`, add `&after=` and its value.
+
+```bash
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions?state=waiting&limit=100"; echo
+```
 
 ### A sign-in
 

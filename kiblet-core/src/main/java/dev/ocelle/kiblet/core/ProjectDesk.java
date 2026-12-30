@@ -23,21 +23,22 @@ import java.util.function.Supplier;
 /**
  * What can be asked, proposed and reported for one project. Made by {@link Kiblet#forProject}.
  *
- * <p>Something hidden is refused exactly as something that does not exist. No answer or refusal tells anything
- * about another project or about a rule that this project does not get, with these exceptions. The number of a
- * version shows that its rule had others. {@code NewVersionsFromOwner} can show that one of them applied elsewhere,
- * never where. A rule that was first proposed for this project becomes unknown to it once a version was in force
- * and the project does not get the rule, which differs from a rule that still waits. Its own proposal has ended when
- * the rule got a newer version or a yes, also one that it does not get. In a public project, one with a yes that is
- * hidden from it still waits instead, also after a newer version that it does not get; without that yes it would have
- * ended. In a public project, a {@link Limit} also
- * counts what was proposed before, and so do the limits of a key for drift reports and requests; and a report that was
- * dealt with before stays so. And the time of a reply grows with what the store reads for it. That includes rules for
- * all projects that this project does not get, and every version of a rule that has one for this project or for all
- * projects. It does not include other rules. In the same way it includes the last reports of sources for this project
- * or for all projects, also those that it cannot list, and of no other source, and of drift reports and requests for
- * an exception only its own. A reply can also wait while the store does other work, such as the reading of a large
- * source of another project. That shows that Kiblet is busy, not for whom.
+ * <p>Something hidden is refused exactly as something that does not exist. No answer or refusal tells anything about
+ * another project or about a rule that this project does not get, with these exceptions. The number of a version shows
+ * that its rule had others. {@code NewVersionsFromOwner} can show that one of them applied elsewhere, never where. A
+ * rule that was first proposed for this project becomes unknown to it once a version was in force and the project does
+ * not get the rule, which differs from a rule that still waits. Its own proposal has ended when the rule got a newer
+ * version or a yes, also one that it does not get. In a public project, one with a yes that is hidden from it still
+ * waits instead, also after a newer version that it does not get; without that yes it would have ended. In a public
+ * project, a {@link Limit} also counts what was proposed before, and so do the limits of a key for drift reports and
+ * requests; and a report that was dealt with before stays so. And the time of a reply grows with what the store reads
+ * for it. That includes rules for all projects that this project does not get, and every version of a rule that has
+ * one for this project or for all projects. It does not include other rules. In the same way it includes the last
+ * reports of sources for this project or for all projects, also those that it cannot list, and of no other source, and
+ * of drift reports and requests for an exception only its own. Where the store keeps the rows of all projects in one
+ * file, a reply can still take a little longer if others stored much in between, and the count for the limits of a key
+ * looks at those of all keys. A reply can also wait while the store does other work, such as the reading of a large
+ * source of another project. All this shows that Kiblet is or was busy, not for whom.
  *
  * <p>The checks and replies are in the contract {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}. The
  * tables and rows that tests of this class name are in it.

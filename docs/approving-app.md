@@ -175,17 +175,19 @@ PUT /owner/exceptions/e9eee710-c79a-45c4-90eb-6fe751c71d6e/approval
 ### What must be on the screen before this yes
 
 1. **`wrong`, `work` and `place`**, complete. They say what the yes covers.
-2. **`reason`, `sideEffects` and `refutation`**, complete. `refutation` `null` means that nobody tried: say that. Do not show it as an empty text.
+2. **`reason`, `sideEffects` and `refutation`**, complete. `refutation` `null` means that nobody tried: say that. Do not show it as an empty text. The agent that asks wrote all of these, also the `refutation` and any word of an earlier yes. Kiblet checked none of it.
 3. **The rule**: `ruleVersion` with its `text`, `reason` and `priority`, and the project and whether it is public. For a rule for all projects `ruleVersion.project` is `null`: take the name of the request's `project`, and whether it is public, from `GET /owner/projects`.
 4. **Who asked** (`askedBy`) and `state`: only a `waiting` request can be answered.
 5. **`others`**, each with its `wrong` and `state`, and `othersMore`. They are up to 5 requests of this project for the same rule, work and place, the approved first, then the newest. Some can be from before the project became public.
+
+   **An empty `others` does not mean that this was never asked.** Only a `work` and `place` written the same way are found. Written another way (a slash at the end, `./` before a file, a letter that only looks the same), it is a new case, also after a no. So before a yes, also show the other requests of the project for this `rule`: read `GET /owner/exceptions?project=…` with all its pages, and take those with the same `rule`.
 6. **`hiddenCharacters`**, as [for a rule](#what-must-be-on-the-screen-before-a-yes). It can name `work`, `place`, `wrong`, `reason`, `sideEffects` and `refutation`; `ruleVersion` and each of `others` have a `hiddenCharacters` of their own. The other marks of that part apply too. Show all these texts literally, never as HTML, Markdown or a link.
 
 After the owner's click and the proof, read the request again, and show it again if something changed.
 
 ### What a yes covers
 
-The one break in `wrong`, of this version of the rule, for this `work` at this `place` in this project. Spaces around `work` and `place`, and the number of spaces between words in `work`, do not count. Any other change does. The rule stays as it is. The yes ends (`state` `ended`) when the version no longer counts, for example after a new version, or when the project becomes public.
+The one break in `wrong`, of this version of the rule, for this `work` at this `place` in this project. Spaces around `work` and `place`, and the number of spaces between words in `work`, do not count. Any other change does. The rule stays as it is. The yes also stays when the work changes later. It ends (`state` `ended`) when the version no longer counts, for example after a new version, or when the project becomes public.
 
 Kiblet cannot check what an agent then does. So **say no** to:
 

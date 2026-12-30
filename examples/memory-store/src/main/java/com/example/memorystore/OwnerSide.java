@@ -75,7 +75,7 @@ record OwnerSide(Memory.Data data, Identity owner) implements OwnerChanges {
     @Override
     public Optional<RequestTexts> texts(ExceptionId request) {
         return data.exceptions().asked().stream().filter(asked -> asked.request().id().equals(request))
-                .map(Exceptions.Asked::texts).findFirst();
+                .map(Exceptions.KeptRequest::texts).findFirst();
     }
 
     @Override

@@ -23,7 +23,9 @@ import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.OwnProposal;
 import dev.ocelle.kiblet.core.Owner;
+import dev.ocelle.kiblet.core.Proposal;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RequestState;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.SourceView;
 import dev.ocelle.kiblet.core.State;
@@ -34,10 +36,12 @@ import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.server.agents.Twins.Leak;
 import dev.ocelle.kiblet.server.agents.Twins.Server;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -317,6 +321,11 @@ class TwinsTest {
                 .anyMatch(version -> version.content().text().equals(text) && version.proposedFor().isEmpty());
     }
 
+    private static boolean isStored(Server server, Object version) {
+        return server.owner.rules().stream().flatMap(rule -> rule.versions().stream())
+                .anyMatch(one -> one.id().value().toString().equals(version));
+    }
+
     static Stream<Planted> leaks() {
         return Stream.of(
                 planted("the number of all rules", "get_rules", "a rule of another project",
@@ -349,6 +358,10 @@ class TwinsTest {
                 new Planted("a refusal that knows the rule", "a rule of another project", (server, _, sent, told) ->
                         server.owner.rules().stream().map(rule -> rule.id().value().toString())
                                 .anyMatch(id -> id.equals(sent.get("new_version_of"))) ? told + " Not yours." : told),
+                new Planted("a hidden version is refused without the error mark", "a rule without permission",
+                        (server, tool, sent, told) -> tool.equals("report_drift") && server.shop.project().isPublic()
+                                && told.startsWith(Twins.NO_VERSION) && isStored(server, sent.get("version"))
+                                ? told.replace("\nan error", "") : told),
                 new Planted("a repeat of what a person wrote", "what a person wrote and has not approved",
                         (server, tool, sent, told) -> tool.equals("propose_rule") && isThere(server, sent.get("text"))
                                 ? "This was proposed already." : told));
@@ -362,6 +375,138 @@ class TwinsTest {
         var ownAgain = pair.ownAgain();
 
         assertThrows(Twins.Difference.class, () -> twins.assertTheSame(ownAgain));
+    }
+
+    // Drift and requests
+
+    private static final String MADE_UP = new UUID(9, 9).toString();
+    private static final String COUNTS = "Send the work back: this rule counts.";
+    private static final String GONE = "This version does not count any more, and no other took its place here.";
+
+    /**
+     * The other project is at its limits. The shop is private, and has reports and requests with a yes, a no and a
+     * withdrawal, which are all hidden once it becomes public.
+     */
+    private static void toldBefore(Server server) {
+        var forAll = server.forAll.version();
+        var theirs = server.askSecretly(server.other, Twins.request(forAll, "theirs, allowed"));
+        server.secretly.yes(theirs);
+        server.reportSecretly(server.other, Twins.drift(forAll, "theirs, allowed"));
+
+        var allowed = server.askSecretly(server.shopBefore, Twins.request(forAll, "before, allowed"));
+        server.secretly.yes(allowed);
+        var rejected = server.askSecretly(server.shopBefore, Twins.request(forAll, "before, rejected"));
+        server.secretly.no(rejected);
+        var withdrawn = server.askSecretly(server.shopBefore, Twins.request(forAll, "before, withdrawn"));
+        server.secretly.yes(withdrawn);
+        server.secretly.withdraw(withdrawn);
+        server.askSecretly(server.shopBefore, Twins.request(forAll, "before, waits"));
+        server.reportSecretly(server.shopBefore, Twins.drift(forAll, "before, allowed"));
+        atItsLimits(server, forAll);
+    }
+
+    /** 20 requests that wait, and as many reports and requests of its key as it can store. */
+    private static void atItsLimits(Server server, VersionId forAll) {
+        server.anHourEarlier(() -> {
+            var last = "";
+            for (var number = 0; number <= 20; number++) {
+                last = server.call(server.other, "request_exception", Twins.request(forAll, "filler " + number));
+            }
+            assertTrue(last.startsWith("Nothing was stored. This project has 20 requests"), last);
+            for (var number = 0; number <= 200; number++) {
+                last = server.call(server.other, "report_drift", Twins.drift(forAll, "filler " + number));
+            }
+            assertTrue(last.contains("The report was not stored"), last);
+        });
+    }
+
+    /**
+     * Four looks: the shop becomes public, private, and public again; then a version that it may not see is replaced
+     * by a public rule (issue 9, criteria 4 and 10).
+     */
+    private static void fourLooks(Leak leak) {
+        var doomed = new HashMap<Server, Proposal>();
+        Consumer<Server> rule = server -> doomed.put(server, server.release(rule("Doomed.", FOR_SHOP)));
+        var twins = new Twins(false, rule.andThen(TwinsTest::toldBefore), rule, leak);
+
+        twins.then(server -> server.owner.setPublic(SHOP, true), server -> server.owner.setPublic(SHOP, true));
+        var version = doomed.values().stream().map(Proposal::version).distinct().toList();
+        assertEquals(1, version.size());
+        var doomedVersion = version.getFirst();
+        look(twins, doomedVersion, "No request of this project is here.", true, COUNTS);
+
+        twins.then(server -> server.owner.setPublic(SHOP, false), server -> server.owner.setPublic(SHOP, false));
+        look(twins, doomedVersion, "Only an approved request", false, COUNTS);
+
+        twins.then(server -> server.owner.setPublic(SHOP, true), server -> server.owner.setPublic(SHOP, true));
+        look(twins, doomedVersion, "No request of this project is here.", true, COUNTS);
+
+        twins.then(server -> {
+            var later = server.secretly.proposeVersion(doomed.get(server).rule(), rule("Later, hidden.", FOR_SHOP))
+                    .version();
+            server.secretly.yes(later);
+            server.release(rule("Instead.", FOR_SHOP, replaces(later)));
+        }, server -> {
+            server.owner.withdraw(doomed.get(server).version());
+            server.release(rule("Instead.", FOR_SHOP));
+        });
+        look(twins, doomedVersion, "Only an approved request", false, GONE);
+    }
+
+    /**
+     * Each look uses all tools that could tell.
+     *
+     * @param list what the list of requests says before this look asks
+     * @param isNew whether what the shop now tells and asks was not stored before
+     * @param onDoomed what a report about the version that goes at last says
+     */
+    private static void look(Twins twins, VersionId doomed, String list, boolean isNew, String onDoomed) {
+        twins.allRules();
+        twins.same("proposed", "get_proposals", Map.of());
+        twins.same(list, "get_exceptions", Map.of());
+        twins.repeatDriftAndRequests(isNew ? "The report is stored." : "It was stored already.",
+                isNew ? " waits for a person." : "For this break there is request ");
+        twins.same(onDoomed, "report_drift", Twins.drift(doomed, "its own"));
+        twins.same(onDoomed.equals(GONE) ? "Nothing was stored. " + GONE
+                        : isNew ? " waits for a person." : "For this break there is request ",
+                "request_exception", Twins.request(doomed, "its own"));
+        twins.same(Twins.NO_REQUEST, "get_exceptions", Map.of("request", MADE_UP));
+        twins.same("Only an approved request", "get_exceptions", Map.of());
+        twins.allRules();
+    }
+
+    @Test
+    void whatWasToldAboutDriftAndExceptionsChangesNoAnswer() {
+        fourLooks(Leak.NONE);
+    }
+
+    private static boolean isOfOthers(Server server, Map<String, Object> sent) {
+        return server.owner.drift(Optional.of(OTHER), Optional.empty(), 500).stream()
+                .anyMatch(stored -> stored.report().about().work().equals(sent.get("work"))
+                        && stored.report().wrong().equals(sent.get("wrong")));
+    }
+
+    static Stream<Planted> leaksOfTheNewTools() {
+        return Stream.of(
+                new Planted("a report that another project sent counts as sent", "the four looks",
+                        (server, tool, sent, told) -> tool.equals("report_drift") && isOfOthers(server, sent)
+                                ? told.replace("The report is stored.", "It was stored already.") : told),
+                new Planted("the requests that wait are counted over all projects", "the four looks",
+                        (server, tool, _, told) -> tool.equals("request_exception")
+                                && server.owner.exceptions().stream()
+                                        .filter(asked -> asked.state() == RequestState.WAITING).count() >= 20
+                                ? "Nothing was stored. This project has 20 requests that wait." : told),
+                new Planted("an identifier of another project is known", "the four looks",
+                        (server, tool, sent, told) -> tool.equals("get_exceptions")
+                                && server.owner.exceptions().stream().anyMatch(asked ->
+                                        asked.request().id().value().toString().equals(sent.get("request")))
+                                ? told + " Not yours." : told));
+    }
+
+    @ParameterizedTest
+    @MethodSource("leaksOfTheNewTools")
+    void aPlantedLeakOfANewToolIsFound(Planted planted) {
+        assertThrows(Twins.Difference.class, () -> fourLooks(planted.leak()));
     }
 
     // Exceptions

@@ -95,12 +95,13 @@ final class ExceptionTools {
         var answer = checked(() -> desk.reportDrift(version(sent), about(sent), text(sent, "wrong"),
                 by -> reports.take(by).isEmpty()));
         if (answer instanceof DriftAnswer.Unknown) {
-            throw new NotDone(words(answer));
+            throw new NotDone(words(answer, "report"));
         }
-        return words(answer);
+        return words(answer, "report");
     }
 
-    private static String words(DriftAnswer answer) {
+    /** @param again what an agent with an unknown version does once it has the right one */
+    private static String words(DriftAnswer answer, String again) {
         return switch (answer) {
             case DriftAnswer.InForce here -> inForce(here);
             case DriftAnswer.CountedBefore(var current) -> current
@@ -118,7 +119,7 @@ final class ExceptionTools {
                     .map(now -> " Of this rule, version " + now.version().value()
                             + " counts: check the work against that.").orElse("");
             case DriftAnswer.Unknown() -> "This project has no such version. Nothing was checked, so do not take this "
-                    + "as a pass. Take the version from get_rules, in brackets behind the rule, and report again.";
+                    + "as a pass. Take the version from get_rules, in brackets behind the rule, and " + again + " again.";
         };
     }
 
@@ -196,7 +197,7 @@ final class ExceptionTools {
                 waiting.forEach(asked -> lines.add(wrongOf(asked)));
                 throw new NotDone(String.join("\n", lines));
             }
-            case AskAnswer.NotGiven(var why) -> throw new NotDone(NOT_STORED + words(why));
+            case AskAnswer.NotGiven(var why) -> throw new NotDone(NOT_STORED + words(why, "ask"));
         };
     }
 

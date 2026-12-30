@@ -149,22 +149,12 @@ final class Exceptions {
                 .collect(Collectors.joining()));
     }
 
-    /** A text as it is compared: white space around it and the form of its line ends do not count. */
+    /**
+     * A text as it is compared: white space around it and the form of its line ends do not count. No other character
+     * that ends a line gets past {@link TextRules}.
+     */
     private static String plain(String text) {
-        var lines = text.replace("\r\n", "\n");
-        var start = 0;
-        var end = lines.length();
-        while (start < end && isWhiteSpace(lines.charAt(start))) {
-            start++;
-        }
-        while (start < end && isWhiteSpace(lines.charAt(end - 1))) {
-            end--;
-        }
-        return lines.substring(start, end);
-    }
-
-    /** No other character that ends a line gets past {@link TextRules}. */
-    private static boolean isWhiteSpace(char character) {
-        return Character.isSpaceChar(character) || character == '\t' || character == '\n';
+        return Case.trimmed(text.replace("\r\n", "\n"),
+                character -> Case.isWhiteSpace(character) || character == '\n');
     }
 }

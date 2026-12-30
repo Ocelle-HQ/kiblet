@@ -106,14 +106,14 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
 
     @Override
     public List<ExceptionRequest> exceptions() {
-        return data.exceptions().of(asker, data.entries()).map(Exceptions.Asked::request).toList().reversed();
+        return data.exceptions().of(asker, data.entries()).map(Exceptions.KeptRequest::request).toList().reversed();
     }
 
     /** Only of a request that {@link #exceptions} gives. */
     @Override
     public Optional<RequestTexts> texts(ExceptionId request) {
         return data.exceptions().of(asker, data.entries()).filter(asked -> asked.request().id().equals(request))
-                .map(Exceptions.Asked::texts).findFirst();
+                .map(Exceptions.KeptRequest::texts).findFirst();
     }
 
     @Override

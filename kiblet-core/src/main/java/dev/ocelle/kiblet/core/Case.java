@@ -2,6 +2,7 @@
 package dev.ocelle.kiblet.core;
 
 import java.util.Objects;
+import java.util.function.IntPredicate;
 
 /**
  * One piece of work at one place, both as the agent wrote them. White space is what Unicode calls a space, and the
@@ -25,27 +26,28 @@ public record Case(String work, String place) {
 
     /** The work in the form in which it is compared: a row of white space inside it is one space. */
     String comparedWork() {
-        return withoutOuterSpace(work).replaceAll("[\\p{Z}\\t]+", " ");
+        return trimmed(work, Case::isWhiteSpace).replaceAll("[\\p{Z}\\t]+", " ");
     }
 
     String comparedPlace() {
-        return withoutOuterSpace(place);
+        return trimmed(place, Case::isWhiteSpace);
     }
 
-    private static String withoutOuterSpace(String text) {
+    /** The text without the characters of {@code outer} at its start and its end. */
+    static String trimmed(String text, IntPredicate outer) {
         var start = 0;
         var end = text.length();
-        while (start < end && isWhiteSpace(text.charAt(start))) {
+        while (start < end && outer.test(text.charAt(start))) {
             start++;
         }
-        while (start < end && isWhiteSpace(text.charAt(end - 1))) {
+        while (start < end && outer.test(text.charAt(end - 1))) {
             end--;
         }
         return text.substring(start, end);
     }
 
     /** The same characters as in the pattern above. */
-    private static boolean isWhiteSpace(char character) {
+    static boolean isWhiteSpace(int character) {
         return Character.isSpaceChar(character) || character == '\t';
     }
 }

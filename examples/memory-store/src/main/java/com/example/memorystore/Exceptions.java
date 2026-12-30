@@ -24,14 +24,14 @@ import java.util.stream.Stream;
  * The requests for an exception with their answers and withdrawals, and the drift reports, both in the order stored. A
  * database has a table for each of the four, with an index for each project.
  */
-record Exceptions(List<Asked> asked, List<Drifted> drifted) {
+record Exceptions(List<KeptRequest> asked, List<Drifted> drifted) {
 
     /**
      * A request with its long texts, which only {@code texts} gives.
      *
      * @param after how many entries the history had when it was stored
      */
-    record Asked(int after, ExceptionRequest request, RequestTexts texts) {}
+    record KeptRequest(int after, ExceptionRequest request, RequestTexts texts) {}
 
     record Drifted(int after, StoredDrift report, String digest) {}
 
@@ -47,8 +47,8 @@ record Exceptions(List<Asked> asked, List<Drifted> drifted) {
 
     void ask(int after, ProjectId asker, Instant at, Identity by, ExceptionId id, DriftReport about,
             RequestTexts texts, String digest) {
-        asked.add(new Asked(after, new ExceptionRequest(id, asker, about.version(), about.about(), about.wrong(), by, at,
-                digest, Optional.empty(), Optional.empty(), false), texts));
+        asked.add(new KeptRequest(after, new ExceptionRequest(id, asker, about.version(), about.about(), about.wrong(),
+                by, at, digest, Optional.empty(), Optional.empty(), false), texts));
     }
 
     void drift(int after, ProjectId asker, Instant at, Identity by, DriftReport report, String digest) {
@@ -80,7 +80,7 @@ record Exceptions(List<Asked> asked, List<Drifted> drifted) {
 
     // Reading for a project: only its own, and only since it last became public
 
-    Stream<Asked> of(ProjectId asker, List<Entry> entries) {
+    Stream<KeptRequest> of(ProjectId asker, List<Entry> entries) {
         var start = becamePublic(asker, entries);
         return asked.stream().filter(one -> one.request().project().equals(asker) && one.after() >= start);
     }
@@ -108,9 +108,10 @@ record Exceptions(List<Asked> asked, List<Drifted> drifted) {
                 .limit(most).toList();
     }
 
-    private static Asked with(Asked old, Optional<Answer> answer, Optional<Signed> withdrawn, boolean fromBefore) {
+    private static KeptRequest with(KeptRequest old, Optional<Answer> answer, Optional<Signed> withdrawn,
+            boolean fromBefore) {
         var request = old.request();
-        return new Asked(old.after(), new ExceptionRequest(request.id(), request.project(), request.version(),
+        return new KeptRequest(old.after(), new ExceptionRequest(request.id(), request.project(), request.version(),
                 request.about(), request.wrong(), request.by(), request.at(), request.digest(), answer, withdrawn,
                 fromBefore), old.texts());
     }
