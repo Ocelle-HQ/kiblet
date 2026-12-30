@@ -122,9 +122,21 @@ public final class Waits {
             this.most = most;
         }
 
-        /** A place whose check runs is never forgotten, or a second check could begin beside it. */
+        /**
+         * A place whose check runs is never forgotten, or a second check could begin beside it. After the clock was
+         * set back, a place can stay longer than it must, behind a newer time.
+         */
         private void count(Place place, Instant now) {
-            counts.values().removeIf(count -> !count.isChecking && !now.isBefore(count.lastAttempt.plus(KEPT)));
+            for (var oldest = counts.values().iterator(); oldest.hasNext();) {
+                var other = oldest.next();
+                if (other.isChecking) {
+                    continue;
+                }
+                if (now.isBefore(other.lastAttempt.plus(KEPT))) {
+                    break;
+                }
+                oldest.remove();
+            }
             var count = counts.getOrDefault(place, new Count());
             count.attempts++;
             count.isChecking = true;
