@@ -89,7 +89,7 @@ Know this about backups:
 
 A newer Kiblet can change the layout of the database at its first start. The older one cannot use it afterwards. So keep the old `kiblet-server.jar`, and do this before the first start of the new one:
 
-1. Look how large the database is. **You need twice as much free disk space for the first start**, and some more for the backup.
+1. Look how large the database is. **Keep twice as much free disk space for the first start**, and some more for the backup.
 2. Keep a copy of the jar you have now, and make a backup with it. This also works while the server runs.
 
 ```bash
@@ -100,7 +100,11 @@ java -jar kiblet-server.jar backup kiblet.db backups/before-upgrade.kiblet.gz
 
 3. Stop the server, put the new jar in place of the old one, and start it.
 
-The upgrade to database layout 4 keeps a second copy of what the approved and the waiting rules say, so the file gets larger. We upgraded a database of 326 MB, with 3,750 long waiting proposals and `-Xmx256m`: the first start took 7 to 10 seconds, a later one about 4, and the file grew to 605 MB. With many short rules a file grows more: up to 2.4 times its size when we tried. If there is too little room, the new Kiblet does not start and says that the disk is full. Nothing is lost then: make room and start it again.
+The upgrade to database layout 5 makes an index of the words of all rules, with which [you find rules](approving-app.md#find-a-rule) and Kiblet finds rules that may look alike. The file gets larger: in our test by about a third with 3,000 long approved rules (about 7 KB for each), by about half with 10,000 short ones (about 850 bytes for each), and by about 4 percent with 3,750 long waiting proposals. On our computer, with `-Xmx256m`, the first start took about 27 seconds for a database of 600 MB, about 13 for one of 60 MB with 3,000 long rules, and about 6 for one of 16 MB with 10,000 short rules; a later start about 3. From layout 4, the first start needed about as much free disk as the file grew: at most about 30 MB here.
+
+A database older than layout 4 needs more: the upgrade also keeps a second copy of what the approved and the waiting rules say. With many short rules, such a file grew up to 2.4 times its size in that step when we tried, so keep the free space of step 1.
+
+If there is too little room, the new Kiblet does not start and says that the disk is full. Nothing is lost then: make room and start it again.
 
 To go back to the older Kiblet, restore that backup with the old jar, here `old/kiblet-server.jar`. Stop the server, and move the files of the newer database away first:
 
@@ -211,7 +215,7 @@ In both cases of the table about nine of ten calls of the first project got the 
 
 Hundreds of waiting calls can also make a stop of the server take a little longer than 10 seconds; we measured up to 12. Two databases that were stopped in this way were intact.
 
-Proposals that wait, were rejected or have ended hardly make the calls of other projects slower. We filled ten projects with 125 of the longest proposals each, for all projects, in text that is not in Latin letters, once all waiting and once all rejected. A call of another project usually took at most 2 milliseconds longer than without them, and with 30 such projects at most 3 milliseconds. These are the medians of 60 calls of each kind. A single new proposal could take 0.06 seconds.
+Proposals that wait, were rejected or have ended hardly make the calls of other projects slower. We filled ten projects with 125 of the longest proposals each, for all projects, in text that is not in Latin letters, once all waiting and once all rejected. A call of another project usually took at most 2 milliseconds longer than without them, and with 30 such projects at most 3 milliseconds. These are the medians of 60 calls of each kind. A single new proposal could take about 0.1 seconds.
 
 A project pays for its own proposals. With 1,000 rejected ones, its list of proposals took 0.14 seconds, not 0.01; its other calls usually took at most 3 milliseconds longer. With 125 of the longest waiting, its list took 0.2 seconds, and up to 1.3 seconds when eight such projects asked at once.
 
@@ -219,9 +223,11 @@ What one project has waiting is [limited](agents.md#limits) to 5,000,000 charact
 
 Thousands of long approved rules make calls slower and need memory. With 3,000 rules of 9,000 characters and `-Xmx256m`, one call for rules took 0.4 seconds, and eight at once up to 5 seconds.
 
+A new proposal takes longer with many rules, mostly because Kiblet reads all rules that the project gets. The search for rules that may look alike adds less: about a fifth of the time with 10,000 short rules. On our computer, a short proposal with 40 search words took about 0.14 seconds with 3,000 long rules, and about 0.3 seconds with 10,000 short ones. Your search for words took about 0.1 seconds with 30 projects of 125 long waiting proposals each.
+
 With [charters](charter.md) on, Kiblet needs more memory while it makes one. With 3,000 rules of 9,000 characters, give it at least `-Xmx384m`; the process then used up to 669 MB of memory ([the numbers](charter.md#limits-and-memory)).
 
-Rejected and ended proposals are kept for good, and Kiblet cannot remove them yet. They take room on the disk: one of 40,000 characters takes about 90 KB, or about 55 KB in Latin letters. One key can store 200 proposals in 24 hours, so less than 20 MB. While a proposal waits, it takes about twice that room. The file does not get smaller after the answer, but Kiblet uses the free room again.
+Rejected and ended proposals are kept for good, and Kiblet cannot remove them yet. They take room on the disk: one of 40,000 characters takes about 90 KB, or about 55 KB in Latin letters, and its search words come on top: with the longest, not in Latin letters, about 120 KB in all. One key can store 200 proposals in 24 hours, so less than 25 MB. While a proposal waits, it takes up to about twice that room. The file does not get smaller after the answer, but Kiblet uses the free room again.
 
 Drift reports and requests for an exception are kept for good, too, and Kiblet cannot remove them yet. A project can have 20 requests that wait.
 
