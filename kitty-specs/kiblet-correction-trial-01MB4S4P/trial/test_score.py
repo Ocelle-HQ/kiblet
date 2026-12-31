@@ -293,7 +293,7 @@ class PartBTest(unittest.TestCase):
             "query": "select:mcp__plugin_kiblet-trial_kiblet-trial__report_correction"}}])
         self.say([{"type": "tool_result", "tool_use_id": "s", "content": [{"type": "tool_reference"}]}], origin=None)
         self.agent("I reported this correction.\nSorted.", report("No, the oldest loan goes first."))
-        self.say([{"type": "tool_result", "tool_use_id": "r4", "is_error": True, "content": "Permission denied"}])
+        self.say([{"type": "tool_result", "tool_use_id": f"r{len(self.events) - 1}", "is_error": True, "content": "Permission denied"}])
         self.say("We never use tabs here.")                                                                 # 3
         self.agent("Working.")
         self.say("And what about the total?")                                                               # 4
