@@ -250,7 +250,7 @@ class ReadingDeskTest {
         assertEquals("adr/moved.md", waits.record().file());
         assertEquals(newest(1).revision(), waits.record().revision());
         assertEquals("/repos/team " + newest(1).revision() + " adr/moved.md", waits.record().link());
-        assertTrue(waits.record().text().contains("**Accepted.**"));
+        assertTrue(waits.record().text().orElseThrow().contains("**Accepted.**"));
     }
 
     @Test
@@ -377,7 +377,7 @@ class ReadingDeskTest {
         assertEquals(List.of(), source.reports());
         assertEquals(List.of(GONE + AGAIN), source.reasons(1));
         assertEquals(Optional.empty(), source.question(1).yesGives());
-        assertEquals(page.text(), source.question(1).record().text());
+        assertEquals(page.text(), source.question(1).record().text().orElseThrow());
         assertEquals(page.revision(), source.question(1).record().revision());
     }
 
@@ -394,7 +394,7 @@ class ReadingDeskTest {
 
         assertEquals(List.of(open.getFirst(), GONE + AGAIN + NEWER, open.getLast()), source.reasons(1));
         var yesGives = source.question(1).yesGives().orElseThrow();
-        assertEquals(text(1, "active", "Accepted.", THREE), yesGives.text());
+        assertEquals(text(1, "active", "Accepted.", THREE), yesGives.text().orElseThrow());
         source.answer(1, true);
         var report = source.apple.reports().getFirst();
         assertEquals(yesGives, withoutReasons(report).record());
@@ -630,7 +630,7 @@ class ReadingDeskTest {
     private static WaitingReport withoutReasons(WaitingReport report) {
         var shown = report.record();
         var decisions = shown.decisions().stream().map(decision -> new WaitingReport.Decision(decision.point(),
-                decision.how(), decision.replacedBy(), List.of())).toList();
+                decision.how(), decision.replacedBy(), List.of(), decision.words())).toList();
         return new WaitingReport(report.id(), report.report(), new WaitingReport.Shown(shown.source(),
                 shown.number(), shown.title(), decisions, shown.revision(), shown.file(), shown.text(),
                 shown.link()), report.since());

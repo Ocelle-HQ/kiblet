@@ -1100,8 +1100,9 @@ paths:
         Agents are offered what the question is about as decided. No rule is made. Needs a sign-in and a fresh proof.
 
         After a yes agents get `earlierText` if there is one, and it must be on the screen; otherwise they get `text`. With
-        `decisions` not empty the yes is about those decisions only. For a record without a file a yes gives agents again
-        only what they had by the last report, which can be nothing: the `words` of its reason say so.
+        `decisions` not empty the yes is about those decisions only. If a no was ever given about this record and not
+        all of it counts, agents get only the words of the decisions that count. For a record without a file a yes gives
+        agents again only what they had by the last report, which can be nothing: the `words` of its reason say so.
       x-fresh-proof: true
       parameters:
         - {$ref: "#/components/parameters/Question"}
@@ -1168,7 +1169,7 @@ paths:
         Agents are not offered as decided what the question is about. No rule is made. Needs a sign-in.
 
         Agents that had a report of this record before get one more: that it no longer counts, or what of it. It has
-        the new text of the record, as quoted text, also the part that was left out.
+        no title and no text of the record, only the words of its decisions that still count, and the link to the file.
       parameters:
         - {$ref: "#/components/parameters/Question"}
       requestBody:
@@ -2006,8 +2007,8 @@ components:
         earlierText:
           type: [string, "null"]
           description: |
-            `null`, except when no file gives the record now and a yes gives agents again an earlier text than `text`: then
-            that text. It must be on the screen before a yes.
+            `null`, except when no file gives the record now and a yes is about an earlier text than `text`: then that
+            text. It must be on the screen before a yes. Agents get of it only what counts, if the record ever got a no.
           example: null
     Sources:
       type: object
@@ -2099,7 +2100,9 @@ components:
                 type: array
                 description: |
                   Why it was unclear, if it counts only because the owner said yes to a question. Otherwise empty. A project
-                  that gets the report gets these reasons too, in other words but with the same sentences.
+                  that gets the report gets these reasons too, in other words but with the same sentences, except these:
+                  each sentence of another record that ever got a no, also if that record counts now; and, if this
+                  record ever got a no, its own sentences, unless all of it counts and the report shows its newest text.
                 items:
                   type: object
                   required: [record, words, sentence]

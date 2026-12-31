@@ -287,7 +287,7 @@ public final class ProjectDesk {
      * @throws Refused {@code UnknownProject}
      */
     public List<WaitingReport> reports() {
-        return store.ask(asker, view -> records.reports(existing(view), view.reports()));
+        return store.ask(asker, view -> records.reports(existing(view), view.reports(), view.refusedRecords()));
     }
 
     /**

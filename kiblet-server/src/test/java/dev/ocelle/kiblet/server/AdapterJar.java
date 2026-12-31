@@ -57,6 +57,9 @@ final class AdapterJar {
                         public Optional<VisibleRule> rule(RuleId rule) { return Optional.empty(); }
                         public Optional<VisibleRule> version(VersionId version) { return Optional.empty(); }
                         public List<VisibleReport> reports() { return List.of(); }
+                        public Map<dev.ocelle.kiblet.core.source.SourceKey, Set<Integer>> refusedRecords() {
+                            return Map.of();
+                        }
                         public List<ExceptionRequest> exceptions() { return List.of(); }
                         public Optional<RequestTexts> texts(ExceptionId request) { return Optional.empty(); }
                         public boolean hasDrift(String digest) { return false; }

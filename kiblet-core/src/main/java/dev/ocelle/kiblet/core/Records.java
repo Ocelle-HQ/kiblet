@@ -47,7 +47,7 @@ import java.util.stream.Collectors;
  */
 final class Records {
 
-    private static final Differs NOTHING = new Differs(false, false, List.of(), List.of(), List.of());
+    static final Differs NOTHING = new Differs(false, false, List.of(), List.of(), List.of());
 
     /** In the order in which they were given. */
     private final Map<SourceKey, Source> sources = new LinkedHashMap<>();
@@ -224,15 +224,24 @@ final class Records {
 
     // Lists
 
-    /** The reports that wait for a project, sorted by source as configured, then by number. */
-    List<WaitingReport> reports(Project project, List<VisibleReport> visible) {
+    /**
+     * The reports that wait for a project, sorted by source as configured, then by number, without what the owner
+     * refused.
+     */
+    List<WaitingReport> reports(Project project, List<VisibleReport> visible, Map<SourceKey, Set<Integer>> refused) {
         var order = List.copyOf(sources.keySet());
         return visible.stream().filter(report -> !report.dealtWith() && isListed(project, report))
                 .sorted(Comparator.comparing((VisibleReport report) -> order.indexOf(report.source()))
                         .thenComparing(report -> report.reported().number()))
-                .map(report -> waiting(sources.get(report.source()), report.reported(), report.newest(),
-                        Optional.empty()))
+                .map(report -> toProject(report, new Withheld(refused.getOrDefault(report.source(), Set.of()))))
                 .toList();
+    }
+
+    private WaitingReport toProject(VisibleReport report, Withheld withheld) {
+        var last = Kept.of(report.reported());
+        var now = Kept.of(report.newest());
+        return withheld.from(waiting(sources.get(report.source()), last, now, Optional.empty()), now.standings(),
+                sameWords(last, now));
     }
 
     /** Marks a report that the project can list, or could before it was dealt with. */
@@ -270,7 +279,8 @@ final class Records {
             newest.question().filter(question -> !record.answers().containsKey(question))
                     .ifPresent(question -> questions.add(question(source, question, record)));
             record.reported().filter(reported -> waitsForSomeone(source, record) && isOffered(reported, newest))
-                    .ifPresent(reported -> reports.add(waiting(source, reported, newest, record.reportedAt())));
+                    .ifPresent(reported -> reports.add(waiting(source, Kept.of(reported), Kept.of(newest),
+                            record.reportedAt())));
         }
         var state = known.state();
         return new SourceView(source.key().name(), state.flatMap(SourceState::revision),
@@ -297,13 +307,14 @@ final class Records {
     }
 
     /** With the words that were reported; as they are written now if only their form or place has changed. */
-    private static WaitingReport waiting(Source source, Noticed reported, Noticed newest, Optional<Instant> since) {
-        var last = Kept.of(reported);
-        var now = Kept.of(newest);
-        boolean sameWords = Compare.pages(last.page(), now.page()).equals(NOTHING);
-        return new WaitingReport(reported.id(),
-                new Report(reported.report().orElseThrow(), last.says().differs()),
-                shown(source, sameWords ? now : last, now), since);
+    private static WaitingReport waiting(Source source, Kept last, Kept now, Optional<Instant> since) {
+        return new WaitingReport(last.entry().id(),
+                new Report(last.entry().report().orElseThrow(), last.says().differs()),
+                shown(source, sameWords(last, now) ? now : last, now), since);
+    }
+
+    private static boolean sameWords(Kept last, Kept now) {
+        return Compare.pages(last.page(), now.page()).equals(NOTHING);
     }
 
     /** All of {@code kept}, but why a decision is unclear is taken from {@code reasons}. */
@@ -319,10 +330,10 @@ final class Records {
                 }
             }
             return new Decision(standing.point(), standing.how(), List.copyOf(replacedBy),
-                    unclear(standing, reasons));
+                    unclear(standing, reasons), Optional.empty());
         }).toList();
-        return new Shown(source.key().name(), entry.number(), kept.page().title(entry.number()), decisions,
-                entry.revision(), entry.file(), entry.text(), source.link(entry.revision(), entry.file()));
+        return new Shown(source.key().name(), entry.number(), Optional.of(kept.page().title(entry.number())), decisions,
+                entry.revision(), entry.file(), Optional.of(entry.text()), source.link(entry.revision(), entry.file()));
     }
 
     /**
@@ -395,7 +406,7 @@ final class Records {
     private static Optional<Kept> otherWordsReported(KnownRecord record, Kept newest) {
         return record.reported().map(Kept::of)
                 .filter(_ -> newest.hasNoFile() && !countedInReport(record, newest).isEmpty())
-                .filter(last -> !Compare.pages(last.page(), newest.page()).equals(NOTHING));
+                .filter(last -> !sameWords(last, newest));
     }
 
     /** What counted in the last report, as points of the record as it stands now. */

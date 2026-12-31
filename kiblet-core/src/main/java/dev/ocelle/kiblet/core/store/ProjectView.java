@@ -9,8 +9,11 @@ import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * What a project can read.
@@ -79,6 +82,16 @@ public interface ProjectView {
      * show how much others have.
      */
     List<VisibleReport> reports();
+
+    /**
+     * Shared: the numbers of the records of which an entry was ever stored by {@link OwnerChanges#answer} with a no,
+     * by their source. Only sources with the asker's project or with none, and only those with such a record. It
+     * stays so for a record that got a yes or any other entry later, and it is so for one that never had a report. A
+     * yes alone, or a question that nobody answered, does not make one.
+     * <p>Shared: it gives no text, no question, no person and no time.
+     * <p>Adapter: it reads no text of an entry and, as for {@link #reports()}, nothing that cannot concern the asker.
+     */
+    Map<SourceKey, Set<Integer>> refusedRecords();
 
     /**
      * Shared: the requests for an exception of the asker that were stored since it last became public, each with its

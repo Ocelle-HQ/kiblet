@@ -5,7 +5,6 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import dev.ocelle.kiblet.core.OwnerDesk;
 import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.SourceView;
-import dev.ocelle.kiblet.core.WaitingReport;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.Point;
 import dev.ocelle.kiblet.core.source.QuestionId;
@@ -43,9 +42,9 @@ class QuestionAddresses {
             // A question about the whole record can also be about each of its decisions.
             var decisions = question.about().contains(Point.WHOLE) ? List.<Integer>of()
                     : question.about().stream().map(point -> point.decision().getAsInt()).toList();
-            return new Listed(question.id().value(), shown.source(), shown.number(), shown.title(), shown.file(),
-                    shown.revision(), shown.link(), decisions, question.reasons().stream().map(Why::of).toList(),
-                    question.since());
+            return new Listed(question.id().value(), shown.source(), shown.number(), shown.title().orElseThrow(),
+                    shown.file(), shown.revision(), shown.link(), decisions,
+                    question.reasons().stream().map(Why::of).toList(), question.since());
         }
 
         private long characters() {
@@ -70,10 +69,11 @@ class QuestionAddresses {
 
         static Shown of(SourceView.Question question) {
             var shown = question.record();
-            var earlier = question.yesGives().map(WaitingReport.Shown::text).orElse(null);
-            var hidden = ExceptionBody.named(Stream.of(Map.entry("title", shown.title()),
-                    Map.entry("text", shown.text()), Map.entry("earlierText", earlier == null ? "" : earlier)));
-            return new Shown(Listed.of(question), question.entry().value(), shown.text(), earlier, hidden);
+            var text = shown.text().orElseThrow();
+            var earlier = question.yesGives().map(given -> given.text().orElseThrow()).orElse(null);
+            var hidden = ExceptionBody.named(Stream.of(Map.entry("title", shown.title().orElseThrow()),
+                    Map.entry("text", text), Map.entry("earlierText", earlier == null ? "" : earlier)));
+            return new Shown(Listed.of(question), question.entry().value(), text, earlier, hidden);
         }
     }
 

@@ -135,9 +135,36 @@ Some harmless sentences under "Status" ask too, for example "We rejected XML", "
 
 The question about a missing file also shows the reasons that were still open before. One deleted file can open two questions: its own, and one about a record that says it replaces the deleted one. After a yes to a missing file, a decision that was said to wait is said to be left out only when the file is back.
 
-After a yes, the project gets the reasons with their sentences: also a sentence of another record of the same source, and one that is no longer in the files, because Kiblet keeps a reason until it ends. Public projects get them too if the source is open to public projects.
+After a yes, the project gets the reasons with their sentences: also a sentence of another record of the same source, and one that is no longer in the files, because Kiblet keeps a reason until it ends. If a record ever got a no, [some sentences are left out](#after-a-no). Public projects get them too if the source is open to public projects.
 
 While a file is gone and a person has said that its record still counts, a new record that says it replaces it makes a question about the new record only. The old one is judged again when its file is back.
+
+### After a no
+
+From the first no about a record, agents get of it only what counts, also in a report that waited already:
+
+| What counts | What agents get |
+|---|---|
+| nothing | its number, how it stands, the file and the link; no title, no text and no reasons |
+| some decisions of its list | also the words of those decisions, but no title and no other text |
+| all of it, for example after a later yes | its title and its whole text |
+
+In reasons, the project then no longer gets these sentences:
+
+- In the report of another record: every sentence of the record that got the no, also if that record counts now. The kind of the reason and the number stay.
+- In its own report: its own sentences, unless all of it counts and the report shows its newest text. The kind of the reason stays.
+
+You still see the whole text. The file stays in the repository, and an agent that can read it there can open it.
+
+**A text that you left out can count again without a new question,** and then agents get it:
+
+- The record is repaired, so that nothing in it is unclear any more.
+- Its list is numbered anew. Kiblet knows a decision by its number only.
+- It gets another record number. To Kiblet it is then a new record.
+
+**A no holds for the source that asked.** It does not go with a source whose name, address, branch, folder or project you change, and a second source over the same files does not share it. After you change a source, answer its questions again. Until then agents can see text you left out, if another decision of the record counts. Kiblet does not ask again where the reason is no longer in the files, for example when the record that replaced this one is gone: that text then counts, and agents get it.
+
+A rule that an agent makes from such a text still needs the owner's yes.
 
 ## What Kiblet does not notice
 

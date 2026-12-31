@@ -32,6 +32,7 @@ import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.ReportKind;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -105,8 +106,8 @@ class RecordsTest {
         var ofBanana = source.store.ask(BANANA, ProjectView::reports);
         var records = new Records(List.of(source(OF_BANANA)));
 
-        assertEquals(1, records.reports(source.banana.project(), ofBanana).size());
-        assertEquals(List.of(), records.reports(source.apple.project(), ofBanana));
+        assertEquals(1, records.reports(source.banana.project(), ofBanana, Map.of()).size());
+        assertEquals(List.of(), records.reports(source.apple.project(), ofBanana, Map.of()));
     }
 
     @Test
@@ -169,10 +170,10 @@ class RecordsTest {
         source.configure(new Source(TEAM, false, Optional.of(new LinkForm("https://x.test/{revision}/{file}"))));
         source.put(1, "Accepted.", "We do.").readOnce();
 
-        assertEquals(new WaitingReport.Shown("team", 1, "ADR-0001: Rule 1",
+        assertEquals(new WaitingReport.Shown("team", 1, Optional.of("ADR-0001: Rule 1"),
                         List.of(new WaitingReport.Decision(Point.WHOLE, How.COUNTS,
-                                List.of(), List.of())),
-                        "r1", path(1), text(1, "active", "Accepted.", "We do."),
+                                List.of(), List.of(), Optional.empty())),
+                        "r1", path(1), Optional.of(text(1, "active", "Accepted.", "We do.")),
                         "https://x.test/r1/adr/0001-r.md"),
                 source.apple.reports().getFirst().record());
         assertEquals(source.apple.reports(), source.team().reports().stream()
@@ -363,7 +364,8 @@ class RecordsTest {
         source.answer(1, true);
 
         assertEquals("1 NEW: 1 COUNTS, 2 COUNTS, 3 COUNTS", source.reports().getFirst());
-        assertEquals(text(1, "active", "Accepted.", THREE), source.apple.reports().getFirst().record().text());
+        assertEquals(text(1, "active", "Accepted.", THREE),
+                source.apple.reports().getFirst().record().text().orElseThrow());
         assertEquals(List.of("1: ASKED 2 Supersedes ADR-0001 in part.", "1: NO_FILE",
                 "2: ASKED 2 Supersedes ADR-0001 in part.", "2: NO_FILE",
                 "3: ASKED 2 Supersedes ADR-0001 in part.", "3: NO_FILE"), unclear(1));
@@ -675,7 +677,7 @@ class RecordsTest {
                     + "whole WAITS\n  STATUSES -\n", Optional.empty(), Optional.of(question)));
             return null;
         });
-        assertEquals("1", source.apple.reports().getFirst().record().title());
+        assertEquals("1", source.apple.reports().getFirst().record().title().orElseThrow());
 
         source.put(1, "Accepted.", "We do.").put(2, "draft", "Accepted.", "We do.").read();
 

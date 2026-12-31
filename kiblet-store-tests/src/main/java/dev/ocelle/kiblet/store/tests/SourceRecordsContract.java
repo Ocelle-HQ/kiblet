@@ -424,6 +424,62 @@ public abstract class SourceRecordsContract {
     }
 
     @Test
+    void aRecordIsRefusedAfterANoAlsoWithoutAReport() {
+        read(FOR_ALL, at(1), asking(1, 1, 1, Optional.empty()));
+        read(FOR_ALL, at(1), entry(2, 2, Optional.of(ReportKind.NEW)));
+
+        byOwner(changes -> changes.answer(at(2), FOR_ALL, asking(3, 1, 1, Optional.empty()), false));
+        assertRefused(APPLE, Map.of(FOR_ALL, Set.of(1)));
+        reopen();
+
+        assertRefused(APPLE, Map.of(FOR_ALL, Set.of(1)));
+    }
+
+    @Test
+    void aRefusedRecordStaysOneAfterEveryLaterEntry() {
+        read(FOR_ALL, at(1), asking(1, 1, 1, Optional.of(ReportKind.NEW)));
+        byOwner(changes -> changes.answer(at(2), FOR_ALL, asking(2, 1, 1, Optional.of(ReportKind.CHANGED)), false));
+
+        read(FOR_ALL, at(3), entry(3, 1, Optional.of(ReportKind.CHANGED)));
+        assertRefused(APPLE, Map.of(FOR_ALL, Set.of(1)));
+
+        read(FOR_ALL, at(4), asking(4, 1, 2, Optional.empty()));
+        byOwner(changes -> changes.answer(at(5), FOR_ALL, asking(5, 1, 2, Optional.of(ReportKind.CHANGED)), true));
+        assertRefused(APPLE, Map.of(FOR_ALL, Set.of(1)));
+    }
+
+    @Test
+    void aYesOrAnOpenQuestionRefusesNoRecord() {
+        read(FOR_ALL, at(1), asking(1, 1, 1, Optional.of(ReportKind.NEW)));
+        read(FOR_ALL, at(1), asking(2, 2, 2, Optional.of(ReportKind.NEW)));
+
+        byOwner(changes -> changes.answer(at(2), FOR_ALL, asking(3, 1, 1, Optional.of(ReportKind.CHANGED)), true));
+
+        assertRefused(APPLE, Map.of());
+    }
+
+    @Test
+    void aProjectGetsTheRefusedRecordsOfItsSourcesAndOfThoseForAll() {
+        // Each source has records 1 to 3 and another one of them refused, so that none can stand for another.
+        var refused = Map.of(FOR_ALL, 1, OF_APPLE, 2, OF_BANANA, 3);
+        var ids = new AtomicInteger();
+        refused.forEach((source, number) -> {
+            for (var record = 1; record <= 3; record++) {
+                read(source, at(1), asking(ids.incrementAndGet(), record, ids.get(), Optional.of(ReportKind.NEW)));
+                if (record == number) {
+                    var question = ids.get();
+                    var no = asking(ids.incrementAndGet(), number, question, Optional.of(ReportKind.CHANGED));
+                    byOwner(changes -> changes.answer(at(2), source, no, false));
+                }
+            }
+        });
+
+        assertRefused(APPLE, Map.of(FOR_ALL, Set.of(1), OF_APPLE, Set.of(2)));
+        assertRefused(BANANA, Map.of(FOR_ALL, Set.of(1), OF_BANANA, Set.of(3)));
+        assertRefused(new ProjectId("cherry"), Map.of(FOR_ALL, Set.of(1)));
+    }
+
+    @Test
     void everyAskerHasAMarkOfItsOwn() {
         var first = entry(1, 1, Optional.of(ReportKind.NEW));
         var second = entry(2, 2, Optional.of(ReportKind.NEW));
@@ -653,6 +709,23 @@ public abstract class SourceRecordsContract {
     }
 
     @Test
+    void theRefusedRecordsAreFromTheMomentOfTheReports() {
+        read(FOR_ALL, at(1), asking(1, 1, 1, Optional.of(ReportKind.NEW)));
+        Runnable no = () -> byOwner(changes ->
+                changes.answer(at(2), FOR_ALL, asking(2, 1, 1, Optional.of(ReportKind.CHANGED)), false));
+
+        var answered = store.ask(APPLE, view -> {
+            view.reports();
+            var other = meanwhile(no);
+            assertEquals(Map.of(), view.refusedRecords(), "refusedRecords() is from a later moment than reports()");
+            return other;
+        });
+        StoreContract.resultOf(answered);
+
+        assertRefused(APPLE, Map.of(FOR_ALL, Set.of(1)));
+    }
+
+    @Test
     void aCallFromInsideACallOfAReaderIsRefused() {
         List<Function<Runnable, Object>> calls = List.of(
                 inside -> store.ask(APPLE, view -> run(inside)),
@@ -751,6 +824,14 @@ public abstract class SourceRecordsContract {
             var message = "reports() of project " + project.value() + " differs";
             assertEquals(expected.length, reports.size(), message);
             assertEquals(Set.of(expected), new HashSet<>(reports), message);
+        }
+    }
+
+    /** A project gets the same in a question and in a change. */
+    private void assertRefused(ProjectId project, Map<SourceKey, Set<Integer>> expected) {
+        for (var refused : List.of(store.ask(project, ProjectView::refusedRecords),
+                store.change(project, ProjectChanges::refusedRecords))) {
+            assertEquals(expected, refused, "refusedRecords() of project " + project.value() + " differs");
         }
     }
 

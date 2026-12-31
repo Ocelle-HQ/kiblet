@@ -30,8 +30,9 @@ class ReportAddresses {
         static Waiting of(WaitingReport report) {
             var shown = report.record();
             return new Waiting(report.id().value(), SourceBody.code(report.report().kind()), shown.source(),
-                    shown.number(), shown.title(), shown.file(), shown.revision(), shown.link(),
-                    shown.decisions().stream().map(Stands::of).toList(), report.since().orElseThrow(), shown.text());
+                    shown.number(), shown.title().orElseThrow(), shown.file(), shown.revision(), shown.link(),
+                    shown.decisions().stream().map(Stands::of).toList(), report.since().orElseThrow(),
+                    shown.text().orElseThrow());
         }
 
         private long characters() {

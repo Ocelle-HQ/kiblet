@@ -259,6 +259,8 @@ class ProjectQuestionTest {
         // First, because the own marks of apple are read too.
         var toMark = steps(() -> mark(APPLE, reports.get(shared).get(0)));
         var toReports = steps(() -> assertEquals(6, store.ask(APPLE, ProjectView::reports).size()));
+        var toRefused = steps(() -> assertEquals(Map.of(shared, Set.of(4), ofApple, Set.of(4)),
+                store.ask(APPLE, ProjectView::refusedRecords)));
         var toKnown = steps(() -> store.change(ofApple, SourceChanges::known));
         var ofTheOwner = steps(() -> store.ask(ALICE, OwnerView::sources));
 
@@ -271,6 +273,8 @@ class ProjectQuestionTest {
         });
 
         assertEquals(toReports, steps(() -> store.ask(APPLE, ProjectView::reports)), "steps for the reports");
+        assertEquals(toRefused, steps(() -> store.ask(APPLE, ProjectView::refusedRecords)),
+                "steps for the refused records");
         assertEquals(toKnown, steps(() -> store.change(ofApple, SourceChanges::known)), "steps for a reading");
         assertEquals(toMark, steps(() -> mark(APPLE, reports.get(shared).get(1))), "steps for a mark");
         assertNotEquals(ofTheOwner, steps(() -> store.ask(ALICE, OwnerView::sources)), "the steps are not counted");
@@ -280,15 +284,23 @@ class ProjectQuestionTest {
         return new SourceKey("records", "https://example.org/records.git", "main", "docs", project);
     }
 
-    /** Three records with a report, and a state. */
+    /** Three records with a report, one that was refused and has none, and a state. */
     private void addRecords(SourceKey source) {
+        var asked = SourceRecordsTest.entry(nextEntry, 4, null, nextEntry);
+        var refused = SourceRecordsTest.entry(nextEntry + 1, 4, null, nextEntry);
+        nextEntry += 2;
         store.change(source, changes -> {
             for (var number = 1; number <= 3; number++) {
                 var entry = SourceRecordsTest.entry(nextEntry++, number, ReportKind.NEW, null);
                 changes.noticed(Instant.EPOCH, entry);
                 reports.computeIfAbsent(source, key -> new ArrayList<>()).add(entry.id());
             }
+            changes.noticed(Instant.EPOCH, asked);
             changes.state(Instant.EPOCH, SourceRecordsTest.STATE);
+            return null;
+        });
+        store.change(ALICE, changes -> {
+            changes.answer(Instant.EPOCH, source, refused, false);
             return null;
         });
     }

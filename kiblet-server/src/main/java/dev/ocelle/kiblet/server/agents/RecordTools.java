@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 /**
  * The tools for the reports about decision records. Every value of a report is shown through {@link Quoted}; the
@@ -30,6 +29,12 @@ final class RecordTools {
     /** The argument that names a report. */
     private static final String WHICH = "report";
     private static final int LONGEST_TITLE = 200;
+    /** In place of the title and the text of a record that the owner once refused, if some of its decisions count. */
+    private static final String PART = "Its title and the rest of its text are left out, because not every decision of "
+            + "this record counts. Do not take from the file as decided what is not given here.";
+    /** The same if none counts. */
+    private static final String NONE = "Its title and text are left out, because nothing in it counts. Do not take "
+            + "what the file says as decided.";
 
     static final Tool WAITING_RECORDS = new Tool(LIST_TOOL,
             "List what is new in this project's decision records and may need a rule. With `report` you get one of "
@@ -66,12 +71,12 @@ final class RecordTools {
 
     private static String listed(WaitingReport waiting) {
         var shown = waiting.record();
-        return Stream.concat(
-                Stream.of("\nReport " + waiting.id().value(),
-                        "Record " + shown.number() + ": " + words(waiting.report().kind()) + ". Its source and title:"),
-                Stream.concat(Quoted.lines(shown.source()).stream(),
-                        Quoted.lines(Words.cut(shown.title(), LONGEST_TITLE)).stream()))
-                .collect(joining("\n"));
+        var lines = new ArrayList<String>();
+        lines.add("\nReport " + waiting.id().value());
+        value(lines, "Record " + shown.number() + ": " + words(waiting.report().kind()) + ". Its source"
+                + (shown.title().isPresent() ? " and title:" : ":"), shown.source());
+        shown.title().ifPresent(title -> lines.addAll(Quoted.lines(Words.cut(title, LONGEST_TITLE))));
+        return String.join("\n", lines);
     }
 
     static String one(WaitingReport waiting, String more) {
@@ -84,14 +89,18 @@ final class RecordTools {
         });
         shown.decisions().forEach(decision -> lines.add(standing(decision)));
         value(lines, "Source:", shown.source());
-        value(lines, "Title:", shown.title());
+        boolean counts = shown.decisions().stream().anyMatch(decision -> decision.how() == How.COUNTS);
+        shown.title().ifPresentOrElse(title -> value(lines, "Title:", title), () -> lines.add(counts ? PART : NONE));
         value(lines, "Revision:", shown.revision());
         value(lines, "File:", shown.file());
-        value(lines, "Link, to send as source with a proposal:", shown.link());
+        value(lines, counts || shown.text().isPresent() ? "Link, to send as source with a proposal:" : "Link:",
+                shown.link());
         differences(lines, waiting.report().differs());
         var unclear = shown.decisions().stream().filter(decision -> !decision.unclear().isEmpty()).toList();
         unclear.forEach(decision -> unclear(lines, decision));
-        value(lines, "Text:", shown.text());
+        shown.decisions().forEach(decision -> decision.words().ifPresent(words ->
+                value(lines, name(decision, "The record", "Decision ") + " says:", words)));
+        shown.text().ifPresent(text -> value(lines, "Text:", text));
         if (!unclear.isEmpty()) {
             lines.add("Look whether a part is replaced before you propose a rule.");
         }
@@ -151,10 +160,11 @@ final class RecordTools {
                 + " counts, although this was not clear:");
         for (var why : decision.unclear()) {
             lines.add(words(why.kind()));
-            why.sentence().ifPresent(sentence -> {
+            why.sentence().ifPresentOrElse(sentence -> {
                 why.number().ifPresent(number -> lines.add("ADR-" + number + " says:"));
                 lines.addAll(Quoted.lines(sentence));
-            });
+            }, () -> why.number().ifPresent(number ->
+                    lines.add("It comes from ADR-" + number + ". Its sentence is left out.")));
         }
     }
 

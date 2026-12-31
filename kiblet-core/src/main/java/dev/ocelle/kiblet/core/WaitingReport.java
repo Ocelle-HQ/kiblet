@@ -29,9 +29,12 @@ public record WaitingReport(EntryId id, Report report, Shown record, Optional<In
     /**
      * A record as it is shown. {@code source} is the name of the source. {@code decisions} are those of the numbered
      * list, or the whole record if it has none. {@code link} leads to exactly this text.
+     *
+     * <p>{@code title} and {@code text} are both there or neither. The owner always gets them. A project does not if
+     * the owner once refused the record and not all of it counts.
      */
-    public record Shown(String source, int number, String title, List<Decision> decisions, String revision,
-            String file, String text, String link) {
+    public record Shown(String source, int number, Optional<String> title, List<Decision> decisions, String revision,
+            String file, Optional<String> text, String link) {
 
         public Shown {
             Objects.requireNonNull(source, "source");
@@ -41,6 +44,9 @@ public record WaitingReport(EntryId id, Report report, Shown record, Optional<In
             Objects.requireNonNull(file, "file");
             Objects.requireNonNull(text, "text");
             Objects.requireNonNull(link, "link");
+            if (title.isPresent() != text.isPresent()) {
+                throw new IllegalArgumentException("title and text belong together");
+            }
         }
     }
 
@@ -49,14 +55,18 @@ public record WaitingReport(EntryId id, Report report, Shown record, Optional<In
      *
      * @param replacedBy the numbers of the records that replaced it, if it no longer counts because of them
      * @param unclear if it counts only because a person said so, why that was not clear; empty for every other
+     * @param words of a decision that counts, in the plain form in which Kiblet compares them; only if {@link Shown}
+     *     has no text for a project although some of its decisions count
      */
-    public record Decision(Point point, How how, List<Integer> replacedBy, List<Why> unclear) {
+    public record Decision(Point point, How how, List<Integer> replacedBy, List<Why> unclear,
+            Optional<String> words) {
 
         public Decision {
             Objects.requireNonNull(point, "point");
             Objects.requireNonNull(how, "how");
             replacedBy = List.copyOf(replacedBy);
             unclear = List.copyOf(unclear);
+            Objects.requireNonNull(words, "words");
         }
     }
 
@@ -64,7 +74,9 @@ public record WaitingReport(EntryId id, Report report, Shown record, Optional<In
      * One reason.
      *
      * @param number of the record that the sentence comes from, which can be the record itself or another
-     *     one of the same source; empty if there is no sentence
+     *     one of the same source; empty if the reason never had a sentence, or if it was one of the record itself
+     *     that a project does not get. A project gets the number of another record also without its sentence, if the
+     *     owner once refused that record
      */
     public record Why(Cause.Kind kind, OptionalInt number, Optional<String> sentence) {
 

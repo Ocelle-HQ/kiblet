@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.store.sqlite;
 
+import static dev.ocelle.kiblet.store.sqlite.BackupTest.everyRow;
 import static dev.ocelle.kiblet.store.sqlite.HistoryGuardTest.ALICE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -8,10 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Identity;
+import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.Failure;
+import dev.ocelle.kiblet.core.source.FileAt;
+import dev.ocelle.kiblet.core.source.FolderAt;
 import dev.ocelle.kiblet.core.source.QuestionId;
+import dev.ocelle.kiblet.core.source.Source;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.Noticed;
@@ -27,8 +32,11 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -247,21 +255,88 @@ class SourceRecordsTest {
             change(store, CHANGES.size());
             statements.restart();
             known(store);
+            store.ask(APPLE, ProjectView::reports);
+            store.ask(APPLE, ProjectView::refusedRecords);
         }
         var queries = statements.seen().stream().filter(sql -> sql.contains(column + " IS NOT NULL")).toList();
         assertFalse(queries.isEmpty());
-        try (var foreign = LayoutTest.foreign(database); var statement = foreign.createStatement()) {
-            for (var sql : queries) {
-                var plan = new StringBuilder();
-                try (var rows = statement.executeQuery("EXPLAIN QUERY PLAN " + sql)) {
-                    while (rows.next()) {
-                        plan.append(rows.getString("detail")).append('\n');
-                    }
-                }
-                assertTrue(plan.toString().contains("USING COVERING INDEX record_entry_with_" + column),
-                        plan::toString);
+        for (var sql : queries) {
+            var plan = plan(sql);
+            assertTrue(plan.toString().contains("USING COVERING INDEX record_entry_with_" + column), plan::toString);
+        }
+    }
+
+    /** Of each record only the newest entry and the last one with a report are read as a whole, by their number. */
+    @Test
+    void whatAProjectAsksAboutRecordsReadsNoOtherText() throws SQLException {
+        var statements = new Statements();
+        try (var store = CrashChild.open(database, statements)) {
+            change(store, CHANGES.size());
+            statements.restart();
+            store.ask(APPLE, view -> List.of(view.reports(), view.refusedRecords()));
+        }
+        var queries = statements.seen().stream().filter(sql -> sql.contains("record_entry")).toList();
+        assertEquals(1, queries.stream().filter(sql -> sql.contains("is_yes = 0")).count(), queries::toString);
+        for (var sql : queries) {
+            var plan = plan(sql);
+            assertTrue(plan.stream().filter(step -> step.contains(" record_entry "))
+                    .allMatch(step -> step.contains("USING COVERING INDEX")
+                            || step.contains("USING INTEGER PRIMARY KEY (rowid=?)")), () -> sql + plan);
+        }
+    }
+
+    private List<String> plan(String sql) throws SQLException {
+        var plan = new ArrayList<String>();
+        try (var foreign = LayoutTest.foreign(database); var statement = foreign.createStatement();
+                var rows = statement.executeQuery("EXPLAIN QUERY PLAN " + sql)) {
+            while (rows.next()) {
+                plan.add(rows.getString("detail"));
             }
         }
+        return plan;
+    }
+
+    /**
+     * issue 20, criterion 6. The entries are those that the version before wrote: what is stored did not change, only
+     * what a project gets of it.
+     */
+    @Test
+    void aDatabaseWithARefusedTextGivesItToNoProjectAndStaysAsItIs() throws SQLException {
+        try (var store = SqliteStore.open(database)) {
+            var kiblet = kiblet(store);
+            var owner = kiblet.forOwner(CrashChild.ALICE);
+            owner.makeProject(APPLE, "Apple", Set.of());
+            kiblet.forSource(SOURCE).read(folder("r1", "Money", "Accepted.", "1. Cents.\n2. Down.", "Context"));
+            kiblet.forSource(SOURCE).read(folder("r2", "Zebra title", "Accepted. Superseded in part.",
+                    "1. The zebra may.\n2. The zebra must.", "Zebra heading"));
+            var question = owner.sources().getFirst().questions().getFirst();
+            owner.answer(question.id(), question.entry(), false);
+        }
+        var before = everyRow(database);
+
+        try (var store = SqliteStore.open(database)) {
+            var kiblet = kiblet(store);
+            var reports = kiblet.forProject(APPLE, ROBOT).reports();
+            assertEquals(1, reports.size());
+            assertFalse(reports.toString().toLowerCase(Locale.ROOT).contains("zebra"), reports::toString);
+            var shown = kiblet.forOwner(CrashChild.ALICE).sources().getFirst().reports().getFirst();
+            for (var words : List.of("Zebra title", "The zebra may.", "The zebra must.", "Zebra heading")) {
+                assertTrue(shown.record().text().orElseThrow().contains(words), words);
+            }
+            assertEquals(Optional.of("ADR-0001: Zebra title"), shown.record().title());
+            assertTrue(shown.report().differs().sections().contains("Zebra heading"), shown::toString);
+        }
+        assertEquals(before, everyRow(database));
+    }
+
+    private static Kiblet kiblet(Store store) {
+        return new Kiblet(store, () -> at(1), UUID::randomUUID, List.of(new Source(SOURCE, false, Optional.empty())));
+    }
+
+    private static FolderAt folder(String revision, String title, String status, String decision, String heading) {
+        return new FolderAt(revision, List.of(new FileAt.TextFile("docs/0001-r.md", "---\ntitle: \"ADR-0001: " + title
+                + "\"\ndoc_status: active\nkind: ADR\n---\n## Status\n\n" + status + "\n\n## Decision\n\n" + decision
+                + "\n\n## " + heading + "\n\nMore.\n")));
     }
 
     private static KnownSource known(Store store) {
