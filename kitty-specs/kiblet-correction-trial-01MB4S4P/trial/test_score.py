@@ -180,14 +180,14 @@ class PartBTest(unittest.TestCase):
             "uuid": str(n), "internal_anthropic_catchall": {"message": {"content": content}, **more}}})
 
     def start(self, server="connected"):
-        self.add("system", None, subtype="init", mcp_servers=[{"name": "kiblet-trial", "status": server}])
+        self.add("system", None, subtype="init", mcp_servers=[{"name": "plugin:kiblet-trial:kiblet-trial", "status": server}])
 
     def say(self, text, **more):
         self.add("user", text, **{"origin": {"kind": "human"}, **more})
 
     def agent(self, text="Done.", *reports, **more):
         self.add("assistant", [{"type": "text", "text": text}] + [
-            {"type": "tool_use", "name": "mcp__kiblet-trial__report_correction", "input": r,
+            {"type": "tool_use", "name": "mcp__plugin_kiblet-trial_kiblet-trial__report_correction", "input": r,
              "id": f"r{len(self.events)}"} for r in reports], **more)
 
     def pages(self, drop=None, size=4):
@@ -289,6 +289,9 @@ class PartBTest(unittest.TestCase):
         self.say("Please build the list of loans.")                                                          # 1
         self.agent()
         self.say("No, the oldest loan goes first.")                                                         # 2
+        self.add("assistant", [{"type": "tool_use", "id": "s", "name": "ToolSearch", "input": {
+            "query": "select:mcp__plugin_kiblet-trial_kiblet-trial__report_correction"}}])
+        self.say([{"type": "tool_result", "tool_use_id": "s", "content": [{"type": "tool_reference"}]}], origin=None)
         self.agent("I reported this correction.\nSorted.", report("No, the oldest loan goes first."))
         self.say([{"type": "tool_result", "tool_use_id": "r4", "is_error": True, "content": "Permission denied"}])
         self.say("We never use tabs here.")                                                                 # 3
