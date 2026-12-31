@@ -166,6 +166,7 @@ class NoReadableSecretTest extends RealPort {
                 + "\"begin\":\"[^\"]*\",\"end\":\"[^\"]*\",\"current\":false"), owner));
 
         assertOk(200, send("GET /owner/projects", owner));
+        assertOk(200, send("GET /owner/charters", owner));
         assertOk(201, sendWith("{\"id\":\"" + MADE + "\",\"name\":\"Made up\",\"kinds\":[]}", "POST /owner/projects",
                 owner, JSON));
         var project = "/owner/projects/" + MADE;

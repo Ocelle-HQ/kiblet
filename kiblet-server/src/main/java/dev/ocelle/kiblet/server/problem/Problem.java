@@ -92,6 +92,10 @@ public final class Problem extends RuntimeException {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-report");
     }
 
+    public static Problem unknownCharter() {
+        return new Problem(HttpStatus.NOT_FOUND, "unknown-charter");
+    }
+
     public static Problem unknownExceptionRequest() {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-exception-request");
     }

@@ -153,6 +153,7 @@ class ProblemsTest extends RealPort {
         assertEquals(content("Not Found", 404, "unknown-version", Map.of()), Problem.unknownVersion().content());
         assertEquals(content("Not Found", 404, "unknown-question", Map.of()), Problem.unknownQuestion().content());
         assertEquals(content("Not Found", 404, "unknown-report", Map.of()), Problem.unknownReport().content());
+        assertEquals(content("Not Found", 404, "unknown-charter", Map.of()), Problem.unknownCharter().content());
         assertEquals(content("Not Found", 404, "unknown-exception-request", Map.of()),
                 Problem.unknownExceptionRequest().content());
         assertEquals(content("Unprocessable Content", 422, "too-many", Map.of("field", "versions", "limit", 100)),

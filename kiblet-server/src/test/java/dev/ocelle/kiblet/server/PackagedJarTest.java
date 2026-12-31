@@ -68,13 +68,17 @@ class PackagedJarTest {
     @TempDir
     private Path temp;
 
-    /** With one processor only for the second part, which saves a start. */
+    /**
+     * With one processor only for the second part, which saves a start. For the same reason the charters are here too:
+     * without their settings, there is no thread and no client for them (issue 24, criterion 1).
+     */
     @Test
     void byDefaultOnlyLoopbackAnswersAndALockedAccessFileDoesNotHoldUpOthers() throws Exception {
         List<InetAddress> others = otherAddresses();
 
-        new PackagedServer(temp).whileRunning(temp, Map.of("JAVA_TOOL_OPTIONS", "-XX:ActiveProcessorCount=1"),
-                List.of("--kiblet.database=" + temp.resolve("kiblet.db")), port -> {
+        var options = "-XX:ActiveProcessorCount=1 " + PackagedCharterTest.LOG_CLASSES;
+        var log = new PackagedServer(temp).withProcess(temp, Map.of("JAVA_TOOL_OPTIONS", options),
+                List.of("--kiblet.database=" + temp.resolve("kiblet.db")), (port, server) -> {
             assertHealthUp(InetAddress.getByName("127.0.0.1"), port);
             for (InetAddress other : others) {
                 assertThrows(
@@ -86,7 +90,12 @@ class PackagedJarTest {
             assertHealthUp(InetAddress.getByName("127.0.0.1"), port);
 
             aLockedAccessFileDoesNotHoldUpOthers(port);
+
+            assertFalse(PackagedCharterTest.hasFollower(server), "a thread for charters");
+            assertFalse(PackagedCharterTest.hasHttpClient(temp), "a client for charters");
         });
+        // Each class for charters has this word in its name, and a log line shows the name of its class.
+        assertFalse(log.contains("Charter"), log);
     }
 
     // Shows that the refusal above means something: the same connect reaches this address.
