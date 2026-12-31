@@ -31,7 +31,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +45,15 @@ import org.sqlite.ProgressHandler;
 class ProjectQuestionTest {
 
     private static final ProjectId APPLE = new ProjectId("apple");
+
+    /** What {@link #addRulesInEveryState} adds to the numbers of its rules. */
+    private static final int WAITING = 1;
+    private static final int WAITING_FOR_ALL = 2;
+    private static final int APPROVED = 3;
+    private static final int REJECTED = 10;
+    private static final int ENDED = 11;
+    private static final int REJECTED_FOR_ALL = 20;
+    private static final int ENDED_FOR_ALL = 21;
 
     @TempDir
     Path temp;
@@ -67,16 +78,143 @@ class ProjectQuestionTest {
     }
 
     @Test
-    void theRulesAndProjectsOfOthersAreNotRead() throws SQLException {
-        var steps = steps(() -> assertEquals(1, store.ask(APPLE, ProjectView::rules).size()));
+    void theProjectsOfOthersAreNotRead() throws SQLException {
         var ownSteps = steps(() -> assertEquals("name", store.ask(APPLE, ProjectView::project).orElseThrow().name()));
         var ownerSteps = steps(() -> store.ask(ALICE, OwnerView::rules));
 
         IntStream.range(3, 50).forEach(number -> addProjectWithARule(new ProjectId("banana-" + number), number));
 
-        assertEquals(steps, steps(() -> store.ask(APPLE, ProjectView::rules)), "steps for the rules");
         assertEquals(ownSteps, steps(() -> store.ask(APPLE, ProjectView::project)), "steps for the project");
         assertNotEquals(ownerSteps, steps(() -> store.ask(ALICE, OwnerView::rules)), "the steps are not counted");
+    }
+
+    /**
+     * issue 18: how long a question takes does not grow with the proposals of others. Each of them has a rule in every
+     * state, for itself and, without a yes, for all projects.
+     */
+    @Test
+    void theRulesOfOthersAreNotRead() throws SQLException {
+        addRulesInEveryState(APPLE, 100);
+        addRulesInEveryState(new ProjectId("banana-2"), 200);
+        var before = stepsOfEachQuestion();
+
+        IntStream.range(3, 50).forEach(number -> {
+            var banana = new ProjectId("banana-" + number);
+            addProjectWithARule(banana, number);
+            addRulesInEveryState(banana, 100 * number);
+        });
+
+        assertEquals(before, stepsOfEachQuestion());
+    }
+
+    private Map<String, Integer> stepsOfEachQuestion() throws SQLException {
+        var steps = new TreeMap<String, Integer>();
+        for (var question : Map.<String, Function<ProjectView, Object>>of(
+                "approved", ProjectView::approved,
+                "waiting", ProjectView::waiting,
+                "settled", view -> view.settled(50),
+                "closedLike", view -> view.closedLike(content(100 + REJECTED, new Reach.OneProject(APPLE)).digest()),
+                "rule", view -> view.rule(rule(100 + REJECTED)),
+                "version", view -> view.version(version(100 + REJECTED))).entrySet()) {
+            steps.put(question.getKey(), steps(() -> assertNotEquals(0, sizeOf(store.ask(APPLE, question.getValue())),
+                    question.getKey())));
+        }
+        return steps;
+    }
+
+    private static int sizeOf(Object answer) {
+        return answer instanceof Optional<?> one ? (int) one.stream().count() : ((List<?>) answer).size();
+    }
+
+    /** What the project proposed itself and what was closed is only a longer way for {@code settled}. */
+    @Test
+    void theClosedProposalsOfTheProjectAreNotReadForTheOtherParts() throws SQLException {
+        addRulesInEveryState(APPLE, 100);
+        // So that a row follows in the index of the digests from the start.
+        IntStream.range(2, 10).forEach(number -> addClosedRules(APPLE, 100 * number, new Reach.OneProject(APPLE)));
+        var before = stepsOfEachQuestion();
+
+        IntStream.range(10, 50).forEach(number -> addClosedRules(APPLE, 100 * number, new Reach.OneProject(APPLE)));
+
+        var after = stepsOfEachQuestion();
+        for (var question : List.of("approved", "waiting", "closedLike")) {
+            assertEquals(before.get(question), after.get(question), question);
+        }
+        assertNotEquals(before.get("settled"), after.get("settled"), "the steps are not counted");
+    }
+
+    /**
+     * By the time of a reply nobody can tell that another project has a rule for itself, however many versions it has.
+     */
+    @Test
+    void aRuleOfAnotherProjectTakesAsLongAsOneThatDoesNotExist() throws SQLException {
+        var banana = new ProjectId("banana-2");
+        addRulesInEveryState(APPLE, 100);
+        addRulesInEveryState(banana, 200);
+        addRulesInEveryState(APPLE, 900);
+        store.change(banana, changes -> {
+            for (var number = 1; number <= 30; number++) {
+                changes.propose(Instant.EPOCH, ALICE.person(), new Act.Proposed(rule(300), version(300 + number),
+                        number, content(300 + number, new Reach.OneProject(banana)),
+                        number == 1 ? Optional.empty() : Optional.of(version(299 + number))));
+            }
+            return null;
+        });
+
+        var noRule = steps(() -> assertEquals(Optional.empty(), store.ask(APPLE, view -> view.rule(rule(500)))));
+        var noVersion =
+                steps(() -> assertEquals(Optional.empty(), store.ask(APPLE, view -> view.version(version(500)))));
+
+        for (var number : List.of(2, 200 + WAITING, 200 + REJECTED, 200 + ENDED, 200 + APPROVED, 300)) {
+            assertEquals(noRule, steps(() -> assertEquals(Optional.empty(),
+                    store.ask(APPLE, view -> view.rule(rule(number))))), "steps for rule " + number);
+        }
+        for (var number : List.of(2, 200 + WAITING, 200 + REJECTED, 200 + ENDED, 200 + APPROVED, 301, 330)) {
+            assertEquals(noVersion, steps(() -> assertEquals(Optional.empty(),
+                    store.ask(APPLE, view -> view.version(version(number))))), "steps for version " + number);
+        }
+        assertNotEquals(noRule, steps(() -> store.ask(APPLE, view -> view.rule(rule(100 + REJECTED)))),
+                "the steps are not counted");
+    }
+
+    /** One rule in each state, proposed by the project itself; their numbers follow {@code from}. */
+    private void addRulesInEveryState(ProjectId project, int from) {
+        var alone = new Reach.OneProject(project);
+        propose(project, from + WAITING, alone);
+        propose(project, from + WAITING_FOR_ALL, new Reach.AllProjects());
+        propose(project, from + APPROVED, alone);
+        store.change(ALICE, changes -> {
+            changes.add(Instant.EPOCH, new Act.Approved(version(from + APPROVED), Set.of(), Set.of()));
+            return null;
+        });
+        addClosedRules(project, from, alone);
+        addClosedRules(project, from + REJECTED_FOR_ALL - REJECTED, new Reach.AllProjects());
+    }
+
+    private void addClosedRules(ProjectId project, int from, Reach reach) {
+        propose(project, from + REJECTED, reach);
+        propose(project, from + ENDED, reach);
+        store.change(ALICE, changes -> {
+            changes.add(Instant.EPOCH, new Act.Rejected(version(from + REJECTED)));
+            // Its newer version is rejected, so that the rule has nothing that waits.
+            changes.add(Instant.EPOCH, new Act.Proposed(rule(from + ENDED), version(from + ENDED + 50), 2,
+                    content(from + ENDED + 50, reach), Optional.of(version(from + ENDED))));
+            changes.add(Instant.EPOCH, new Act.Rejected(version(from + ENDED + 50)));
+            return null;
+        });
+    }
+
+    private void propose(ProjectId project, int number, Reach reach) {
+        store.change(project, changes -> {
+            changes.propose(Instant.EPOCH, ALICE.person(), new Act.Proposed(rule(number), version(number), 1,
+                    content(number, reach), Optional.empty()));
+            return null;
+        });
+    }
+
+    private static Content content(int number, Reach reach) {
+        return new Content("text " + number, "because", Priority.P0, reach, Set.of(new WorkKind("java")),
+                Set.of("src/*.java"), List.of(new Link.ComesFrom("a meeting")));
     }
 
     /** Which proposals are its own depends on the entries about the project, not on those about others. */
@@ -85,7 +223,7 @@ class ProjectQuestionTest {
         goPublicAndBack(APPLE);
         change(APPLE, true);
         goPublicAndBack(new ProjectId("banana-2"));
-        var steps = steps(() -> assertEquals(1, store.ask(APPLE, ProjectView::rules).size()));
+        var steps = steps(() -> assertEquals(1, store.ask(APPLE, ProjectView::approved).size()));
 
         IntStream.range(3, 50).forEach(number -> {
             var banana = new ProjectId("banana-" + number);
@@ -93,9 +231,9 @@ class ProjectQuestionTest {
             goPublicAndBack(banana);
         });
 
-        assertEquals(steps, steps(() -> store.ask(APPLE, ProjectView::rules)), "steps for the rules");
+        assertEquals(steps, steps(() -> store.ask(APPLE, ProjectView::approved)), "steps for the rules");
         goPublicAndBack(APPLE);
-        assertNotEquals(steps, steps(() -> store.ask(APPLE, ProjectView::rules)), "the steps are not counted");
+        assertNotEquals(steps, steps(() -> store.ask(APPLE, ProjectView::approved)), "the steps are not counted");
     }
 
     private void goPublicAndBack(ProjectId project) {

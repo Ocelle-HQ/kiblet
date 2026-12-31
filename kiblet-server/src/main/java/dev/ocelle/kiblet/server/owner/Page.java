@@ -85,12 +85,24 @@ record Page<T>(List<T> items, String next) {
      */
     static <T> Page<T> newestFirst(String list, BiFunction<Optional<Long>, Integer, List<T>> store,
             ToLongFunction<T> number, ToLongFunction<T> characters, String after, String limit) {
+        return cut(list, (last, most) -> store.apply(last.map(place -> -place.number()), most),
+                entry -> new Place(-number.applyAsLong(entry), ""), characters, after, limit);
+    }
+
+    /**
+     * A page of a list of which only the first entries are asked for.
+     *
+     * @param list as in {@link #of}
+     * @param source gives the entries behind the named place, if one is named, in the order of {@link Place#ORDER} and
+     *     at most so many
+     */
+    static <T> Page<T> cut(String list, BiFunction<Optional<Place>, Integer, List<T>> source,
+            Function<T, Place> place, ToLongFunction<T> characters, String after, String limit) {
         var most = limit(limit);
         var digest = digest(list);
-        var below = Optional.ofNullable(after).map(mark -> -Place.of(mark, digest).number());
+        var last = Optional.ofNullable(after).map(mark -> Place.of(mark, digest));
         // One more than fits, to know whether a page follows.
-        return first(store.apply(below, most + 1), most, digest,
-                entry -> new Place(-number.applyAsLong(entry), ""), characters);
+        return first(source.apply(last, most + 1), most, digest, place, characters);
     }
 
     /** The first page of what is left of a list, in its order. */

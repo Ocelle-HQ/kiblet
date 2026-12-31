@@ -1,0 +1,120 @@
+# What the owner could read in layout-3.sqlite, taken from the Kiblet that made it. Everything in it is made up.
+project example-desk: Example desk, private, code
+project example-shop: Example shop, public, code docs
+version 302d0581-2f88-31ef-8c8b-ecbaefad2b3c of rule 4f08c613-3c12-3ac9-9c3e-18ab87f80209, number 1: in-force
+  for project example-desk, P2, kinds none, paths none
+  text: The formatter decides.
+  reason: No talk about it.
+  source: Replaces[version=VersionId[value=cd37e3f3-58dd-3a47-bc49-5d1e6b7e4f57], part=Optional.empty]
+  proposed by Example agent at 2026-12-01T08:24:24.168Z
+  answer: yes by Alice at 2026-12-01T08:25:25.175Z
+  for the public: none
+version 7e3e58fe-4dbc-3add-83f7-fb5b27fdeacd of rule 83590e3b-0fec-3251-8e6d-58cf6a115103, number 1: in-force
+  for all projects, P0, kinds code docs tests, paths it's "odd"/*.java src/** über/**
+  text: Write the tests "first", it's cheaper.\nThen the code: \d+, été, 5 km, 😀.
+  reason: Mistakes show "early".\nReally.
+  source: docs/adr/0001-tests.md\n"decision 1", 5 minutes Contradicts[rule=RuleId[value=6e043609-0048-311d-ae02-b002e5958cd4]]
+  proposed by Alice at 2026-12-01T08:11:11.077Z
+  answer: yes by Alice at 2026-12-01T08:12:12.084Z
+  for the public: Alice at 2026-12-01T08:13:13.091Z
+version 8dea8326-2e11-344f-884d-845c35e46d88 of rule 5fd47b6e-d014-3062-84e7-ce662e3f0771, number 1: replaced
+  for project example-shop, P2, kinds code, paths src/*.java
+  text: Use tabs.
+  reason: Taste.
+  source: none
+  proposed by Example agent at 2026-12-01T08:16:16.112Z
+  answer: yes by Alice at 2026-12-01T08:17:17.119Z
+  for the public: Alice at 2026-12-01T08:18:18.126Z
+version 947df398-3f2f-3209-903e-3d4ea6d92f66 of rule 6e043609-0048-311d-ae02-b002e5958cd4, number 1: rejected
+  for project example-shop, P0, kinds docs, paths a b/*.md docs/**
+  text: Say "no" with a reason, it's fair: C:\temp, {"a": [1]}.\n	Second line, äöü ж 日本 😀 and 5 km.
+  reason: Because "why"?\nAsk.
+  source: none
+  proposed by Example agent at 2026-12-01T08:07:07.049Z
+  answer: no by Alice at 2026-12-01T08:08:08.056Z
+  for the public: none
+version a7936336-4e17-3864-b260-171d2935a610 of rule 6257d0ea-58e8-369a-94c5-0fd3fc039fa3, number 1: waiting
+  for all projects, P2, kinds docs, paths none
+  text: Write in English.
+  reason: All can read it.
+  source: none
+  proposed by Alice at 2026-12-01T08:30:30.210Z
+  answer: none
+  for the public: none
+version b6b96679-c04a-344a-9565-1559838dacb6 of rule 5fd47b6e-d014-3062-84e7-ce662e3f0771, number 2: in-force
+  for project example-shop, P2, kinds code, paths src/*.java
+  text: Use spaces.
+  reason: Taste.
+  source: Replaces[version=VersionId[value=7e3e58fe-4dbc-3add-83f7-fb5b27fdeacd], part=Optional[the part about "code"]]
+  proposed by Alice at 2026-12-01T08:19:19.133Z
+  answer: yes by Alice at 2026-12-01T08:20:20.140Z
+  for the public: Alice at 2026-12-01T08:21:21.147Z
+version b904cddc-d2a0-3fcd-8725-15bb7174857b of rule 4b0053fc-3a52-3653-9dc3-18842fee0cdd, number 2: waiting
+  for project example-shop, P2, kinds none, paths none
+  text: Orders are kept for ten years.
+  reason: The law.
+  source: none
+  proposed by Example agent at 2026-12-01T08:10:10.070Z
+  answer: none
+  for the public: none
+version beaae21e-3ff1-3190-ba46-3a041a624599 of rule 4b0053fc-3a52-3653-9dc3-18842fee0cdd, number 1: outdated
+  for project example-shop, P2, kinds none, paths none
+  text: Orders are kept for a year.
+  reason: The law.
+  source: none
+  proposed by Example agent at 2026-12-01T08:09:09.063Z
+  answer: none
+  for the public: none
+version bf27f81e-1de4-3929-9e58-a03d6a02e4b6 of rule e7a4f339-3642-3392-b352-7f6677961508, number 1: rejected
+  for all projects, P2, kinds none, paths none
+  text: Every page has a title.
+  reason: Readers find it.
+  source: none
+  proposed by Example agent at 2026-12-01T08:04:04.028Z
+  answer: no by Alice at 2026-12-01T08:05:05.035Z
+  for the public: none
+version bfe2c90d-70c1-335e-bcc2-98122908989f of rule 08a273c4-4a54-3ad9-8819-abe7ecfb1433, number 1: in-force
+  for all projects, P0, kinds none, paths none
+  text: Do not name customers.
+  reason: They did not ask for it.
+  source: none
+  proposed by Example agent at 2026-12-01T08:14:14.098Z
+  answer: yes by Alice at 2026-12-01T08:15:15.105Z
+  for the public: none
+version c207fc7f-89a5-3fe5-bc1d-9419a892d427 of rule 6566978d-de3a-34b7-9520-8b694526d4e6, number 1: waiting
+  for project example-shop, P2, kinds code, paths src/**
+  text: Prices have two decimals.
+  reason: Rounding is seen.
+  source: none
+  proposed by Example agent at 2026-12-01T08:03:03.021Z
+  answer: none
+  for the public: none
+version cc8b1d80-9b46-3654-921e-373af91a47ae of rule 55195561-f068-30b9-96a9-c3ba074f8424, number 1: waiting
+  for project example-desk, P0, kinds none, paths none
+  text: Tests are fast.
+  reason: Slow tests are not run.
+  source: none
+  proposed by Example agent at 2026-12-01T08:29:29.203Z
+  answer: none
+  for the public: none
+version cd37e3f3-58dd-3a47-bc49-5d1e6b7e4f57 of rule 7b49260f-8ede-3863-a3d3-50d574c829c5, number 1: replaced
+  for project example-desk, P2, kinds none, paths none
+  text: Use four spaces.
+  reason: Everybody does.
+  source: none
+  proposed by Example agent at 2026-12-01T08:22:22.154Z
+  answer: yes by Alice at 2026-12-01T08:23:23.161Z
+  for the public: none
+version d2970bf6-0f42-3280-a714-73d883d2ded7 of rule 8ba050c4-b3f8-365d-ac9a-7f838e126428, number 1: withdrawn
+  for project example-desk, P2, kinds none, paths none
+  text: Names are long.
+  reason: They say more.
+  source: none
+  proposed by Example agent at 2026-12-01T08:26:26.182Z
+  answer: yes by Alice at 2026-12-01T08:27:27.189Z
+  for the public: none
+exception fc81e836-3a4d-3625-b2b1-76dadd60d41b of project example-desk from version 302d0581-2f88-31ef-8c8b-ecbaefad2b3c
+  about: Task 7, docs/table.md, the table is not formatted
+  reason: It is easier to read., side effects: None., refutation: Nobody reads it.
+  asked by Example agent at 2026-12-01T08:31:31.217Z
+  answer: yes by Alice at 2026-12-01T08:32:32.224Z

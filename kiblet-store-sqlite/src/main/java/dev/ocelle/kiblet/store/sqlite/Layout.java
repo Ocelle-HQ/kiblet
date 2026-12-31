@@ -20,6 +20,9 @@ final class Layout {
     static final String RULES = "layout";
     static final String ACCESS = "access-layout";
 
+    /** The file whose tables need the digest of the core, which SQL cannot make. */
+    private static final String PROPOSALS = "0004-proposals.sql";
+
     private final List<String> files;
     private final Source source;
 
@@ -49,11 +52,15 @@ final class Layout {
      */
     void upgrade(Connection connection, int from) throws IOException, SQLException {
         for (var number = from + 1; number <= newest(); number++) {
-            var script = source.read(files.get(number - 1));
+            var file = files.get(number - 1);
+            var script = source.read(file);
             try (var statement = connection.createStatement()) {
                 statement.executeUpdate("BEGIN IMMEDIATE");
                 // Not execute, which runs only the first statement of a script.
                 statement.executeUpdate(script);
+                if (file.equals(PROPOSALS)) {
+                    Proposals.fill(connection);
+                }
                 statement.executeUpdate("PRAGMA user_version = " + number);
                 statement.executeUpdate("COMMIT");
             }

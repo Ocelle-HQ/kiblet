@@ -39,6 +39,7 @@ import dev.ocelle.kiblet.core.store.VisibleRule;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -46,6 +47,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -173,28 +175,80 @@ public final class MemoryStore implements Store {
         }
 
         @Override
-        public List<VisibleRule> rules() {
-            var everInForce = new HashSet<VersionId>();
-            for (var entry : data.entries()) {
-                for (var effect : entry.act().effects()) {
-                    if (effect.state() == State.IN_FORCE) {
-                        everInForce.add(effect.version());
-                    }
-                }
-            }
+        public List<VisibleRule> approved() {
+            return rules(ForProject::hadAYes);
+        }
+
+        @Override
+        public List<VisibleRule> waiting() {
+            var own = ownVersions();
+            return rules(version -> version.state() == State.WAITING && own.contains(version.id()));
+        }
+
+        @Override
+        public List<VisibleRule> settled(int most) {
+            var own = ownVersions();
+            var rules = new HashSet<RuleId>();
+            return data.entries().reversed().stream().map(Entry::act).filter(Act.Proposed.class::isInstance)
+                    .map(Act.Proposed.class::cast)
+                    .filter(proposed -> own.contains(proposed.version()) && rules.add(proposed.rule()))
+                    .flatMap(proposed -> rules(version -> version.id().equals(proposed.version())
+                            && version.state() != State.WAITING).stream())
+                    .limit(most).toList();
+        }
+
+        @Override
+        public Optional<VisibleRule> closedLike(String digest) {
+            var own = ownVersions();
+            return Stream.of(State.REJECTED, State.OUTDATED)
+                    .flatMap(state -> rules(version -> version.state() == state && own.contains(version.id())
+                            && version.content().digest().equals(digest)).stream()
+                            .sorted(Comparator.comparing(rule -> rule.id().value().toString())))
+                    .findFirst()
+                    // The versions of a rule come in reverse, so the first one has the highest number.
+                    .map(rule -> new VisibleRule(rule.id(), rule.versions().subList(0, 1), rule.onlyForAsker(),
+                            rule.firstProposedByAsker(), rule.everInForce(), rule.newestOfAsker()));
+        }
+
+        @Override
+        public Optional<VisibleRule> rule(RuleId id) {
+            var own = ownVersions();
+            return rules(version -> mayRead(version, own)).stream().filter(rule -> rule.id().equals(id)).findFirst();
+        }
+
+        @Override
+        public Optional<VisibleRule> version(VersionId id) {
+            var own = ownVersions();
+            return rules(version -> version.id().equals(id) && mayRead(version, own)).stream().findFirst();
+        }
+
+        private boolean mayRead(Version version, Set<VersionId> own) {
+            return hadAYes(version) || own.contains(version.id())
+                    || version.content().reach().equals(new Reach.OneProject(asker));
+        }
+
+        private static boolean hadAYes(Version version) {
+            return version.answer().filter(Answer::yes).isPresent();
+        }
+
+        /** Of the versions that apply to the asker those that are wanted, with the facts about the whole rule. */
+        private List<VisibleRule> rules(Predicate<Version> wanted) {
             var own = ownVersions();
             var visible = new ArrayList<VisibleRule>();
             for (var rule : MemoryStore.rules(data.entries())) {
                 var versions = rule.versions().stream()
-                        .filter(version -> appliesToAsker(version.content().reach()))
+                        .filter(version -> appliesToAsker(version.content().reach()) && wanted.test(version))
                         .map(version -> visible(version, own))
                         .toList();
                 if (!versions.isEmpty()) {
                     visible.add(new VisibleRule(rule.id(), versions,
-                            versions.size() < rule.versions().size(),
+                            rule.versions().stream().allMatch(
+                                    version -> version.content().reach().equals(new Reach.OneProject(asker))),
                             rule.versions().stream()
                                     .anyMatch(version -> version.number() == 1 && own.contains(version.id())),
-                            rule.versions().stream().anyMatch(version -> everInForce.contains(version.id()))));
+                            rule.versions().stream().anyMatch(ForProject::hadAYes),
+                            rule.versions().stream().filter(version -> own.contains(version.id()))
+                                    .map(Version::number).max(Integer::compare)));
                 }
             }
             return visible;
@@ -293,6 +347,43 @@ public final class MemoryStore implements Store {
         @Override
         public List<Rule> rules() {
             return MemoryStore.rules(data.entries());
+        }
+
+        @Override
+        public List<Rule> approved() {
+            return rules(version -> version.answer().filter(Answer::yes).isPresent());
+        }
+
+        @Override
+        public Optional<Rule> rule(RuleId id) {
+            return rules().stream().filter(rule -> rule.id().equals(id)).findFirst();
+        }
+
+        @Override
+        public Optional<Rule> now(RuleId id) {
+            return rule(id).map(rule -> {
+                var now = rule.versions().stream().filter(version -> version.state() == State.WAITING
+                        || version.state() == State.IN_FORCE).toList();
+                // The versions of a rule come in reverse, so the first one is the newest.
+                return new Rule(id, now.isEmpty() ? rule.versions().subList(0, 1) : now);
+            });
+        }
+
+        @Override
+        public Optional<Rule> version(VersionId id) {
+            return rules(version -> version.id().equals(id)).stream().findFirst();
+        }
+
+        @Override
+        public void waiting(Consumer<Rule> each) {
+            rules(version -> version.state() == State.WAITING).forEach(each);
+        }
+
+        /** Each rule with the versions that are wanted; none without one. */
+        private List<Rule> rules(Predicate<Version> wanted) {
+            return rules().stream()
+                    .map(rule -> new Rule(rule.id(), rule.versions().stream().filter(wanted).toList()))
+                    .filter(rule -> !rule.versions().isEmpty()).toList();
         }
 
         @Override

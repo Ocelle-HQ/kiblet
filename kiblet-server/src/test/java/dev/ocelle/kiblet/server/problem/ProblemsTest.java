@@ -87,6 +87,8 @@ class ProblemsTest extends RealPort {
         expected.put(new Reason.UnknownVersion(version), List.of(404, "unknown-version", Map.of()));
         expected.put(new Reason.ReachNotAllowed(), List.of(422, "reach-not-allowed", Map.of()));
         expected.put(new Reason.NewVersionsFromOwner(), List.of(422, "new-versions-from-owner", Map.of()));
+        // Only a project is refused for this, never the owner.
+        expected.put(new Reason.TooManyVersions(), List.of(422, "too-many-versions", Map.of()));
         expected.put(new Reason.Unchanged(), List.of(422, "unchanged", Map.of()));
         expected.put(new Reason.OwnRule(), List.of(422, "own-rule", Map.of()));
         expected.put(new Reason.NotInForce(version), List.of(409, "not-in-force", Map.of("version", version.value())));

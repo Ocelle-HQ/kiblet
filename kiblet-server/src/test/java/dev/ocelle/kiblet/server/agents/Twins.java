@@ -2,6 +2,7 @@
 package dev.ocelle.kiblet.server.agents;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.AskAnswer;
@@ -16,7 +17,9 @@ import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Proposal;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.RequestTexts;
+import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
@@ -24,6 +27,7 @@ import dev.ocelle.kiblet.core.source.FileAt;
 import dev.ocelle.kiblet.core.source.FolderAt;
 import dev.ocelle.kiblet.core.source.Source;
 import dev.ocelle.kiblet.core.source.SourceKey;
+import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
 import java.time.Duration;
 import java.time.Instant;
@@ -63,7 +67,7 @@ final class Twins {
     private static final Instant NOW = Instant.parse("2030-01-01T00:00:00Z");
     private static final Pattern MORE = Pattern.compile(" and more=\"([^\"]*)\"\\.$");
     private static final Pattern REPORT = Pattern.compile("\nReport (\\S+)\n");
-    private static final String FILLER = "Filler ";
+    static final String FILLER = "Filler ";
     static final String STORED = "Proposed as rule ";
     static final String WAITS = "It waits for a person and does not count yet.";
     static final String ENDED = "It has ended: it no longer waits, and this project does not get it.";
@@ -277,6 +281,17 @@ final class Twins {
             return answer.text() + (answer.isError() ? "\nan error" : "");
         }
 
+        /** Takes all the room of the other project. Not one of the hidden ones: nobody sends 5 MB again. */
+        void fillTheOther() {
+            var act = new Act.Proposed(new RuleId(new UUID(3, 1)), new VersionId(new UUID(3, 2)), 1,
+                    rule("g".repeat(5_000_000 - "Because.".length()), FOR_ALL), Optional.empty());
+            store.change(OTHER, changes -> {
+                changes.propose(NOW, new Identity("another key", Identity.Kind.AGENT), act);
+                return null;
+            });
+            assertThrows(Refused.class, () -> other.proposeRule(rule("One more.", FOR_OTHER)));
+        }
+
         /** The limits count what the work does as an hour old. */
         void anHourEarlier(Runnable work) {
             now = NOW.minus(Duration.ofHours(1));
@@ -420,7 +435,7 @@ final class Twins {
     }
 
     private void lookAtProposals() {
-        parts("rules were proposed for this project.", "get_proposals", Map.of());
+        parts(" were proposed for this project", "get_proposals", Map.of());
     }
 
     /**

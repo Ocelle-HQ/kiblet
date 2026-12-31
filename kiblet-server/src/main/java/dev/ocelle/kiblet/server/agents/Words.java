@@ -62,10 +62,10 @@ final class Words {
                     + quoted(cut(path, LONGEST_SHOWN));
             case Reason.ProposalTooLong(var limit) -> "The proposal has more than " + limit + " characters in all. "
                     + "Make it shorter, or propose several rules.";
-            case Reason.TooMuchNotApproved(var limit) -> "This project has too many proposals that are not approved. "
+            case Reason.TooMuchNotApproved(var limit) -> "This project has too many proposals that wait. "
                     + "With this one they would have more than " + limit + " characters. Trying again does not help. "
-                    + "Tell a person to look at them: an approval makes room, a rejection does not. If a report is "
-                    + "not finished, do not mark it as done.";
+                    + "Tell a person to look at them: an answer makes room, a yes or a no. If a report is not "
+                    + "finished, do not mark it as done.";
             case Reason.NotAPerson _ -> "Only a person can do this. Ask one.";
             case Reason.UnknownProject _ -> "Kiblet does not have this project any more. Ask the person who gave you "
                     + "the key.";
@@ -82,6 +82,8 @@ final class Words {
                     + "new version only for this project.";
             case Reason.NewVersionsFromOwner _ -> "Only a person can write a new version of this rule. Tell a person "
                     + "what should change.";
+            case Reason.TooManyVersions _ -> "Kiblet takes no more versions of this rule from an agent. Only the owner "
+                    + "can add one. Tell a person which rule it is, and what should change.";
             case Reason.Unchanged _ -> "The rule, or a proposal for it that waits, says this already. There is "
                     + "nothing to do.";
             case Reason.OwnRule _ -> "A rule cannot replace or contradict itself. Leave this link out.";

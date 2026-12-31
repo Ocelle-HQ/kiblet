@@ -56,6 +56,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.sqlite.SQLiteErrorCode;
@@ -266,26 +267,33 @@ public final class SqliteStore implements Store {
         }
 
         @Override
-        public List<VisibleRule> rules() {
-            var ownSince = transaction.run(on -> readOwnSince(on, asker));
-            var visible = new ArrayList<VisibleRule>();
-            transaction.run(on -> readRulesFor(on, asker)).forEach((rule, versions) -> {
-                var seen = versions.stream().filter(this::appliesToAsker)
-                        .map(stored -> visible(stored, ownSince)).toList();
-                if (!seen.isEmpty()) {
-                    visible.add(new VisibleRule(rule, seen,
-                            seen.size() < versions.size(),
-                            versions.stream().anyMatch(stored ->
-                                    stored.version().number() == 1 && isByAsker(stored, ownSince)),
-                            versions.stream().anyMatch(StoredVersion::everInForce)));
-                }
-            });
-            return visible;
+        public List<VisibleRule> approved() {
+            return Proposals.approved(transaction, asker);
         }
 
-        /** The proposals of a project are its own after this entry. 0 if all of them are: it is private. */
-        private static long readOwnSince(Connection on, ProjectId asker) throws SQLException {
-            return read(on, MADE_PUBLIC, row -> row.getLong(1), asker.value()).getFirst();
+        @Override
+        public List<VisibleRule> waiting() {
+            return Proposals.waiting(transaction, asker);
+        }
+
+        @Override
+        public List<VisibleRule> settled(int most) {
+            return Proposals.settled(transaction, asker, most);
+        }
+
+        @Override
+        public Optional<VisibleRule> closedLike(String digest) {
+            return Proposals.closedLike(transaction, asker, digest);
+        }
+
+        @Override
+        public Optional<VisibleRule> rule(RuleId rule) {
+            return Proposals.rule(transaction, asker, rule);
+        }
+
+        @Override
+        public Optional<VisibleRule> version(VersionId version) {
+            return Proposals.version(transaction, asker, version);
         }
 
         @Override
@@ -328,23 +336,6 @@ public final class SqliteStore implements Store {
         public void drift(Instant at, Identity by, DriftReport report, String digest) {
             ExceptionRecords.drift(transaction, asker, at, by, report, digest);
         }
-
-        private boolean appliesToAsker(StoredVersion stored) {
-            return switch (stored.version().content().reach()) {
-                case Reach.AllProjects() -> true;
-                case Reach.OneProject(var project) -> project.equals(asker);
-            };
-        }
-
-        private boolean isByAsker(StoredVersion stored, long ownSince) {
-            return stored.seq() > ownSince && stored.version().proposedFor().equals(Optional.of(asker));
-        }
-
-        private VisibleVersion visible(StoredVersion stored, long ownSince) {
-            var version = stored.version();
-            return new VisibleVersion(version.id(), version.number(), version.content(), version.state(),
-                    isByAsker(stored, ownSince), version.publicPermission().isPresent());
-        }
     }
 
     private record ForOwner(Transaction transaction, Identity owner) implements OwnerChanges {
@@ -356,9 +347,32 @@ public final class SqliteStore implements Store {
 
         @Override
         public List<Rule> rules() {
-            return transaction.run(SqliteStore::readRules).entrySet().stream()
-                    .map(rule -> new Rule(rule.getKey(), rule.getValue().stream().map(StoredVersion::version).toList()))
-                    .toList();
+            return transaction.run(on -> SqliteStore.rules(readVersions(on, "", "")));
+        }
+
+        @Override
+        public List<Rule> approved() {
+            return Proposals.approved(transaction);
+        }
+
+        @Override
+        public Optional<Rule> rule(RuleId rule) {
+            return Proposals.rule(transaction, rule);
+        }
+
+        @Override
+        public Optional<Rule> now(RuleId rule) {
+            return Proposals.now(transaction, rule);
+        }
+
+        @Override
+        public Optional<Rule> version(VersionId version) {
+            return Proposals.version(transaction, version);
+        }
+
+        @Override
+        public void waiting(Consumer<Rule> each) {
+            Proposals.waiting(transaction, each);
         }
 
         @Override
@@ -424,7 +438,7 @@ public final class SqliteStore implements Store {
             switch (entry.act()) {
                 case Act.ProjectMade(var project) -> insertProject(on, seq, project);
                 case Act.ProjectChanged(var project) -> insertProject(on, seq, project);
-                case Act.Proposed proposed -> insertVersion(on, seq, proposed);
+                case Act.Proposed proposed -> insertVersion(on, seq, entry.project(), proposed);
                 case Act.Approved approved -> insertAnswer(on, seq, approved.version(), true);
                 case Act.Rejected(var version) -> insertAnswer(on, seq, version, false);
                 case Act.Withdrawn _ -> { /* only effects */ }
@@ -465,7 +479,8 @@ public final class SqliteStore implements Store {
         }
     }
 
-    private static void insertVersion(Connection on, long seq, Act.Proposed proposed) throws SQLException {
+    private static void insertVersion(Connection on, long seq, Optional<ProjectId> asker, Act.Proposed proposed)
+            throws SQLException {
         var id = text(proposed.version());
         var content = proposed.content();
         var reach = switch (content.reach()) {
@@ -475,6 +490,8 @@ public final class SqliteStore implements Store {
         insert(on, "version (id, rule, number, seq, text, reason, priority, reach_project)", id,
                 proposed.rule().value().toString(), proposed.number(), seq, content.text(), content.reason(),
                 content.priority().name(), reach);
+        Proposals.insert(on, id, proposed.rule().value().toString(), proposed.number(), seq,
+                asker.map(ProjectId::value).orElse(null), reach, content);
         for (var kind : content.kinds()) {
             insert(on, "version_kind (version, value)", id, kind.value());
         }
@@ -528,12 +545,8 @@ public final class SqliteStore implements Store {
         return version.value().toString();
     }
 
-    // Reading. For the owner a few queries over whole tables: a store holds some thousand rules. For a project only
-    // what may concern it, so that the time of a reply does not grow with the rules of other projects.
-
-    /** Every version of each rule that has at least one version for this project or for all projects. */
-    private static final String FOR_PROJECT =
-            " WHERE rule IN (SELECT rule FROM version WHERE reach_project IS NULL OR reach_project = ?1)";
+    // Reading. What the owner reads of all rules and of the history are a few queries over whole tables: a store holds
+    // some thousand rules. What a project or the owner reads of some rules is in Proposals.
 
     private static final String NEWEST_OF_PROJECT =
             " WHERE seq = (SELECT max(seq) FROM project_entry WHERE project = ?1)";
@@ -543,7 +556,7 @@ public final class SqliteStore implements Store {
             SELECT min(seq) FROM project_entry WHERE project = ?1 AND seq >
                 (SELECT coalesce(max(seq), 0) FROM project_entry WHERE project = ?1 AND is_public = 0)""";
 
-    private record StoredVersion(long seq, RuleId rule, Version version, boolean everInForce) {}
+    record StoredVersion(long seq, RuleId rule, Version version) {}
 
     interface Column<T> {
         T of(ResultSet row) throws SQLException;
@@ -569,39 +582,55 @@ public final class SqliteStore implements Store {
         return entries;
     }
 
-    private static Map<RuleId, List<StoredVersion>> readRules(Connection on) throws SQLException {
-        return byRule(readVersions(on, "", ""));
+    /** The proposals of a project are its own after this entry. 0 if all of them are: it is private. */
+    static long readOwnSince(Connection on, ProjectId asker) throws SQLException {
+        return read(on, MADE_PUBLIC, row -> row.getLong(1), asker.value()).getFirst();
     }
 
-    private static Map<RuleId, List<StoredVersion>> readRulesFor(Connection on, ProjectId asker) throws SQLException {
-        return byRule(readVersions(on, FOR_PROJECT, " WHERE version IN (SELECT id FROM version" + FOR_PROJECT + ")",
-                asker.value()));
+    private static boolean isByAsker(StoredVersion stored, ProjectId asker, long ownSince) {
+        return stored.seq() > ownSince && stored.version().proposedFor().equals(Optional.of(asker));
     }
 
-    private static Map<RuleId, List<StoredVersion>> byRule(List<StoredVersion> versions) {
+    static VisibleVersion visible(StoredVersion stored, ProjectId asker, long ownSince) {
+        var version = stored.version();
+        return new VisibleVersion(version.id(), version.number(), version.content(), version.state(),
+                isByAsker(stored, asker, ownSince), version.publicPermission().isPresent());
+    }
+
+    static List<Rule> rules(List<StoredVersion> versions) {
+        return byRule(versions).entrySet().stream()
+                .map(rule -> new Rule(rule.getKey(), rule.getValue().stream().map(StoredVersion::version).toList()))
+                .toList();
+    }
+
+    static Map<RuleId, List<StoredVersion>> byRule(List<StoredVersion> versions) {
         return versions.stream()
                 .collect(Collectors.groupingBy(StoredVersion::rule, LinkedHashMap::new, Collectors.toList()));
     }
 
     /** {@code which} chooses the versions, and {@code whose} the kinds, paths and links of the same versions. */
-    private static List<StoredVersion> readVersions(Connection on, String which, String whose, Object... values)
+    static List<StoredVersion> readVersions(Connection on, String which, String whose, Object... values)
             throws SQLException {
-        var kinds = readGroups(on, "SELECT version, value FROM version_kind" + whose,
-                row -> new WorkKind(row.getString("value")), values);
-        var paths = readGroups(on, "SELECT version, value FROM version_path" + whose, row -> row.getString("value"),
-                values);
-        var links = readGroups(on, "SELECT version, kind, target_rule, target_version, text FROM version_link" + whose
-                + " ORDER BY version, position", SqliteStore::link, values);
+        return readVersions(on, "version", which, "SELECT version, value FROM version_kind" + whose,
+                "SELECT version, value FROM version_path" + whose,
+                "SELECT version, kind, target_rule, target_version, text FROM version_link" + whose
+                        + " ORDER BY version, position", values);
+    }
+
+    /** {@code from} has the columns of the table version. The first column of the other three queries is its id. */
+    static List<StoredVersion> readVersions(Connection on, String from, String which, String kindsOf, String pathsOf,
+            String linksOf, Object... values) throws SQLException {
+        var kinds = readGroups(on, kindsOf, row -> new WorkKind(row.getString("value")), values);
+        var paths = readGroups(on, pathsOf, row -> row.getString("value"), values);
+        var links = readGroups(on, linksOf, SqliteStore::link, values);
         return read(on, """
                 SELECT version.*, proposal.at, proposal.who, proposal.who_kind, proposal.asker_project,
                     (SELECT state FROM effect WHERE effect.version = version.id ORDER BY seq DESC LIMIT 1) AS state,
-                    EXISTS (SELECT 1 FROM effect WHERE effect.version = version.id AND state = 'IN_FORCE')
-                        AS ever_in_force,
                     answer.is_yes, answered.at AS answered_at, answered.who AS answered_who,
                     answered.who_kind AS answered_who_kind,
                     allowed.at AS allowed_at, allowed.who AS allowed_who, allowed.who_kind AS allowed_who_kind
-                FROM version
-                JOIN history AS proposal ON proposal.seq = version.seq
+                FROM\s""" + from + """
+                \sJOIN history AS proposal ON proposal.seq = version.seq
                 LEFT JOIN answer ON answer.version = version.id
                 LEFT JOIN history AS answered ON answered.seq = answer.seq
                 LEFT JOIN public_permission ON public_permission.version = version.id
@@ -619,8 +648,7 @@ public final class SqliteStore implements Store {
                     : Optional.of(new PublicPermission(who(row, "allowed_"), at(row, "allowed_")));
             var version = new Version(version(id), row.getInt("number"), content, who(row, ""), at(row, ""),
                     askerProject(row), State.valueOf(row.getString("state")), answer, permission);
-            return new StoredVersion(row.getLong("seq"), new RuleId(UUID.fromString(row.getString("rule"))), version,
-                    row.getBoolean("ever_in_force"));
+            return new StoredVersion(row.getLong("seq"), new RuleId(UUID.fromString(row.getString("rule"))), version);
         }, values);
     }
 

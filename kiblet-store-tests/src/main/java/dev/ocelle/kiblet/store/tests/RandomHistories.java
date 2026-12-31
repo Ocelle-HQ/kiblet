@@ -3,6 +3,7 @@ package dev.ocelle.kiblet.store.tests;
 
 import static java.util.stream.Collectors.toSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Answer;
@@ -12,6 +13,7 @@ import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.OwnProposal;
+import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
@@ -28,6 +30,7 @@ import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.Work;
 import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.store.Act;
+import dev.ocelle.kiblet.core.store.Effect;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.Store;
 import java.nio.charset.StandardCharsets;
@@ -86,7 +89,8 @@ public abstract class RandomHistories {
             "refused UnknownExceptionRequest", "refused ExceptionAnswered", "refused ExceptionEnded",
             "refused ExceptionNotApproved", "refused TooManyWaiting");
     /** Their texts would make every history slow. The tests of the core have them. */
-    private static final Set<String> TOO_BIG = Set.of("refused ProposalTooLong", "refused TooMuchNotApproved");
+    private static final Set<String> TOO_BIG = Set.of("refused ProposalTooLong", "refused TooMuchNotApproved",
+            "refused TooManyVersions");
 
     /** What a project meets that names its own rule, without a yes so far, after the project was changed. */
     private static final String STARTED_AFRESH = "own rule unknown since the project is public";
@@ -245,6 +249,10 @@ public abstract class RandomHistories {
                     assertEquals(model.rulesInForce(), owner.rulesInForce(), "the rules in force");
                     assertEquals(model.waitingProposals(), owner.waitingProposals(), "the waiting proposals");
                     approvals.after(numbered.step(), reply, before, model.rules());
+                    assertParts(store, model, false);
+                }
+                if (numbered.equals(history.steps().getLast())) {
+                    assertParts(store, model, true);
                 }
                 assertEquals(model.rulesFor(NOWHERE), rules(kiblet, NOWHERE), "the rules of " + NOWHERE);
                 assertEquals(model.proposalsOf(NOWHERE), proposals(kiblet, NOWHERE), "the proposals of " + NOWHERE);
@@ -261,6 +269,37 @@ public abstract class RandomHistories {
             });
         }
         return seen;
+    }
+
+    /**
+     * Compares what the store gives of some versions with {@link Parts}. By an identifier it asks only for what the
+     * newest entry changed and for what does not exist, and at the end for everything.
+     */
+    private static void assertParts(Store store, Model model, boolean everything) {
+        var parts = new Parts(model.rules(), model.history());
+        var changed = Stream.concat(Stream.of(Parts.NO_VERSION),
+                model.history().getLast().act().effects().stream().map(Effect::version)).collect(toSet());
+        var rules = Stream.concat(Stream.of(Parts.NO_RULE), model.rules().stream()
+                .filter(rule -> rule.versions().stream().anyMatch(version -> changed.contains(version.id())))
+                .map(Rule::id)).collect(toSet());
+        store.ask(new Owner(READER), view -> {
+            if (everything) {
+                parts.assertOwner(view);
+            } else {
+                parts.assertOwner(view, rules, changed);
+            }
+            return null;
+        });
+        for (var project : Stream.concat(PROJECTS.stream(), Stream.of(NOWHERE)).toList()) {
+            store.ask(project, view -> {
+                if (everything) {
+                    parts.assertProject(project, view);
+                } else {
+                    parts.assertProject(project, view, rules, changed);
+                }
+                return null;
+            });
+        }
     }
 
     /** The compared project may not notice that the steps of others are missing. */
@@ -304,7 +343,11 @@ public abstract class RandomHistories {
     }
 
     private static Object proposals(Kiblet kiblet, ProjectId project) {
-        return reply(() -> kiblet.forProject(project, READER).proposals());
+        return reply(() -> {
+            var list = kiblet.forProject(project, READER).proposals();
+            assertFalse(list.someLeftOut(), "no history is long enough to leave some out");
+            return list.newest();
+        });
     }
 
     private static boolean isRepeat(Object reply) {

@@ -9,8 +9,12 @@ import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Rule;
+import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.Signed;
+import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
+import dev.ocelle.kiblet.core.Version;
+import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -22,6 +26,8 @@ import dev.ocelle.kiblet.core.store.OwnerChanges;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** What the owner reads and adds, during one call. */
 record OwnerSide(Memory.Data data, Identity owner) implements OwnerChanges {
@@ -34,6 +40,44 @@ record OwnerSide(Memory.Data data, Identity owner) implements OwnerChanges {
     @Override
     public List<Rule> rules() {
         return new RuleBook(data.entries()).rules();
+    }
+
+    @Override
+    public List<Rule> approved() {
+        return rules(version -> version.answer().filter(Answer::yes).isPresent());
+    }
+
+    @Override
+    public Optional<Rule> rule(RuleId id) {
+        return rules().stream().filter(rule -> rule.id().equals(id)).findFirst();
+    }
+
+    @Override
+    public Optional<Rule> now(RuleId id) {
+        return rule(id).map(rule -> {
+            var now = rule.versions().stream().filter(version -> version.state() == State.WAITING
+                    || version.state() == State.IN_FORCE).toList();
+            return new Rule(id, now.isEmpty() ? List.of(rule.versions().getLast()) : now);
+        });
+    }
+
+    @Override
+    public Optional<Rule> version(VersionId id) {
+        return rules(version -> version.id().equals(id)).stream().findFirst();
+    }
+
+    /** A database reads these a few at a time. */
+    @Override
+    public void waiting(Consumer<Rule> each) {
+        rules(version -> version.state() == State.WAITING).forEach(each);
+    }
+
+    /** Each rule with the versions that are wanted. */
+    private List<Rule> rules(Predicate<Version> wanted) {
+        return rules().stream()
+                .map(rule -> new Rule(rule.id(), rule.versions().stream().filter(wanted).toList()))
+                .filter(rule -> !rule.versions().isEmpty())
+                .toList();
     }
 
     @Override

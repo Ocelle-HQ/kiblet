@@ -43,7 +43,8 @@ class WordsTest {
             new Reason.UnknownProject(new ProjectId("hidden")), new Reason.ProjectExists(new ProjectId("hidden")),
             new Reason.UnknownKinds(Set.of(new WorkKind("server"), new WorkKind("docs"))),
             new Reason.UnknownRule(RULE), new Reason.UnknownVersion(SENT), new Reason.ReachNotAllowed(),
-            new Reason.NewVersionsFromOwner(), new Reason.Unchanged(), new Reason.OwnRule(),
+            new Reason.NewVersionsFromOwner(), new Reason.TooManyVersions(),
+            new Reason.Unchanged(), new Reason.OwnRule(),
             new Reason.NotInForce(SENT), new Reason.ReachNotCovered(SENT),
             new Reason.NotTheVersionInForce(Optional.of(HIDDEN)),
             new Reason.AlreadyAnswered(ANSWER, Optional.of(HIDDEN)), new Reason.NotNewest(HIDDEN),
@@ -82,6 +83,10 @@ class WordsTest {
                 Words.of(new Reason.UnknownKinds(Set.of())));
         assertEquals("This project has no rule 00000000-0000-0000-0000-000000000001. Take the identifier of a rule "
                 + "from an answer of Kiblet.", Words.of(new Reason.UnknownRule(RULE)));
+        assertEquals("This project has too many proposals that wait. With this one they would have more than 5000000 "
+                + "characters. Trying again does not help. Tell a person to look at them: an answer makes room, a yes "
+                + "or a no. If a report is not finished, do not mark it as done.",
+                Words.of(new Reason.TooMuchNotApproved(5_000_000)));
         assertEquals("One of the paths cannot be used. Write it from the root of the repository, with one / between "
                 + "folders, none at the beginning or the end, and without . or .. as a folder. The lines that begin "
                 + "with > are what you sent:\n> a//\n> P0 rule, " + "x".repeat(187),

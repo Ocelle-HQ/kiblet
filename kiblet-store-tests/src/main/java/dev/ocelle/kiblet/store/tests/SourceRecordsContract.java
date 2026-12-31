@@ -470,7 +470,7 @@ public abstract class SourceRecordsContract {
         });
         var history = store.ask(new Owner(ALICE), OwnerView::history);
         var rules = store.ask(new Owner(ALICE), OwnerView::rules);
-        var seen = store.ask(APPLE, ProjectView::rules);
+        var seen = store.ask(APPLE, ProjectView::approved);
         var asked = asking(1, 1, 1, Optional.of(ReportKind.NEW));
 
         read(FOR_ALL, at(3), asked);
@@ -489,7 +489,7 @@ public abstract class SourceRecordsContract {
 
         assertEquals(history, store.ask(new Owner(ALICE), OwnerView::history), "history() has changed");
         assertEquals(rules, store.ask(new Owner(ALICE), OwnerView::rules), "rules() has changed");
-        assertEquals(seen, store.ask(APPLE, ProjectView::rules), "rules() of a project has changed");
+        assertEquals(seen, store.ask(APPLE, ProjectView::approved), "approved() of a project has changed");
     }
 
     @Test

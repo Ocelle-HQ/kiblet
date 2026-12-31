@@ -31,7 +31,10 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Another program with SQLite's defaults cannot change, delete or replace a row of any table. */
+/**
+ * Another program with SQLite's defaults cannot change, delete or replace a row of any table. One table is no history:
+ * a row of waiting_version goes when its version no longer waits, and not before.
+ */
 class HistoryGuardTest {
 
     static final Owner ALICE = new Owner(new Identity("Alice", Identity.Kind.PERSON));
@@ -57,7 +60,9 @@ class HistoryGuardTest {
             proposed(1, 4, 3),
             new Act.Approved(version(3), Set.of(version(1)), Set.of(version(4))),
             proposed(2, 5, 2),
-            new Act.Withdrawn(version(3), Optional.of(version(5))));
+            new Act.Withdrawn(version(3), Optional.of(version(5))),
+            // It stays waiting, so that waiting_version has a row.
+            proposed(3, 6, 1));
 
     @TempDir
     Path temp;
@@ -109,6 +114,38 @@ class HistoryGuardTest {
         }
     }
 
+    @Test
+    void aRowOfWaitingVersionGoesWithTheActThatEndsTheWaitingAndInNoOtherWay() throws Exception {
+        var database = temp.resolve("kiblet.db");
+        try (var store = SqliteStore.open(database)) {
+            addAll(store, List.of(proposed(1, 1, 1), proposed(2, 2, 1), proposed(3, 3, 1), proposed(4, 4, 1)));
+        }
+        try (var foreign = LayoutTest.foreign(database)) {
+            var before = rows(foreign, "SELECT * FROM waiting_version");
+            assertEquals(4, before.size());
+            var one = "'" + version(1).value() + "'";
+            assertRefused(foreign, "DELETE FROM waiting_version WHERE version = " + one, "this version still waits");
+            assertRefused(foreign, "UPDATE waiting_version SET asker_project = 'banana' WHERE version = " + one,
+                    "a row is never changed");
+            for (var insert : List.of("INSERT", "INSERT OR REPLACE", "INSERT OR IGNORE")) {
+                for (var same : List.of("5, " + one, "1, 'another'")) {
+                    assertRefused(foreign, insert + " INTO waiting_version (seq, version, asker_project, reach,"
+                            + " priority, kinds, paths, links, reason, text) VALUES (" + same
+                            + ", 'banana', '', 'P0', '[]', '[]', '[]', '', '')", "a row is never replaced");
+                }
+            }
+            assertEquals(before, rows(foreign, "SELECT * FROM waiting_version"));
+        }
+        try (var store = SqliteStore.open(database)) {
+            addAll(store, List.of(new Act.Rejected(version(1)),
+                    new Act.Approved(version(2), Set.of(), Set.of(version(3)))));
+        }
+        try (var foreign = LayoutTest.foreign(database)) {
+            assertEquals(List.of(version(4).value().toString()),
+                    strings(foreign, "SELECT version FROM waiting_version"));
+        }
+    }
+
     private static void assertGuarded(Connection foreign, String table) throws SQLException {
         var columns = strings(foreign, "SELECT name FROM pragma_table_info('" + table + "')");
         var rows = rows(foreign, "SELECT * FROM " + table);
@@ -151,7 +188,9 @@ class HistoryGuardTest {
             assertRefused(foreign, "UPDATE " + table + " SET " + column + " = " + column,
                     table + ": a row is never changed");
         }
-        assertRefused(foreign, "DELETE FROM " + table, table + ": a row is never deleted");
+        var kept = table.equals("waiting_version") ? "waiting_version: this version still waits"
+                : table + ": a row is never deleted";
+        assertRefused(foreign, "DELETE FROM " + table, kept);
         for (var key : uniqueKeys(foreign, table, hasRowNumber)) {
             assertReplaceRefused(foreign, table, columns, columns, key, rows.getFirst(),
                     table + ": a row is never replaced");
@@ -161,8 +200,7 @@ class HistoryGuardTest {
         var one = " WHERE _rowid_ = (SELECT min(_rowid_) FROM " + table + ")";
         assertRefused(foreign, "UPDATE " + table + " SET " + columns.getLast() + " = NULL" + one,
                 hasRowNumber ? table + ": a row is never changed" : "no such column: _rowid_");
-        assertRefused(foreign, "DELETE FROM " + table + one,
-                hasRowNumber ? table + ": a row is never deleted" : "no such column: _rowid_");
+        assertRefused(foreign, "DELETE FROM " + table + one, hasRowNumber ? kept : "no such column: _rowid_");
         var hidden = new ArrayList<>(columns);
         hidden.set(hasRowNumber ? columns.indexOf("seq") : 0, "_rowid_");
         assertReplaceRefused(foreign, table, columns, hidden, List.of(hasRowNumber ? "seq" : columns.getFirst()),

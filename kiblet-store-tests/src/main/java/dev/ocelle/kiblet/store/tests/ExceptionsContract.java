@@ -358,7 +358,7 @@ public abstract class ExceptionsContract {
     void nothingHereAddsToTheHistoryOrChangesARule() {
         var history = store.ask(owner(), OwnerView::history);
         var rules = store.ask(owner(), OwnerView::rules);
-        var seen = store.ask(APPLE, ProjectView::rules);
+        var seen = store.ask(APPLE, ProjectView::approved);
 
         ask(APPLE, 1, at(1));
         drift(APPLE, at(2), "a");
@@ -367,7 +367,7 @@ public abstract class ExceptionsContract {
 
         assertEquals(history, store.ask(owner(), OwnerView::history), "history() has changed");
         assertEquals(rules, store.ask(owner(), OwnerView::rules), "rules() has changed");
-        assertEquals(seen, store.ask(APPLE, ProjectView::rules), "rules() of a project has changed");
+        assertEquals(seen, store.ask(APPLE, ProjectView::approved), "approved() of a project has changed");
     }
 
     @Test

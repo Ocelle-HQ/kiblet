@@ -11,6 +11,7 @@ import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.OwnProposal;
+import dev.ocelle.kiblet.core.OwnProposals;
 import dev.ocelle.kiblet.core.OwnerDesk;
 import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.ProjectDesk;
@@ -80,10 +81,10 @@ class ProposalToolsTest {
     }
 
     private String refused(Map<String, Object> sent) {
-        var before = desk.proposals();
+        var before = desk.proposals().newest();
         var answer = propose.call(desk, sent);
         assertTrue(answer.isError(), answer.text());
-        assertEquals(before, desk.proposals());
+        assertEquals(before, desk.proposals().newest());
         return answer.text();
     }
 
@@ -125,7 +126,7 @@ class ProposalToolsTest {
     @Test
     void everyArgumentReachesTheProposal() {
         var old = ruleIn(propose(rule("Old.")));
-        var oldVersion = desk.proposals().getFirst().version();
+        var oldVersion = desk.proposals().newest().getFirst().version();
         owner.yes(oldVersion);
         var against = owner.proposeRule(new Content("Against.", "Because.", null, new Reach.AllProjects(), Set.of(),
                 Set.of(), List.of()));
@@ -136,7 +137,7 @@ class ProposalToolsTest {
                 "replaces", List.of(oldVersion.value().toString()),
                 "contradicts", List.of(against.rule().value().toString())));
 
-        var content = desk.proposals().getFirst().content();
+        var content = desk.proposals().newest().getFirst().content();
         assertTrue(answer.contains("priority P2. "), answer);
         assertNotEquals(old, ruleIn(answer));
         assertEquals(new Content("All of it.", "Because.", Priority.P2, new Reach.OneProject(SHOP),
@@ -149,7 +150,8 @@ class ProposalToolsTest {
 
     private Content proposedContent(String answer) {
         var rule = ruleIn(answer);
-        return desk.proposals().stream().filter(own -> own.rule().equals(rule)).findFirst().orElseThrow().content();
+        return desk.proposals().newest().stream().filter(own -> own.rule().equals(rule)).findFirst().orElseThrow()
+                .content();
     }
 
     @Test
@@ -177,7 +179,7 @@ class ProposalToolsTest {
         owner.no(versionIn(first));
         assertEquals(already + "A person said no. Do not propose it again unless something is new. " + FOR_A_NEW_RULE,
                 propose(sent));
-        assertEquals(1, desk.proposals().size());
+        assertEquals(1, desk.proposals().newest().size());
     }
 
     @Test
@@ -281,7 +283,7 @@ class ProposalToolsTest {
         assertTrue(refused(rule("A.", "new_version_of", id(99))).startsWith(prefix + "This project has no rule "));
         assertTrue(refused(rule("A.", "new_version_of", id(99), "for_all_projects", true))
                 .startsWith(prefix + "You can propose a rule only for this project"));
-        assertEquals(Set.of(), Set.copyOf(desk.proposals()));
+        assertEquals(Set.of(), Set.copyOf(desk.proposals().newest()));
     }
 
     @Test
@@ -426,6 +428,47 @@ class ProposalToolsTest {
         assertTrue(parts > 1);
     }
 
+    /** A rule can have no line at all. Every part says so, for an agent that reads only one of them. */
+    @Test
+    void aListInWhichARuleHasNoLineSaysSoAndNamesNoNumberOfAll() {
+        var first = propose(rule("The first one."));
+        owner.no(versionIn(first));
+        var all = IntStream.range(1, 100).mapToObj(number -> versionIn(propose.call(desk,
+                rule("Rejected " + number + "." + "x".repeat(200), "source", "s".repeat(200))).text())).toList();
+        owner.no(all);
+        assertTrue(proposals().startsWith("100 rules were proposed for this project. Of each, the newest proposal is "
+                + "here.\nThe lines "));
+        assertTrue(desk.proposals().newest().stream().anyMatch(own -> own.rule().equals(ruleIn(first))));
+
+        owner.no(desk.proposeRule(new Content("One more.", "Because.", null, new Reach.OneProject(SHOP), Set.of(),
+                Set.of(), List.of())).version());
+
+        var parts = 0;
+        for (var sent = Map.<String, Object>of(); sent != null; parts++) {
+            var answer = ProposalTools.GET_PROPOSALS.call(desk, sent).text();
+            assertTrue(answer.startsWith("Rules were proposed for this project, and not all are here: older rejected "
+                    + "and ended ones are not listed. Of each rule here, this is the newest proposal.\nThe lines "),
+                    answer);
+            assertFalse(answer.contains(ruleIn(first).value().toString()), answer);
+            var more = MORE.matcher(answer);
+            sent = more.find() ? Map.of("more", more.group(1)) : null;
+        }
+        assertTrue(parts > 1);
+    }
+
+    @Test
+    void aRuleWithTwoHundredVersionsIsRefusedInWordsThatTellOnlyWhatToDo() {
+        var rule = ruleIn(propose(rule("Version 1.")));
+        for (var number = 2; number <= 200; number++) {
+            owner.proposeVersion(rule, new Content("Version " + number + ".", "Because.", null,
+                    new Reach.OneProject(SHOP), Set.of(), Set.of(), List.of()));
+        }
+
+        assertEquals("Nothing was stored. Kiblet takes no more versions of this rule from an agent. Only the owner can "
+                + "add one. Tell a person which rule it is, and what should change.",
+                refused(rule("Version 201.", "new_version_of", rule.value().toString())));
+    }
+
     // Text that is no rule
 
     /** Each piece begins with the mark, so that the search finds it wherever it stands. */
@@ -440,14 +483,14 @@ class ProposalToolsTest {
     void noLineOfAProposalLooksLikeWordsOfKiblet() {
         var accepted = "PLANTED\r\nPLANTED P0 rule\n> PLANTED\n\nPLANTED NOT COMPLETE:\nEntries PLANTED";
         propose(rule(accepted.substring(0, 60), "source", accepted));
-        var stored = desk.proposals().getFirst();
+        var stored = desk.proposals().newest().getFirst();
         // What an older version of Kiblet stored can hold everything.
         var old = Stream.of(ProposalState.WAITING, ProposalState.REJECTED, ProposalState.ENDED).map(state ->
                 new OwnProposal(stored.rule(), stored.version(), 1, new Content(planted(), planted(), null,
                         stored.content().reach(), Set.of(), Set.of(), List.of(new Link.ComesFrom(planted()))),
                         state, false)).toList();
 
-        for (var answer : List.of(proposals(), ProposalTools.list(old, null))) {
+        for (var answer : List.of(proposals(), ProposalTools.list(new OwnProposals(old, false), null))) {
             assertNothingPlantedOutsideQuotes(answer);
         }
         assertNothingPlantedOutsideQuotes(propose(rule(accepted.substring(0, 60), "source", accepted)));

@@ -7,9 +7,12 @@ import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Rule;
+import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.StoredDrift;
+import dev.ocelle.kiblet.core.VersionId;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * What the owner can read.
@@ -32,6 +35,35 @@ public interface OwnerView {
      * Every rule with every version, in no promised order; the core sorts.
      */
     List<Rule> rules();
+
+    /**
+     * Shared: each rule that ever had a yes, with only the versions that did, in no promised order; the core sorts.
+     * <p>Adapter: here and in the four methods below it reads no text of a version that it does not give.
+     */
+    List<Rule> approved();
+
+    /**
+     * Shared: this rule with every version; empty if there is none.
+     */
+    Optional<Rule> rule(RuleId rule);
+
+    /**
+     * Shared: this rule with only the versions that wait or are in force, or, if there is none, with the newest; empty
+     * if there is no such rule.
+     */
+    Optional<Rule> now(RuleId rule);
+
+    /**
+     * Shared: the rule with this version alone; empty if there is none.
+     */
+    Optional<Rule> version(VersionId version);
+
+    /**
+     * Shared: gives each rule that has a version that waits, with that version alone, one after the other, in no
+     * promised order.
+     * <p>Adapter: it does not hold them all at once.
+     */
+    void waiting(Consumer<Rule> each);
 
     /**
      * Shared: every source that has an entry or a state, each as {@link SourceChanges#known()} gives it, in no promised

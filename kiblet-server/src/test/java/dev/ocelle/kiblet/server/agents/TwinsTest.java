@@ -16,12 +16,14 @@ import static dev.ocelle.kiblet.server.agents.Twins.WAITS;
 import static dev.ocelle.kiblet.server.agents.Twins.replaces;
 import static dev.ocelle.kiblet.server.agents.Twins.rule;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.OwnProposal;
+import dev.ocelle.kiblet.core.OwnProposals;
 import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.Proposal;
 import dev.ocelle.kiblet.core.Reach;
@@ -194,7 +196,55 @@ class TwinsTest {
                 }, s -> {
                     s.owner.setPublic(SHOP, false);
                     s.owner.setPublic(SHOP, true);
-                }, STORED));
+                }, STORED),
+                inPublic(MANY, s -> {
+                    s.secretly.no(IntStream.range(0, 101).mapToObj(number -> s.other.proposeRule(
+                            rule(Twins.FILLER + "of the other " + number, FOR_ALL)).version()).toList());
+                    s.fillTheOther();
+                    s.secretly.yes(behindManyClosed(s));
+                }, s -> {
+                    s.secretly.proposeVersion(ruleOf(s, behindManyClosed(s)), rule("Overtakes.", FOR_SHOP));
+                    s.secretly.withdraw(versionOf(s, FIRST_OF_CUT));
+                }, WAITS));
+    }
+
+    private static final String MANY = "a yes without permission behind a hundred closed proposals";
+    private static final String FIRST_OF_CUT = "At first, before many.";
+    private static final String CUT = "Ended, before many.";
+    private static final String WITH_MANY_VERSIONS = "Version 1 of 200.";
+
+    /**
+     * Of the shop: a version that ends in both stories, 101 rejected proposals after it, and a rule with 200 versions
+     * (SC-004 of the mission {@code kiblet-old-proposals-01MB4SC5}).
+     */
+    private static VersionId behindManyClosed(Server server) {
+        var cut = server.shop.proposeVersion(server.release(rule(FIRST_OF_CUT, FOR_SHOP)).rule(), rule(CUT, FOR_SHOP));
+        server.owner.no(IntStream.range(0, 101).mapToObj(number ->
+                server.shop.proposeRule(rule("Closed " + number, FOR_SHOP)).version()).toList());
+        var many = server.release(rule(WITH_MANY_VERSIONS, FOR_SHOP));
+        IntStream.rangeClosed(2, 200).forEach(number ->
+                server.owner.proposeVersion(many.rule(), rule("Version " + number + " of 200.", FOR_SHOP)));
+        return cut.version();
+    }
+
+    private static RuleId ruleOf(Server server, VersionId version) {
+        return server.owner.look(version).rule();
+    }
+
+    @Test
+    void whatIsOldAndHiddenChangesNeitherTheNoteNorTheRefusalOfAnotherVersion() {
+        var twins = named(MANY).twins(Leak.NONE);
+
+        var list = twins.same("and not all are here: older rejected and ended ones are not listed.",
+                "get_proposals", Map.of());
+        assertFalse(list.contains(CUT), list);
+        var refused = twins.firstLines("propose_rule", server -> Map.of("text", "Version 201.", "reason", "Because.",
+                "new_version_of", ruleOf(server, versionOf(server, WITH_MANY_VERSIONS)).value().toString()));
+        assertEquals(Set.of("Nothing was stored. Kiblet takes no more versions of this rule from an agent. Only the "
+                + "owner can add one. Tell a person which rule it is, and what should change."), Set.copyOf(refused));
+        var told = twins.firstLines("report_drift", server -> Twins.drift(versionOf(server, CUT), "a cut one"));
+        assertEquals(1, Set.copyOf(told).size(), told::toString);
+        twins.repeatDriftAndRequests("The report is stored.", " waits for a person.");
     }
 
     private static void report(Server server, SourceKey source, String status) {
@@ -302,8 +352,9 @@ class TwinsTest {
     }
 
     private static String byStoredState(Server server, String more) {
-        return ProposalTools.list(server.shop.proposals().stream()
-                .sorted(Comparator.comparing((OwnProposal own) -> stored(server, own.version()))).toList(), more);
+        return ProposalTools.list(new OwnProposals(server.shop.proposals().newest().stream()
+                .sorted(Comparator.comparing((OwnProposal own) -> stored(server, own.version()))).toList(), false),
+                more);
     }
 
     private static boolean isDone(Server server, EntryId report) {
@@ -334,9 +385,11 @@ class TwinsTest {
                         server -> " " + stored(server, server.own.version())),
                 new Planted("the order by the stored state", "a yes without permission", (server, tool, sent, told) ->
                         tool.equals("get_proposals") ? byStoredState(server, (String) sent.get("more")) : told),
+                planted("the cut by the stored state", "get_proposals", MANY, server ->
+                        stored(server, versionOf(server, CUT)) == State.IN_FORCE ? "\n> " + CUT : ""),
                 new Planted("a part value over the whole view", "a proposal of another project for all",
                         (server, _, _, told) -> told.replaceFirst("more=\"(\\d+)-[^\"]*", "more=\"$1-"
-                                + server.store.ask(SHOP, view -> view.rules().size()))),
+                                + server.store.ask(EYE, view -> view.rules().size()))),
                 planted("a sign of a source", "get_rules", "the source of a rule",
                         server -> server.owner.rules().stream().flatMap(rule -> rule.versions().stream())
                                 .anyMatch(version -> !version.content().links().isEmpty()) ? " with a source" : ""),

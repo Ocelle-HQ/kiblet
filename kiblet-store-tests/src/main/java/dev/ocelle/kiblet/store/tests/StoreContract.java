@@ -22,6 +22,8 @@ import static dev.ocelle.kiblet.store.tests.Samples.rule;
 import static dev.ocelle.kiblet.store.tests.Samples.version;
 import static dev.ocelle.kiblet.store.tests.Samples.yes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -36,6 +38,7 @@ import dev.ocelle.kiblet.core.PublicPermission;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
+import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.OwnerView;
@@ -174,6 +177,7 @@ public abstract class StoreContract {
                         seenByOwner(waitingOfThree, State.OUTDATED, Optional.empty(), Optional.empty()))),
                 new Rule(rule(4), List.of(seenByOwner(stays, State.IN_FORCE, yes(staysYes), Optional.empty()))),
                 new Rule(rule(5), List.of(seenByOwner(waits, State.WAITING, Optional.empty(), Optional.empty()))));
+        assertParts();
     }
 
     @Test
@@ -210,7 +214,7 @@ public abstract class StoreContract {
             assertHistory(List.of(made, proposed));
             assertEquals(Optional.of(project(APPLE, "Apple", false)), store.ask(APPLE, ProjectView::project),
                     "a project does not see itself after its change was stored");
-            assertEquals(1, store.ask(APPLE, view -> view.rules()).size(),
+            assertEquals(1, store.ask(APPLE, view -> view.waiting()).size(),
                     "a project does not see the rule that was stored");
             reopen();
         }
@@ -281,9 +285,10 @@ public abstract class StoreContract {
         });
         store.change(APPLE, changes -> {
             runs.incrementAndGet();
-            assertEquals(1, changes.rules().size(), "a change does not see the state it builds on");
+            assertTrue(changes.rule(rule(1)).isPresent(), "a change does not see the state it builds on");
+            assertEquals(0, changes.waiting().size(), "the owner's proposal is not its own");
             changes.propose(second.at(), second.by(), (Act.Proposed) second.act());
-            assertEquals(2, changes.rules().size(), "a change does not see the rule it proposed");
+            assertEquals(1, changes.waiting().size(), "a change does not see the rule it proposed");
             changes.propose(third.at(), third.by(), (Act.Proposed) third.act());
             return null;
         });
@@ -355,8 +360,12 @@ public abstract class StoreContract {
     @Test
     void everythingOneQuestionOfAProjectReadsIsFromOneMoment() {
         write(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false))));
-        write(byOwner(2, proposed(1, 11, 1, content("one", IN_APPLE))));
-        var before = List.of(store.ask(APPLE, ProjectView::project), store.ask(APPLE, ProjectView::rules));
+        var content = content("one", IN_APPLE);
+        write(byProject(APPLE, 2, proposed(1, 11, 1, content)));
+        Function<ProjectView, List<Object>> everything = view -> List.of(view.project(), view.approved(),
+                view.waiting(), view.settled(1), view.closedLike(content.digest()), view.rule(rule(1)),
+                view.version(version(11)));
+        var before = store.ask(APPLE, everything);
 
         var other = store.ask(APPLE, view -> {
             assertEquals(before.get(0), view.project(), "project() changed without a change");
@@ -366,7 +375,7 @@ public abstract class StoreContract {
                 return null;
             }));
             waitAShortTimeFor(change);
-            assertEquals(before, List.of(view.project(), view.rules()),
+            assertEquals(before, everything.apply(view),
                     "one question of a project read from two moments");
             return change;
         });
@@ -440,36 +449,42 @@ public abstract class StoreContract {
         var sharedRule = new VisibleRule(rule(2), List.of(
                 new VisibleVersion(version(21), 1, all, State.REPLACED, false, true),
                 new VisibleVersion(version(22), 2, allAgain, State.IN_FORCE, false, false)),
-                false, false, true);
+                false, false, true, Optional.empty());
         assertSeenBy(project(APPLE, "Apple", true),
                 new VisibleRule(rule(1), List.of(
-                        new VisibleVersion(version(11), 1, own, State.WAITING, true, false)), false, true, false),
+                        new VisibleVersion(version(11), 1, own, State.WAITING, true, false)),
+                        true, true, false, Optional.of(1)),
                 sharedRule,
                 new VisibleRule(rule(4), List.of(
-                        new VisibleVersion(version(42), 2, here, State.IN_FORCE, false, false)), true, false, true),
+                        new VisibleVersion(version(42), 2, here, State.IN_FORCE, false, false)),
+                        false, false, true, Optional.empty()),
                 new VisibleRule(rule(5), List.of(
                         new VisibleVersion(version(52), 2, waitingHere, State.WAITING, false, false)),
-                        true, false, true),
+                        false, false, true, Optional.empty()),
                 new VisibleRule(rule(6), List.of(
-                        new VisibleVersion(version(61), 1, taken, State.OUTDATED, true, false)), true, true, false),
+                        new VisibleVersion(version(61), 1, taken, State.OUTDATED, true, false)),
+                        false, true, false, Optional.of(1)),
                 new VisibleRule(rule(7), List.of(
                         new VisibleVersion(version(71), 1, owners, State.IN_FORCE, false, false),
-                        new VisibleVersion(version(72), 2, next, State.WAITING, true, false)), false, false, true),
+                        new VisibleVersion(version(72), 2, next, State.WAITING, true, false)),
+                        true, false, true, Optional.of(2)),
                 new VisibleRule(rule(8), List.of(
                         new VisibleVersion(version(81), 1, gone, State.WITHDRAWN, false, false)),
-                        false, false, true));
+                        true, false, true, Optional.empty()));
         assertSeenBy(project(BANANA, "Banana", false),
                 sharedRule,
                 new VisibleRule(rule(3), List.of(
                         new VisibleVersion(version(31), 1, theirs, State.IN_FORCE, false, false)),
-                        false, false, true),
+                        true, false, true, Optional.empty()),
                 new VisibleRule(rule(4), List.of(
-                        new VisibleVersion(version(41), 1, there, State.REPLACED, true, false)), true, true, true),
+                        new VisibleVersion(version(41), 1, there, State.REPLACED, true, false)),
+                        false, true, true, Optional.of(1)),
                 new VisibleRule(rule(5), List.of(
                         new VisibleVersion(version(51), 1, inForceThere, State.IN_FORCE, false, false)),
-                        true, false, true),
+                        false, false, true, Optional.empty()),
                 new VisibleRule(rule(6), List.of(
-                        new VisibleVersion(version(62), 2, given, State.WAITING, false, false)), true, false, false));
+                        new VisibleVersion(version(62), 2, given, State.WAITING, false, false)),
+                        false, false, false, Optional.empty()));
     }
 
     // Whose proposal. A project that becomes public starts afresh; one that is private has all of its proposals.
@@ -532,12 +547,117 @@ public abstract class StoreContract {
         assertSeenBy(project(APPLE, "Apple", true),
                 new VisibleRule(rule(1), List.of(
                         new VisibleVersion(version(11), 1, early, State.WAITING, false, false),
-                        new VisibleVersion(version(12), 2, late, State.WAITING, true, false)), false, false, false),
+                        new VisibleVersion(version(12), 2, late, State.WAITING, true, false)),
+                        true, false, false, Optional.of(2)),
                 new VisibleRule(rule(2), List.of(
                         new VisibleVersion(version(21), 1, owners, State.WAITING, false, false),
-                        new VisibleVersion(version(22), 2, next, State.WAITING, true, false)), false, false, false),
+                        new VisibleVersion(version(22), 2, next, State.WAITING, true, false)),
+                        true, false, false, Optional.of(2)),
                 new VisibleRule(rule(3), List.of(
-                        new VisibleVersion(version(32), 2, moved, State.WAITING, true, false)), true, false, false));
+                        new VisibleVersion(version(32), 2, moved, State.WAITING, true, false)),
+                        false, false, false, Optional.of(2)));
+    }
+
+    // Some of the versions. Parts says what each question gives. Here are the cases where it is easy to be wrong.
+
+    /** In every one of these the order of storing is not that of the times, of the answers or of the identifiers. */
+    @Test
+    void theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring() {
+        write(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false))));
+        // Closed before the project became public, so it is not its own.
+        reject(byProject(APPLE, 40, proposed(5, 51, 1, content("five", IN_APPLE))));
+        write(byOwner(2, new Act.ProjectChanged(project(APPLE, "Apple", true))));
+        write(byProject(APPLE, 30, proposed(2, 21, 1, content("two", EVERYWHERE))));
+        write(byProject(APPLE, 20, proposed(3, 31, 1, content("three", IN_APPLE))));
+        write(byProject(APPLE, 10, proposed(1, 11, 1, content("one", IN_APPLE))));
+        // Its newest version waits, so the older one is not in its place.
+        write(byProject(APPLE, 5, proposed(4, 41, 1, content("four", IN_APPLE))));
+        write(byOwner(31, new Act.Rejected(version(41))));
+        write(byProject(APPLE, 6, proposed(4, 42, 2, content("four again", IN_APPLE))));
+        write(byOwner(32, new Act.Rejected(version(11))));
+        // A yes without a public permission: the core shows it to the public project as ended.
+        write(byOwner(33, approved(31)));
+        write(byOwner(34, new Act.Rejected(version(21))));
+        reopen();
+
+        var settled = store.ask(APPLE, view -> view.settled(4));
+        assertEquals(List.of(version(11), version(31), version(21)),
+                settled.stream().map(rule -> rule.versions().getFirst().id()).toList(), "the last one stored is first");
+        assertEquals(settled.subList(0, 2), store.ask(APPLE, view -> view.settled(2)), "at most so many");
+        assertFalse(settled.get(1).versions().getFirst().publicPermission(), "a hidden yes");
+        assertEquals(Optional.empty(), closedLike(content("five", IN_APPLE)), "closed before the project was public");
+        assertParts();
+    }
+
+    @Test
+    void ofClosedProposalsWithOneDigestARejectedOneComesFirst() {
+        var same = content("the same", IN_APPLE);
+        var onlyEnded = content("only ended", IN_APPLE);
+        write(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false))));
+        write(byOwner(2, new Act.ProjectMade(project(BANANA, "Banana", false))));
+        // In the text of an identifier -1 is the greatest of these.
+        reject(byProject(APPLE, 3, proposed(-1, 91, 1, same)));
+        reject(byProject(APPLE, 4, proposed(5, 51, 1, same)));
+        reject(byProject(APPLE, 5, proposed(4, 41, 1, same)));
+        reject(byProject(APPLE, 6, proposed(4, 42, 2, same)));
+        write(byProject(APPLE, 7, proposed(3, 31, 1, same)));
+        write(byProject(APPLE, 8, new Act.Proposed(rule(3), version(32), 2, onlyEnded, Optional.of(version(31)))));
+        write(byProject(APPLE, 9, new Act.Proposed(rule(3), version(33), 3, onlyEnded, Optional.of(version(32)))));
+        write(byOwner(10, new Act.Proposed(rule(3), version(34), 4, onlyEnded, Optional.of(version(33)))));
+        // None of these is a closed proposal of apple, although each comes before rule 4.
+        reject(byOwner(11, proposed(1, 11, 1, same)));
+        reject(byProject(BANANA, 12, proposed(2, 22, 1, same)));
+        write(byProject(APPLE, 13, proposed(0, 1, 1, same)));
+        // Its own and waiting, but for another project.
+        write(byProject(APPLE, 14, proposed(6, 61, 1, content("for banana", IN_BANANA))));
+        reopen();
+
+        assertEquals(Optional.of(version(42)), closedLike(same), "rejected, then the rule, then the number");
+        assertEquals(Optional.of(version(33)), closedLike(onlyEnded), "the highest number that is its own");
+        assertEquals(Optional.of(version(42)), closedLike(content(" the same\r\n", IN_APPLE)), "white space");
+        assertEquals(Optional.empty(), closedLike(content("the same", EVERYWHERE)), "another reach");
+        assertParts();
+    }
+
+    private void reject(Entry proposal) {
+        write(proposal);
+        write(byOwner(60, new Act.Rejected(((Act.Proposed) proposal.act()).version())));
+    }
+
+    private Optional<VersionId> closedLike(Content content) {
+        return store.ask(APPLE, view -> view.closedLike(content.digest()))
+                .map(rule -> rule.versions().getFirst().id());
+    }
+
+    /** Beside an approved version for all projects, another project has others for all of them. */
+    @Test
+    void whatAnotherProjectProposedForAllIsNotGivenWithoutAYes() {
+        write(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false))));
+        write(byOwner(2, new Act.ProjectMade(project(BANANA, "Banana", false))));
+        write(byProject(BANANA, 3, proposed(1, 11, 1, content("approved", EVERYWHERE))));
+        write(byOwner(4, approved(11)));
+        reject(byProject(BANANA, 5, proposed(1, 12, 2, content("rejected", EVERYWHERE))));
+        write(byProject(BANANA, 6, proposed(1, 13, 3, content("ended", EVERYWHERE))));
+        write(byProject(BANANA, 7, new Act.Proposed(rule(1), version(14), 4, content("waiting", EVERYWHERE),
+                Optional.of(version(13)))));
+        // A rule of banana without a yes.
+        write(byProject(BANANA, 8, proposed(2, 21, 1, content("waiting too", EVERYWHERE))));
+        reopen();
+
+        var approved = new VisibleRule(rule(1), List.of(new VisibleVersion(version(11), 1,
+                content("approved", EVERYWHERE), State.IN_FORCE, false, false)), false, false, true, Optional.empty());
+        store.ask(APPLE, view -> {
+            assertEquals(List.of(approved), view.approved(), "approved() with proposals of another project");
+            assertEquals(Optional.of(approved), view.rule(rule(1)), "rule() with proposals of another project");
+            assertEquals(Optional.of(approved), view.version(version(11)), "version() of another project");
+            for (var hidden : List.of(12, 13, 14, 21)) {
+                assertEquals(Optional.empty(), view.version(version(hidden)),
+                        "version " + hidden + " is not for apple");
+            }
+            assertEquals(Optional.empty(), view.rule(rule(2)), "a rule that apple may not know of");
+            return null;
+        });
+        assertParts();
     }
 
     private enum Move { PRIVATE, PUBLIC, RENAMED, PROPOSE }
@@ -568,7 +688,7 @@ public abstract class StoreContract {
                 var isOwn = isByAsker[expected.size()];
                 expected.add(new VisibleRule(rule(index), List.of(
                         new VisibleVersion(version(index), 1, content, State.WAITING, isOwn, false)),
-                        false, isOwn, false));
+                        true, isOwn, false, isOwn ? Optional.of(1) : Optional.empty()));
             } else {
                 apple = switch (moves.get(index)) {
                     case RENAMED -> project(APPLE, "Green apple", apple.isPublic(), "docs");
@@ -811,10 +931,33 @@ public abstract class StoreContract {
         var id = project.id();
         assertEquals(Optional.of(project), store.ask(id, ProjectView::project),
                 "project() of " + id.value() + " differs in a question");
-        assertViewOf(id, "in a question", store.ask(id, ProjectView::rules), expected);
+        var rules = store.ask(new Owner(ALICE), OwnerView::rules).stream().map(Rule::id).toList();
+        Function<ProjectView, List<VisibleRule>> all =
+                view -> rules.stream().flatMap(rule -> view.rule(rule).stream()).toList();
+        assertViewOf(id, "in a question", store.ask(id, all), expected);
         assertEquals(Optional.of(project), store.change(id, ProjectView::project),
                 "project() of " + id.value() + " differs in a change");
-        assertViewOf(id, "in a change", store.change(id, ProjectView::rules), expected);
+        assertViewOf(id, "in a change", store.change(id, all::apply), expected);
+        assertParts();
+    }
+
+    /** Every question about some of the versions, in a question and in a change. */
+    private void assertParts() {
+        var parts = store.ask(new Owner(ALICE), view -> new Parts(view.rules(), view.history()));
+        Function<OwnerView, Object> ofTheOwner = view -> {
+            parts.assertOwner(view);
+            return null;
+        };
+        store.ask(new Owner(ALICE), ofTheOwner);
+        store.change(new Owner(ALICE), ofTheOwner::apply);
+        for (var project : List.of(APPLE, BANANA, new ProjectId("cherry"))) {
+            Function<ProjectView, Object> ofAProject = view -> {
+                parts.assertProject(project, view);
+                return null;
+            };
+            store.ask(project, ofAProject);
+            store.change(project, ofAProject::apply);
+        }
     }
 
     private static void assertViewOf(ProjectId project, String where, List<VisibleRule> rules,
@@ -829,7 +972,8 @@ public abstract class StoreContract {
                     .map(other -> new VisibleRule(other.id(),
                             other.versions().stream()
                                     .sorted(Comparator.comparingInt(VisibleVersion::number)).toList(),
-                            other.versionsLeftOut(), other.firstProposedByAsker(), other.everInForce()))
+                            other.onlyForAsker(), other.firstProposedByAsker(), other.everInForce(),
+                            other.newestOfAsker()))
                     .findFirst().orElseThrow();
             assertEquals(rule, found, view + " differs for rule " + rule.id().value());
         }

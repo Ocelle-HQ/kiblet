@@ -12,6 +12,7 @@ import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Reason;
+import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.WorkKind;
 import java.time.Instant;
 import java.util.List;
@@ -92,7 +93,11 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
      */
     static Page<VersionBody> page(OwnerDesk desk, String list, Stream<Look.Named> all,
             Function<Look.Named, Page.Place> place, String after, String limit) {
-        var page = Page.of(list, all, place, named -> characters(named.version().content()), after, limit);
+        return shown(desk, Page.of(list, all, place, VersionBody::characters, after, limit));
+    }
+
+    /** The page as the file calls it. */
+    static Page<VersionBody> shown(OwnerDesk desk, Page<Look.Named> page) {
         var projects = projects(desk);
         return page.map(named -> of(named, projects));
     }
@@ -103,6 +108,11 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
         return name + Stream.of(filters)
                 .map(filter -> filter == null ? " -" : " " + filter.length() + ":" + filter)
                 .collect(Collectors.joining());
+    }
+
+    /** The version of a rule that a list gives with that one alone. */
+    static Look.Named only(Rule rule) {
+        return new Look.Named(rule.id(), rule.versions().getFirst());
     }
 
     /** Where a version stands in a list of rules: by priority, then by rule. */
@@ -142,7 +152,8 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
     }
 
     /** The texts that can be long. */
-    private static long characters(Content content) {
+    static long characters(Look.Named named) {
+        var content = named.version().content();
         var parts = content.links().stream().map(link -> switch (link) {
             case Link.ComesFrom from -> from.text();
             case Link.Replaces replaces -> replaces.part().orElse("");

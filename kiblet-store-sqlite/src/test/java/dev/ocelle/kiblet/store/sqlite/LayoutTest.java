@@ -16,6 +16,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,6 +54,29 @@ class LayoutTest {
     /** The layout before there were requests for an exception and drift reports. */
     static Layout withoutExceptions() {
         return new Layout(realFiles().subList(0, 2), file -> resource("layout/" + file));
+    }
+
+    /** The layout before the tables about proposals. */
+    static Layout withoutProposals() {
+        return new Layout(realFiles().subList(0, 3), file -> resource("layout/" + file));
+    }
+
+    /**
+     * Makes a database of an older layout with these changes in it. The store of today cannot write into one, so it
+     * writes into a database of its own, and the rows of the tables that the older layout has are copied.
+     */
+    static void fillOlder(Path database, Layout older, Consumer<SqliteStore> changes) throws IOException, SQLException {
+        var today = database.resolveSibling(database.getFileName() + "-today");
+        try (var store = SqliteStore.open(today)) {
+            changes.accept(store);
+        }
+        open(database, older);
+        try (var foreign = foreign(database)) {
+            execute(foreign, "ATTACH '" + today + "' AS today");
+            for (var table : column(foreign, "SELECT name FROM main.sqlite_schema WHERE type = 'table'")) {
+                execute(foreign, "INSERT INTO main." + table + " SELECT * FROM today." + table);
+            }
+        }
     }
 
     private static List<String> realFiles() {

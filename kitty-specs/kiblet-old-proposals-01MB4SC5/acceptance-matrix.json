@@ -1,0 +1,149 @@
+{
+  "mission_slug": "kiblet-old-proposals-01MB4SC5",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Reads of a project",
+      "proof_type": "automated_test",
+      "evidence": "OldProposalsTest.eachCallAsksOnlyForWhatItsAnswerNeeds; ProjectQuestionTest.theRulesOfOthersAreNotRead, theClosedProposalsOfTheProjectAreNotReadForTheOtherParts; ProposalsTest.whatIsApprovedOrWaitsIsReadWithoutTheTablesWithTheTextsOfOthers, noQuestionOfAProjectGoesThroughAWholeTable",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Room",
+      "proof_type": "automated_test",
+      "evidence": "OldProposalsTest.aFullProjectCanProposeAgainAfterANoToEverything, aWaitingVersionThatTheNewOneEndsCountsOnceAndStillCounts, aHiddenYesThatLooksWaitingTakesRoom; OwnProposalsTest.whatNoLongerWaitsMakesRoom; LongProposalsTest.aRejectionMakesRoomForTheNextProposalAndAnApprovalToo",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Repeats",
+      "proof_type": "automated_test",
+      "evidence": "OldProposalsTest.aRepeatOfAClosedProposalNamesTheSameOneAsBefore, aClosedProposalWithTheSameDigestAndAnotherContentIsNoRepeat; RandomHistories against its model, which judges from all versions; UpgradeTest.aRepeatOfWhatWasRejectedThenIsFoundByItsDigest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "The agent's list",
+      "proof_type": "automated_test",
+      "evidence": "OldProposalsTest.theListHasAHundredClosedOnesAndLeavesOutTheOneStoredFirst, waitingAndApprovedOnesAreAlwaysListedAndDoNotCount, aRuleWhoseNewestProposalIsCutHasNoLine, aHiddenYesThatShowsAsEndedIsCutAsOneWithoutAYes; ProposalToolsTest.aListInWhichARuleHasNoLineSaysSoAndNamesNoNumberOfAll",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Versions of one rule",
+      "proof_type": "automated_test",
+      "evidence": "OldProposalsTest.anAgentAddsVersionsUpToTheTwoHundredthAndTheOwnerMore, aRuleThatThePersonWroteCountsTheSame, aRuleThatIsNotOnlyForTheProjectIsRefusedAsBeforeWithTwoHundredVersions",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "The owner's addresses",
+      "proof_type": "automated_test",
+      "evidence": "the tests of the addresses of the owner, unchanged but for LongProposalsTest; OwnerReadsTest; RandomHistories",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Many full projects",
+      "proof_type": "automated_test",
+      "evidence": "OwnerReadsTest.theCheckOfTheStoreReadsNoRules, theFirstWaitingProposalsAreAllThatIsKept; measured with 30 full projects: log of WP03",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Upgrade",
+      "proof_type": "automated_test",
+      "evidence": "ProposalsCrashTest.aKilledUpgradeLeavesEveryRowInTheOldLayoutOrTheNewOneAndTheNextStartGoesOn, aKillBetweenTwoLayoutsLeavesTheFirstAndTheNextStartEndsWithBoth; UpgradeTest with databases of layout 2 and 3; the jar of main refuses the upgraded file: log of WP01",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Told apart",
+      "proof_type": "automated_test",
+      "evidence": "StoreContract.ofClosedProposalsWithOneDigestARejectedOneComesFirst; ProposalsTest.eachQueryUsesItsIndex: the state is read from effect, without a text",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Guides",
+      "proof_type": "manual",
+      "evidence": "docs/agents.md, docs/operating.md, docs/adapters.md, compared with the logs in the review of WP03",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-001",
+      "description": "Calls of others",
+      "proof_type": "manual",
+      "evidence": "log of WP03: at most 1.9 ms more beside ten full projects, 2.6 ms with 1,000 rejected proposals of its own (limit 5)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-002",
+      "description": "Memory",
+      "proof_type": "manual",
+      "evidence": "log of WP03: 30 full projects with -Xmx256m; starts, is well, eight calls at once, all rejected, both lists of rules, no OutOfMemoryError",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-003",
+      "description": "Upgrade",
+      "proof_type": "manual",
+      "evidence": "log of WP03: start with the upgrade 7.3 to 9.8 s (limit 60)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-004",
+      "description": "CI",
+      "proof_type": "manual",
+      "evidence": "a whole verify without caches on the same computer: 3:38 and 4:49, main 4:25; CI: the pull request",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T05:14:48.709307+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}

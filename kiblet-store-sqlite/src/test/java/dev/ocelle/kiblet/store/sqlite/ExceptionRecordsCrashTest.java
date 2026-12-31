@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.ocelle.kiblet.store.sqlite.CrashTest.Kill;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -83,12 +82,12 @@ class ExceptionRecordsCrashTest {
         }
     }
 
-    /** Opens the database as a server does and halts at the given statement. */
+    /** Upgrades the database as a server does, up to these tables, and halts at the given statement. */
     static final class Upgrade {
         public static void main(String[] arguments) {
             var statements = new Statements();
             CrashChild.haltAt(statements, arguments[1], Integer.parseInt(arguments[2]));
-            CrashChild.open(Path.of(arguments[0]), statements);
+            upgrade(Path.of(arguments[0]), statements);
         }
     }
 
@@ -99,7 +98,7 @@ class ExceptionRecordsCrashTest {
         var before = BackupTest.everyRow(older);
         var upgraded = java.nio.file.Files.copy(older, temp.resolve("upgraded.db"));
         var statements = new Statements();
-        CrashChild.open(upgraded, statements).close();
+        upgrade(upgraded, statements);
         var after = BackupTest.everyRow(upgraded);
         var all = statements.seen();
         var begin = all.indexOf("BEGIN IMMEDIATE") + 1;
@@ -117,7 +116,7 @@ class ExceptionRecordsCrashTest {
 
                 assertEquals(Statements.HALTED, child.exitCode(), child.output());
                 assertEquals(kill.when().equals("after") ? after : before, BackupTest.everyRow(database));
-                SqliteStore.open(database).close();
+                upgrade(database, new Statements());
                 assertEquals(after, BackupTest.everyRow(database), "after the next start");
             } catch (Exception | AssertionError e) {
                 throw new AssertionError("killed " + kill, e);
@@ -125,11 +124,14 @@ class ExceptionRecordsCrashTest {
         });
     }
 
-    private static void fillWithoutExceptions(Path database) {
-        try (var store = new SqliteStore(Database.open(database, new Files(), LayoutTest.withoutExceptions(),
-                UnaryOperator.identity()))) {
+    private static void upgrade(Path database, Statements statements) {
+        new SqliteStore(Database.open(database, new Files(), LayoutTest.withoutProposals(), statements)).close();
+    }
+
+    static void fillWithoutExceptions(Path database) throws Exception {
+        LayoutTest.fillOlder(database, LayoutTest.withoutExceptions(), store -> {
             HistoryGuardTest.addAll(store, HistoryGuardTest.ACTS);
             SourceRecordsTest.CHANGES.forEach(change -> change.accept(store));
-        }
+        });
     }
 }

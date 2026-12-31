@@ -6,9 +6,14 @@ import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.core.store.VisibleRule;
+import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,29 +24,37 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * What can be asked, proposed and reported for one project. Made by {@link Kiblet#forProject}.
  *
  * <p>Something hidden is refused exactly as something that does not exist. No answer or refusal tells anything about
  * another project or about a rule that this project does not get, with these exceptions. The number of a version shows
- * that its rule had others. {@code NewVersionsFromOwner} can show that one of them applied elsewhere, never where. A
- * rule that was first proposed for this project becomes unknown to it once a version was in force and the project does
- * not get the rule, which differs from a rule that still waits. Its own proposal has ended when the rule got a newer
- * version or a yes, also one that it does not get. In a public project, one with a yes that is hidden from it still
- * waits instead, also after a newer version that it does not get; without that yes it would have ended. In a public
- * project, a {@link Limit} also counts what was proposed before, and so do the limits of a key for drift reports and
- * requests; and a report that was dealt with before stays so. And the time of a reply grows with what the store reads
- * for it. That includes rules for all projects that this project does not get, and every version of a rule that has
- * one for this project or for all projects. It does not include other rules. In the same way it includes the last
- * reports of sources for this project or for all projects, also those that it cannot list, and of no other source, and
- * of drift reports and requests for an exception only its own. Where the store keeps the rows of all projects in one
- * file, a reply can still take a little longer if others stored much in between, and the count for the limits of a key
- * looks at those of all keys. A reply can also wait while the store does other work, such as the reading of a large
- * source of another project. All this shows that Kiblet is or was busy, not for whom.
+ * that its rule had others, and so does {@code TooManyVersions}, which tells no more than the number of the next
+ * version would. {@code NewVersionsFromOwner} can show that one of them applied elsewhere, never where. A rule that was
+ * first proposed for this project becomes unknown to it once a version was in force and the project does not get the
+ * rule, which differs from a rule that still waits. Its own proposal has ended when the rule got a newer version or a
+ * yes, also one that it does not get. In a public project, one with a yes that is hidden from it still waits instead,
+ * also after a newer version that it does not get; without that yes it would have ended. In a public project, a {@link
+ * Limit} also counts what was proposed before, and so do the limits of a key for drift reports and requests; and a
+ * report that was dealt with before stays so. And the time of a reply grows with what the store reads for it: with the
+ * versions for this project or for all projects that had a yes, also those that it does not get; with the own proposals
+ * that the call needs; with every version of a named rule that is for this project alone; and with facts without text
+ * about every version of a rule that had such a yes, that this project proposed for, or that the call names and that
+ * has a version for this project or for all projects. It does not grow with other rules, and does not tell one from an
+ * identifier that does not exist. In the same way it grows with the last reports of sources for this project or for all
+ * projects, also those that it cannot list, and of no other source, and of drift reports and requests for an exception
+ * only with its own. Where the store keeps the rows of all projects in one file, a reply can still take a little longer
+ * if others stored much in between, and the count for the limits of a key looks at those of all keys. A reply can also
+ * wait while the store does other work, such as the reading of a large source of another project. All this shows that
+ * Kiblet is or was busy, not for whom.
  *
  * <p>The checks and replies are in the contract {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}. The
- * tables and rows that tests of this class name are in it.
+ * tables and rows that tests of this class name are in it. How much room a project has, which proposals are listed
+ * and how many versions a rule can have is in {@code kitty-specs/kiblet-old-proposals-01MB4SC5/spec.md} instead
+ * (FR-002, FR-004 and FR-005).
  *
  * <p>A project <em>gets</em> a version that is in force and applies to it or to all projects; a public project only
  * if that version has a public permission. It gets a rule if it gets one of its versions.
@@ -68,6 +81,9 @@ public final class ProjectDesk {
     private static final Limit NO_LIMIT = (_, _) -> {
         // As much as the caller likes.
     };
+
+    /** From so many on, only the owner adds a version. */
+    private static final int MOST_VERSIONS = 200;
 
     private final Store store;
     private final InstantSource clock;
@@ -105,7 +121,7 @@ public final class ProjectDesk {
      * @throws Refused {@code UnknownProject}
      */
     public List<GivenRule> rules() {
-        return store.ask(asker, view -> new Sight(existing(view), view.rules()).given());
+        return store.ask(asker, view -> new Sight(existing(view), view.approved()).given());
     }
 
     /**
@@ -119,7 +135,7 @@ public final class ProjectDesk {
         Objects.requireNonNull(work, "work");
         var gets = store.ask(asker, view -> {
             var project = existing(view);
-            var sight = new Sight(project, view.rules());
+            var sight = new Sight(project, view.approved());
             return new Gets(project.kinds(), sight.given(), new Exceptions(sight, view.exceptions()).given());
         });
         return Applying.of(work, gets.kinds(), gets.rules()).with(gets.exceptions());
@@ -140,7 +156,7 @@ public final class ProjectDesk {
      *     project and names a kind that the project does not have; for the first whole replacement that is not
      *     possible {@code NotInForce} or, if the old version applies where the new rule does not,
      *     {@code ReachNotCovered}; at last {@code TooMuchNotApproved} if this proposal and all those of this project
-     *     that it does not see as approved have together more than 5,000,000 {@code char}s.
+     *     that it sees as waiting have together more than 5,000,000 {@code char}s. A yes or a no makes room.
      *     <p>The project may name a rule that it gets, or that was first proposed for it and was never in force. It
      *     may name a version that it gets, that a link it gets names, or that was proposed for it; the last holds
      *     for a public project only while it may name the rule.
@@ -152,7 +168,7 @@ public final class ProjectDesk {
             if (!content.reach().equals(new Reach.AllProjects()) && !isForAsker(content)) {
                 throw new Refused(new Reason.ReachNotAllowed());
             }
-            var visible = changes.rules();
+            var visible = withLinked(changes, content, changes.closedLike(content.digest()));
             var sight = new Sight(project, visible);
             return sight.sameRule(content).orElseGet(() -> {
                 sight.checkLinks(content);
@@ -190,9 +206,11 @@ public final class ProjectDesk {
      * @throws Refused text and limits; {@code UnknownProject}; {@code ReachNotAllowed} if it is for anything but
      *     this project alone; then, if it is not a repeat, {@code UnknownRule} if the project may not name the rule;
      *     {@code NewVersionsFromOwner} if any version of the rule applies to another project or to all projects;
-     *     {@code UnknownRule} and {@code UnknownVersion} for links, as {@link #proposeRule}; {@code OwnRule} if a link
-     *     names this rule or one of its versions; then {@code UnknownKinds}, {@code NotInForce} and
-     *     {@code ReachNotCovered} and {@code TooMuchNotApproved}, as {@link #proposeRule}
+     *     {@code TooManyVersions} if the rule has 200 versions or more, whoever proposed them and whatever became of
+     *     them; {@code UnknownRule} and {@code UnknownVersion} for links, as {@link #proposeRule}; {@code OwnRule} if a
+     *     link names this rule or one of its versions; then {@code UnknownKinds}, {@code NotInForce} and
+     *     {@code ReachNotCovered} and {@code TooMuchNotApproved}, as {@link #proposeRule}. For the last, a waiting
+     *     version that this one would end still counts.
      */
     public OwnProposal proposeVersion(RuleId rule, Content content, Limit limit) {
         Objects.requireNonNull(limit, "limit");
@@ -201,13 +219,17 @@ public final class ProjectDesk {
             if (!isForAsker(content)) {
                 throw new Refused(new Reason.ReachNotAllowed());
             }
-            var visible = changes.rules();
+            var visible = withLinked(changes, content, changes.rule(rule));
             var sight = new Sight(project, visible);
             return sight.sameVersion(rule, content).orElseGet(() -> {
                 var known = visible.stream().filter(other -> other.id().equals(rule)).filter(sight::mayName)
                         .findFirst().orElseThrow(() -> new Refused(new Reason.UnknownRule(rule)));
-                if (known.versionsLeftOut() || !known.versions().stream().allMatch(v -> isForAsker(v.content()))) {
+                if (!known.onlyForAsker()) {
                     throw new Refused(new Reason.NewVersionsFromOwner());
+                }
+                // Each is for this project alone, so the store gives all of them.
+                if (known.versions().size() >= MOST_VERSIONS) {
+                    throw new Refused(new Reason.TooManyVersions());
                 }
                 sight.checkLinks(content);
                 var rules = ProposalRules.ofProject(visible);
@@ -235,10 +257,23 @@ public final class ProjectDesk {
      * {@code kitty-specs/kiblet-agents-01MB0V5J/contracts/proposals.md}: a public project is not told of a yes without
      * a public permission. A link that the project may not see is left out as in {@link #rules}.
      *
+     * <p>Every one that the project sees as waiting or approved is listed, and of the rejected and ended ones together
+     * the 100 that were stored last. A rule whose newest proposal is left out is not listed.
+     *
      * @throws Refused {@code UnknownProject}
      */
-    public List<OwnProposal> proposals() {
-        return store.ask(asker, view -> new Sight(existing(view), view.rules()).proposals());
+    public OwnProposals proposals() {
+        return store.ask(asker, view -> {
+            var project = existing(view);
+            var approved = view.approved();
+            // The settled ones that are not closed for the project are among these, so 101 closed ones are left.
+            var ownApproved = approved.stream().flatMap(rule -> rule.versions().stream())
+                    .filter(VisibleVersion::proposedByAsker).count();
+            var waiting = view.waiting();
+            var settled = view.settled(Math.toIntExact(Sight.MOST_CLOSED + 1 + ownApproved));
+            var read = Stream.of(approved, waiting, settled).flatMap(List::stream).toList();
+            return new Sight(project, joined(read)).proposals(settled);
+        });
     }
 
     /**
@@ -283,7 +318,7 @@ public final class ProjectDesk {
         var report = new DriftReport(version, about, wrong);
         TextRules.check(report);
         return store.change(asker, changes -> {
-            var exceptions = exceptions(changes);
+            var exceptions = exceptions(changes, Optional.of(version));
             return exceptions.notGiven(version)
                     .orElseGet(() -> exceptions.inForce(report, stored(changes, report, mayStore)));
         });
@@ -316,7 +351,7 @@ public final class ProjectDesk {
         var asked = new DriftReport(version, about, wrong);
         TextRules.check(asked, texts);
         return store.change(asker, changes -> {
-            var exceptions = exceptions(changes);
+            var exceptions = exceptions(changes, Optional.of(version));
             var digest = Exceptions.digest(wrong, texts);
             return exceptions.notGiven(version).<AskAnswer>map(AskAnswer.NotGiven::new)
                     .or(() -> exceptions.notStored(asked, digest))
@@ -335,7 +370,7 @@ public final class ProjectDesk {
      * @throws Refused {@code UnknownProject}
      */
     public List<Asked> exceptions() {
-        return store.ask(asker, view -> exceptions(view).newest());
+        return store.ask(asker, view -> exceptions(view, Optional.empty()).newest());
     }
 
     /**
@@ -345,13 +380,45 @@ public final class ProjectDesk {
      *     cause
      */
     public Asked.WithTexts exception(ExceptionId id) {
-        return store.ask(asker, view -> exceptions(view).find(id)
+        return store.ask(asker, view -> exceptions(view, Optional.empty()).find(id)
                 .flatMap(asked -> view.texts(id).map(texts -> new Asked.WithTexts(asked, texts)))
                 .orElseThrow(() -> new Refused(new Reason.UnknownExceptionRequest(id))));
     }
 
-    private Exceptions exceptions(ProjectView view) {
-        return new Exceptions(new Sight(existing(view), view.rules()), view.exceptions());
+    /** @param named the version that the call is about, if any. It can be an own proposal without a yes. */
+    private Exceptions exceptions(ProjectView view, Optional<VersionId> named) {
+        var project = existing(view);
+        var read = Stream.concat(view.approved().stream(), named.flatMap(view::version).stream()).toList();
+        return new Exceptions(new Sight(project, joined(read)), view.exceptions());
+    }
+
+    /** What every proposal needs, what this one needs besides, and what its links name. */
+    private static List<VisibleRule> withLinked(ProjectView view, Content content, Optional<VisibleRule> besides) {
+        var read = new ArrayList<>(view.approved());
+        read.addAll(view.waiting());
+        besides.ifPresent(read::add);
+        // Of a rule that a link names, only the facts count.
+        var known = read.stream().map(VisibleRule::id).collect(Collectors.toSet());
+        content.links().stream().distinct().flatMap(link -> switch (link) {
+            case Link.ComesFrom _ -> Stream.<VisibleRule>empty();
+            case Link.Contradicts(var rule) -> known.contains(rule) ? Stream.empty() : view.rule(rule).stream();
+            case Link.Replaces replaces -> view.version(replaces.version()).stream();
+        }).forEach(read::add);
+        return joined(read);
+    }
+
+    /** Each rule once, and in it each version once. */
+    private static List<VisibleRule> joined(List<VisibleRule> parts) {
+        var rules = new LinkedHashMap<RuleId, VisibleRule>();
+        var versions = new HashMap<RuleId, Map<VersionId, VisibleVersion>>();
+        for (var part : parts) {
+            rules.putIfAbsent(part.id(), part);
+            var ofRule = versions.computeIfAbsent(part.id(), _ -> new LinkedHashMap<>());
+            part.versions().forEach(version -> ofRule.putIfAbsent(version.id(), version));
+        }
+        return rules.values().stream().map(rule -> new VisibleRule(rule.id(),
+                List.copyOf(versions.get(rule.id()).values()), rule.onlyForAsker(), rule.firstProposedByAsker(),
+                rule.everInForce(), rule.newestOfAsker())).toList();
     }
 
     /** What one question to the store gives {@link #rulesFor}. */

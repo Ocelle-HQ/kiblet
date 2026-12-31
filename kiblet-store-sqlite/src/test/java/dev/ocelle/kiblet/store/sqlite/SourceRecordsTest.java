@@ -30,8 +30,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -193,12 +193,12 @@ class SourceRecordsTest {
 
     @Test
     void aDatabaseFromBeforeThereWereSourcesKeepsItsRulesAndHasNoRecords() throws Exception {
-        Contents before;
-        try (var store = new SqliteStore(Database.open(database, new Files(), LayoutTest.withoutSources(),
-                UnaryOperator.identity()))) {
+        var written = new AtomicReference<Contents>();
+        LayoutTest.fillOlder(database, LayoutTest.withoutSources(), store -> {
             HistoryGuardTest.addAll(store, HistoryGuardTest.ACTS);
-            before = Contents.of(store);
-        }
+            written.set(Contents.of(store));
+        });
+        var before = written.get();
         assertEquals("1", LayoutTest.layoutOf(database).getFirst());
 
         try (var store = SqliteStore.open(database)) {

@@ -8,6 +8,7 @@ import dev.ocelle.kiblet.core.GivenRule;
 import dev.ocelle.kiblet.core.Limit;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.OwnProposal;
+import dev.ocelle.kiblet.core.OwnProposals;
 import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.ProposalState;
@@ -136,12 +137,18 @@ final class ProposalTools {
         return list(desk.proposals(), (String) sent.get("more"));
     }
 
-    static String list(List<OwnProposal> proposals, String more) {
+    static String list(OwnProposals list, String more) {
+        var proposals = list.newest();
         if (proposals.isEmpty()) {
             return "Nothing was proposed for this project.";
         }
-        var head = (proposals.size() == 1 ? "1 rule was" : proposals.size() + " rules were")
-                + " proposed for this project. Of each, the newest proposal is here.\n" + Quoted.FROM_PROPOSALS;
+        // No number if some are left out: it would look like the number of all.
+        var head = (list.someLeftOut()
+                ? "Rules were proposed for this project, and not all are here: older rejected and ended ones are not "
+                        + "listed. Of each rule here, this is the newest proposal.\n"
+                : (proposals.size() == 1 ? "1 rule was" : proposals.size() + " rules were")
+                        + " proposed for this project. Of each, the newest proposal is here.\n")
+                + Quoted.FROM_PROPOSALS;
         return Parts.of(LIST_TOOL, head, proposals.stream().map(ProposalTools::listed).toList(), more);
     }
 

@@ -468,7 +468,7 @@ class RecordToolsTest {
         var proposed = call(ProposalTools.proposeRule(new ProposalLimits(Instant::now)),
                 Map.of("text", "Store money as cents.", "reason", "ADR-3.", "source", link));
         assertFalse(call(RecordTools.RECORD_DONE, Map.of("report", id)).isError());
-        owner.yes(desk.proposals().getFirst().version());
+        owner.yes(desk.proposals().newest().getFirst().version());
 
         assertFalse(proposed.isError(), proposed.text());
         var rules = call(RuleTools.GET_RULES, Map.of()).text();
