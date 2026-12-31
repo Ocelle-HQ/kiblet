@@ -373,7 +373,7 @@ So that agents get no text that the owner said no to, the port has one more meth
 
 - `ProjectView.refusedRecords`: the records that ever got a no, by source
 
-So that Kiblet can ask again about a text that the owner said no to, a reading asks about the past, and the port has two more methods. An adapter without them does not build. An old build of it starts, but every reading of a source fails. Add them:
+So that Kiblet can ask again about a text that the owner said no to, a reading asks about the past, and the port has two more methods. An adapter without them does not build. An old build of it starts, but every reading of a source fails, and the log says `cannot be read: OTHER, AbstractMethodError` for the source. Add them:
 
 - `SourceChanges.leftOutRecords`: the records that ever got a no, in the sources with the same project setting
 - `SourceChanges.past`: every entry of these sources about one record, in the order added

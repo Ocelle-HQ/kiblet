@@ -18,16 +18,19 @@ import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * One source for all projects with a folder that a test changes, two private projects, and the owner. Reports and
  * questions are given as short texts, such as "1 CHANGED: 1 COUNTS, 2 NO_LONGER_COUNTS by 3" and "1: whole, 2".
+ * A test can configure other sources; they read the same folder. {@link #on} says which one is meant from then on.
  */
 final class SourceFixture {
 
@@ -45,6 +48,10 @@ final class SourceFixture {
     Instant time = NOW;
     int revision;
     int ids;
+    private List<SourceKey> configured = List.of();
+    /** One for each source, as in the server. */
+    private final Map<SourceKey, ReadingDesk> readers = new HashMap<>();
+    private SourceKey current = TEAM;
 
     SourceFixture() {
         this(new MemoryStore());
@@ -66,6 +73,17 @@ final class SourceFixture {
         owner = kiblet.forOwner(ALICE);
         apple = kiblet.forProject(APPLE, ROBOT);
         banana = kiblet.forProject(BANANA, ROBOT);
+        configured = Stream.of(sources).map(Source::key).toList();
+        readers.clear();
+    }
+
+    SourceFixture on(SourceKey source) {
+        current = source;
+        return this;
+    }
+
+    ReadingDesk reader(SourceKey source) {
+        return readers.computeIfAbsent(source, kiblet::forSource);
     }
 
     static String text(int number, String docStatus, String status, String decision) {
@@ -104,26 +122,27 @@ final class SourceFixture {
     }
 
     ReadingDesk.Outcome readOnce() {
-        return readOnce(TEAM);
+        return readOnce(current);
     }
 
     ReadingDesk.Outcome readOnce(SourceKey source) {
         revision++;
-        return kiblet.forSource(source).read(folder());
+        return reader(source).read(folder());
     }
 
     FolderAt folder() {
         return new FolderAt("r" + revision, List.copyOf(files.values()));
     }
 
+    /** With the desk that knows the source already, and then with a new one, as after a start of the server. */
     void readAgain() {
         var lists = lists();
         int before = ids;
         assertEquals(new ReadingDesk.Outcome(false, 0, 0, List.of(), false, false),
-                kiblet.forSource(TEAM).read(folder()));
+                reader(current).read(folder()));
         revision++;
         assertEquals(new ReadingDesk.Outcome(true, 0, 0, List.of(), false, false),
-                kiblet.forSource(TEAM).read(folder()));
+                kiblet.forSource(current).read(folder()));
         assertEquals(lists, lists());
         assertEquals(before, ids, "identifiers are taken only for what is stored");
     }
@@ -133,8 +152,9 @@ final class SourceFixture {
         return List.of(team.questions(), team.reports(), team.messages(), apple.reports());
     }
 
+    /** What the owner sees of the source that is meant. */
     SourceView team() {
-        return owner.sources().getFirst();
+        return owner.sources().get(Math.max(0, configured.indexOf(current)));
     }
 
     /** What waits for the project apple. */

@@ -110,6 +110,8 @@ mv kiblet.db* newer/
 java -jar old/kiblet-server.jar restore backups/before-upgrade.kiblet.gz kiblet.db
 ```
 
+This is also the only way back from the first Kiblet that asks again about a [text that was left out](sources.md#after-a-no), although the layout of its database is the same: an older one cannot read what this one notes about such a text.
+
 Then start the old jar. **Everything after the backup is lost**, as with any [restore](#restore). The access file stays as it is.
 
 ## Restore

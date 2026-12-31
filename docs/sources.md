@@ -48,7 +48,7 @@ Environment variables work too, for example `KIBLET_SOURCES_0_NAME`, `KIBLET_SOU
 
 With `public-projects`, agents of public projects can see the address of the source in the link of a record, so a path on your server or the name of a host, unless you set `links`.
 
-**A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again.
+**A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. A no still holds for it, except after a change of the project ([more](#after-a-no)). What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again.
 
 ## Keys and the branch
 
@@ -130,18 +130,19 @@ Supersedes [ADR-0001](0001-logs.md).
 - A record that counted is gone or cannot be read, or two files have its number.
 - A record that had replaced another one is gone, broken, no longer accepted, or no longer says so. The older one does not count again by itself.
 - A record has more than 20 reasons.
+- You left out the same text before, here or in a source with the same `project` setting, and it would count again ([more](#after-a-no)).
 
 Some harmless sentences under "Status" ask too, for example "We rejected XML", "The script is replaced by a task" or "Superseded by: none".
 
 The question about a missing file also shows the reasons that were still open before. One deleted file can open two questions: its own, and one about a record that says it replaces the deleted one. After a yes to a missing file, a decision that was said to wait is said to be left out only when the file is back.
 
-After a yes, the project gets the reasons with their sentences: also a sentence of another record of the same source, and one that is no longer in the files, because Kiblet keeps a reason until it ends. If a record ever got a no, [some sentences are not shown](#after-a-no). Public projects get them too if the source is open to public projects.
+After a yes, the project gets the reasons with their sentences: also a sentence of another record of the same source, and one that is no longer in the files, because Kiblet keeps a reason until it ends. That you left the text out before is not among them. If a record ever got a no, [some sentences are not shown](#after-a-no). Public projects get them too if the source is open to public projects.
 
 While a file is gone and a person has said that its record still counts, a new record that says it replaces it makes a question about the new record only. The old one is judged again when its file is back.
 
 ### After a no
 
-From the first no about a record, agents get of it only what counts, also in a report that waited already:
+From the first no about a record, agents get of it only what counts, also in a report that waited already. A no in one source also narrows the reports about the same number in the other sources with the same `project` setting, if not all of the record counts there, even if you refused another text:
 
 | What counts | What agents get |
 |---|---|
@@ -151,22 +152,29 @@ From the first no about a record, agents get of it only what counts, also in a r
 
 In reasons, the project then no longer gets these sentences:
 
-- In the report of another record: every sentence of the record that got the no, also if that record counts now. The kind of the reason and the number stay.
+- In the report of another record: every sentence of the record that got the no, in this source or in another one with the same `project` setting, also if that record counts now. The kind of the reason and the number stay.
 - In its own report: its own sentences. They come back when all of the record counts and the report shows its newest text. Until then only the kind of the reason stays, and if nothing counts, no reason at all.
 
 You still see the whole text. The file stays in the repository, and an agent that can read it there can open it. A no does not take back what an agent has read before, for example while the question about one decision waited.
 
-**A text that you left out can count again without a new question,** and then agents get it:
+**A text that you left out counts again only after a yes.** When nothing else keeps it from counting any more, for example because its status is repaired, the other record is changed or its missing file is back, Kiblet asks: "You left out the same text before, here or in a source with the same project setting." Until you answer, agents get nothing of it. The last answer holds: after a yes Kiblet does not ask about the same text again, and after a no it stays left out.
 
-- The record is repaired, so that nothing in it is unclear any more.
-- Another record made it unclear, and that one is changed and no longer says so.
-- Its file was missing when you left it out, and the file comes back.
-- Its list is numbered anew. Kiblet knows a decision by its number only.
-- It gets another record number. To Kiblet it is then a new record.
+*The same text*: a decision has no sentence that "Decision" did not have when you said no, and at least one of those that you left out. Link targets and lines of code belong to it. The order, a repeated sentence, the mark at the end of a sentence, the number of a decision and the language name of a code block do not matter (in a quotation, `>`, it does). So a list that is numbered anew, a decision that lost a sentence and two that were joined are still found. A text that counted before you refused a change of it can come back without a question.
 
-**A no holds only for the source that asked.** If you change the name, address, branch, folder or project of a source, your answers are not carried over. A second source over the same files does not have them either. So answer the questions of such a source again. Until then agents can see text you left out, if another decision of the record counts. Kiblet does not ask again where the reason is no longer in the files, for example when the record that replaced this one is gone: that text then counts, and agents get it.
+**A no also holds for other sources with the same `project` setting,** by the number of the record: after a change of the name, address, branch or folder of a source, and for a second source over the same files. So do later answers. Two unrelated repositories with the same `project` setting share answers too, if a record of each has the same number and the same text. Such a source sees an answer at its next good reading, after a commit or a start of the server.
 
-**To make a no to a whole record last, say it in the file too:** write "Withdrawn." under "Status" and set `doc_status` to `deprecated`.
+These ways stay open. The text then counts without a question, in the row about another source or an older database only until the next good reading:
+
+| What happens | What you can do |
+|---|---|
+| A word of the text is changed, or a sentence is added to a decision. To Kiblet this is a new text. | Withdraw the record in the file, see below. |
+| The record gets another number. To Kiblet it is then a new record. | The same. |
+| The `project` of the source is changed, or a source with another `project` setting, such as `all`, reads the same files. A question there would tell one project something about another. | The same, before you change the setting or add the source. |
+| A sentence moves out of the decisions: beside the list, or into another section. It counts as other text of the record. | The same, or take the sentence out of the file. |
+| Another source, or a database from an older Kiblet, already gives agents the text. They keep it until the next good reading of that source. | Restart the server, or make a commit. |
+| Kiblet can no longer read the old text, because its rules have changed since. | Withdraw the record in the file. |
+
+**To make a no to a whole record last in every case, say it in the file too:** write "Withdrawn." under "Status" and set `doc_status` to `deprecated`.
 
 A rule that an agent makes from such a text still needs the owner's yes.
 

@@ -190,6 +190,32 @@ class QuestionAddressesTest extends WithRecords {
         assertEquals(List.of(), listed(QUESTIONS, number));
     }
 
+    /** issue 37, criterion 1. */
+    @Test
+    void aTextThatWasLeftOutIsAskedAboutAgainWhenItsRecordIsClear() throws Exception {
+        var number = asked();
+        var first = question(number);
+        assertEquals(204, answer(first, LEFT_OUT, first).status());
+        put(TEAM, number, "We do.");
+        read(TEAM);
+
+        var again = question(number);
+
+        assertNotEquals(first.get("id"), again.get("id"));
+        assertEquals("[{\"decision\":null,\"words\":\"You left out the same text before, here or in a source with the "
+                + "same project setting. A yes lets it count, a no leaves it out again.\",\"sentence\":null}]",
+                again.get("reasons").toString());
+        assertEquals(List.of(), offered(number));
+
+        assertEquals(204, answer(again, ACCEPTED, again).status());
+
+        assertEquals(List.of(again.get("text").asString()),
+                offered(number).stream().map(record -> record.text().orElseThrow()).toList());
+        assertEquals("[]", listed("reports", number).getFirst().get("decisions").get(0).get("unclear").toString());
+        read(TEAM);
+        assertEquals(List.of(), listed(QUESTIONS, number));
+    }
+
     /** The answer that is stored is a success again, also when the record has changed since. */
     @Test
     void theSameAnswerAgainIsASuccessAndTheOtherOneIsRefused() throws Exception {

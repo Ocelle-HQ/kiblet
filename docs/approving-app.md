@@ -252,7 +252,7 @@ For a version in force, `PUT /owner/versions/{version}/public-approval` (fresh p
 
 ## Questions about records
 
-A **record** is a decision text from a git repository. Where Kiblet cannot tell whether it counts, it asks. `GET /owner/questions` lists them, `GET /owner/questions/{question}` adds the text:
+A **record** is a decision text from a git repository. Where Kiblet cannot tell whether it counts, it asks. It also asks before a text counts that the owner left out before, in this source or in another one with the same `project` setting. `GET /owner/questions` lists them, `GET /owner/questions/{question}` adds the text:
 
 ```text
 200 {"id":"3a833363-d448-4f0c-8063-51530f518273","source":"team","number":5,"title":"ADR-0005: Caches",
@@ -262,21 +262,21 @@ A **record** is a decision text from a git repository. Where Kiblet cannot tell 
      "hiddenCharacters":[]}
 ```
 
-Answer with `{"seen":"…"}`, the `seen` of the text on the screen, at `…/accepted` (treat it as decided; fresh proof) or `…/left-out`. Both answer 204. No rule is made. **Leaving out hides the text from agents:** those that had a report of this record before get one more, that it no longer counts, without its title and text. If other decisions of the record still count, they get the words of only those ([more](sources.md#after-a-no)). The link and the file stay in the report, and an agent that can read the repository can open them. An agent that read the text before your no still knows it. Say so beside the button.
+Answer with `{"seen":"…"}`, the `seen` of the text on the screen, at `…/accepted` (treat it as decided; fresh proof) or `…/left-out`. Both answer 204. No rule is made. **Leaving out hides the text from agents:** those that had a report of this record before get one more, that it no longer counts, without its title and text. If other decisions of the record still count, they get the words of only those ([more](sources.md#after-a-no)). The link and the file stay in the report, and an agent that can read the repository can open them. An agent that read the text before your no still knows it. Say so beside the button. The no also holds for other sources with the same `project` setting. If the same text would count again later, there is a new question with its own `id`.
 
 Before a yes:
 
 - Show the `text` literally, and the `title`. The `text` is the whole file, with its head (`---`). Mark characters that cannot be seen or that change the direction of text (`hiddenCharacters`).
-- With `earlierText`, a yes is about that text and not `text`, so it must be on the screen. If you once left something of this record out, agents get of it only what counts.
+- With `earlierText`, a yes is about that text and not `text`, so it must be on the screen. If you once left something of this record out, here or in another source with the same `project` setting, agents get of it only what counts.
 - Show the `reasons` beside the question, each `sentence` as quoted text. `decisions` not empty means that the answer is about those only.
-- Say what a yes does. For a whole record it offers everything in it, and agents get it together with these reasons, but [without some sentences](sources.md#after-a-no) if you ever left something out. If the file of the record is gone, a yes gives agents only what they had by the last report, which can be nothing: the `words` say so. A project that has dealt with that report is not told again.
+- Say what a yes does. For a whole record it offers everything in it, and agents get it together with these reasons, but [without some sentences](sources.md#after-a-no) if you ever left something out. For a text that was left out before, a yes ends that no. If the file of the record is gone, a yes gives agents only what they had by the last report, which can be nothing: the `words` say so. A project that has dealt with that report is not told again.
 - `link` is not always a URL; it can be address, revision and file. Show it as text.
 
 The address is the answer: a yes cannot be narrowed by a field, and an unknown field there is ignored. A whole record in question can include a replaced decision; the question does not say so, and agents get it as one that no longer counts. After a yes, a later change of only other text of the record brings no new question: agents get the new text, marked as changed. If you once left something of the record out and not every decision counts, they get only the words of those that do. A change of only comments, spaces, emphasis or other fields at the top of the file gets no mark ([what Kiblet compares](sources.md#a-record)).
 
 ## Reports and sources
 
-`GET /owner/reports` lists what agents have not dealt with yet. A decision of a report has `unclear`: the reasons of the question, with the `record` that each `sentence` is from. It is filled only when the decision counts because the owner said yes to an unclear record, otherwise empty. Show them, each `sentence` as quoted text. `PUT /owner/reports/{report}/dealt-with` (204) ends the wait for all projects. `GET /owner/sources` shows whether a repository can be read.
+`GET /owner/reports` lists what agents have not dealt with yet. A decision of a report has `unclear`: the reasons of the question, with the `record` that each `sentence` is from. It is filled only when the decision counts because the owner said yes to an unclear record, otherwise empty. It is also empty after a yes to a text that was only left out before: that is no reason for agents. Show them, each `sentence` as quoted text. `PUT /owner/reports/{report}/dealt-with` (204) ends the wait for all projects. `GET /owner/sources` shows whether a repository can be read.
 
 **There is no list yet** of rejected proposals of a rule that was never in force, of answered questions, or of reports marked as dealt with. If your app should show them, note the ids and answers yourself.
 

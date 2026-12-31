@@ -48,11 +48,12 @@ public final class RecordReader {
      * A record. {@code sections} are in the order of the text, the text outside them last. No {@code decisions}
      * means that the whole "Decision" section is one decision without a number. {@code status} and
      * {@code decision} are the sentences of the two sections, {@code top} those of the title, the headings of
-     * level 2 and the text above the first of them.
+     * level 2 and the text above the first of them. {@code code} has the lines of the code blocks of "Decision".
      */
     public record Adr(int number, String title, DocStatus docStatus, TextStatus textStatus,
             List<Section> sections, List<Decision> decisions, List<Sentences.Sentence> status,
-            List<Sentences.Sentence> decision, List<Sentences.Sentence> top) implements Reading {
+            List<Sentences.Sentence> decision, List<Sentences.Sentence> top, List<Sentences.Sentence> code)
+            implements Reading {
 
         public Adr {
             sections = List.copyOf(sections);
@@ -60,6 +61,26 @@ public final class RecordReader {
             status = List.copyOf(status);
             decision = List.copyOf(decision);
             top = List.copyOf(top);
+            code = List.copyOf(code);
+        }
+
+        /**
+         * What the section "Decision" and each decision of its list say, to tell whether two texts are the same: the
+         * sentences as a reader sees them, each with the targets of its links, and the lines of code. The marks at
+         * the end of a sentence, the order and repetitions are left out. {@code Point.WHOLE} has all of the section.
+         */
+        public Map<Point, Set<String>> words() {
+            var words = new HashMap<Point, Set<String>>();
+            words.put(Point.WHOLE, new HashSet<>());
+            decisions.forEach(decision -> words.put(Point.of(decision.number()), new HashSet<>()));
+            decision.forEach(sentence -> add(words, sentence.point(), sentence.words()));
+            code.forEach(line -> add(words, line.point(), line.text()));
+            return words;
+        }
+
+        private static void add(Map<Point, Set<String>> words, Point point, String text) {
+            words.get(Point.WHOLE).add(text);
+            words.get(point).add(text);
         }
     }
 
@@ -280,7 +301,7 @@ public final class RecordReader {
         });
         return new Adr(number, title, docStatus, textStatus(statusSentences), sections, decisions,
                 statusSentences, Sentences.of(decision.getFirst(), markdown.definitions, numbers),
-                Sentences.of(top, markdown.definitions, Map.of()));
+                Sentences.of(top, markdown.definitions, Map.of()), Sentences.code(decision.getFirst(), numbers));
     }
 
     /**

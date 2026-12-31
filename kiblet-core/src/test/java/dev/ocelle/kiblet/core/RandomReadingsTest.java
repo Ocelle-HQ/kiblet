@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core;
 
+import static dev.ocelle.kiblet.core.DeskFixture.APPLE;
 import static dev.ocelle.kiblet.core.DeskFixture.EVERYWHERE;
 import static dev.ocelle.kiblet.core.SourceFixture.TEAM;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,6 +15,7 @@ import dev.ocelle.kiblet.core.source.FileAt;
 import dev.ocelle.kiblet.core.source.FolderAt;
 import dev.ocelle.kiblet.core.source.QuestionId;
 import dev.ocelle.kiblet.core.source.Source;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.source.Standing.How;
 import dev.ocelle.kiblet.core.store.ReportKind;
 import java.util.ArrayList;
@@ -39,12 +41,17 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Random edits, readings and answers on a folder of three records. After each step the lists are compared with a small
- * model. It knows what the generator meant when it wrote the files and never asks the code what a file says or how a
- * decision stands. Every reading is done again, with the files in another order, and must add nothing.
+ * Random edits, readings and answers on a folder of three records. Two sources for all projects and one for the
+ * project apple read it, each when its turn comes, and one of them gets another name and its old one back. After
+ * each step the lists are compared with a small model. It knows what the generator meant when it wrote the files and
+ * never asks the code what a file says or how a decision stands. Every reading is done again, with the files in
+ * another order, and must add nothing.
  *
  * <p>The title, a heading, each decision and the sentence of a record about itself say from which text they are. So the
  * model also finds words of a text that the owner refused, wherever a report has them.
+ *
+ * <p>Whether a decision was left out before, the model finds by looking back through all that was ever said about its
+ * record: what counted, each yes and each no.
  *
  * <p>A failure prints the seed of its sequence. {@code -Pseed=<number>} repeats that one sequence. More than 20
  * reasons for one record do not come up here; {@code StandingsTest} has them.
@@ -56,6 +63,13 @@ class RandomReadingsTest {
     private static final int STEPS = 16;
     private static final int RECORDS = 3;
     private static final int WHOLE = 0;
+    private static final SourceKey SECOND = SourceFixture.key("second", Optional.empty());
+    private static final SourceKey RENAMED = SourceFixture.key("renamed", Optional.empty());
+    private static final SourceKey OF_APPLE = SourceFixture.key("apples", Optional.of(APPLE));
+    private static final String LEFT_OUT = "You left out the same text before, here or in a source with the "
+            + "same project setting.";
+    private static final String REPORT_LEFT_OUT = "Before, you left out the text that was last reported, here or in a "
+            + "source with the same project setting.";
     /** What {@link Doc#mark} gives. */
     private static final Pattern MARK = Pattern.compile("\\bx[0-9a-f]{1,8}y\\b");
 
@@ -88,7 +102,18 @@ class RandomReadingsTest {
                                 "a yes without a file while other words were in question",
                                 "a yes without a file after a no to the same words",
                                 "refused, given whole", "refused, given in part", "refused, given without words",
-                                "a sentence of a refused record is left out"))
+                                "a sentence of a refused record is left out",
+                                "left out before", "left out before, with another reason", "a repair",
+                                "a return of a decision", "a return of a list", "a yes after a no", "a no after a yes",
+                                "a no of a sibling", "a no holds for a text that was left out before",
+                                "a no of a sibling after a yes", "a missing file again",
+                                "a missing file left out before",
+                                "a changed source", "another source", "a part of a refused text",
+                                "a list made of a text without one", "a yes to other decisions with all these words",
+                                "a return beside a replaced decision", "a list brings a decision back",
+                                "a no was about the words of a decision in a list",
+                                "a missing file again beside a list that is left out",
+                                "a missing file of a list that is left out"))
                 .flatMap(names -> names).filter(name -> !counts.containsKey(name)).toList();
         assertEquals(List.of(), missing, "never happened");
     }
@@ -171,10 +196,32 @@ class RandomReadingsTest {
             };
         }
 
+        /** The sentences of a decision. A number of two digits has two. */
+        static Set<Integer> sentences(int word) {
+            return word < 10 ? Set.of(word) : new HashSet<>(List.of(word / 10, word % 10));
+        }
+
+        static String says(int word) {
+            return word < 10 ? "Word " + word + "." : "Word " + word / 10 + ". Word " + word % 10 + ".";
+        }
+
+        Set<Integer> sentencesOf(int point) {
+            return sentences(words.get(Math.max(1, point) - 1));
+        }
+
+        Set<Integer> section() {
+            return words.stream().flatMap(word -> sentences(word).stream()).collect(Collectors.toSet());
+        }
+
+        /** What a report speaks about: the decisions, or the record without a list. */
+        Set<Integer> offered() {
+            return list ? decisions() : Set.of(WHOLE);
+        }
+
         String text() {
-            var marks = bold ? "**" : "";
-            var decision = list ? decisions().stream().map(d -> d + ". " + marks + "Word" + marks + " "
-                    + words.get(d - 1) + ".").collect(Collectors.joining("\n")) : "Word " + words.getFirst() + ".";
+            var decision = list ? decisions().stream().map(d -> d + ". " + (bold ? says(words.get(d - 1))
+                    .replaceFirst("Word", "**Word**") : says(words.get(d - 1)))).collect(Collectors.joining("\n"))
+                    : says(words.getFirst());
             return SourceFixture.text(number, own.page, own.text + " " + sentence(), decision)
                     .replace("Rule " + number, "Rule " + mark()) + "\n## Context " + mark() + "\n\nWord " + context
                     + ".\n";
@@ -214,11 +261,45 @@ class RandomReadingsTest {
         }
     }
 
-    /** What a question is about: it is the same as long as none of this changes. The marks of a list are no words. */
-    private record Asked(Map<Integer, Set<Why>> points, Own own, Map<Integer, Object> words) {}
+    /**
+     * What a question is about: it is the same as long as none of this changes. The marks of a list are no words.
+     * {@code again} has the texts that are asked about only because they were left out before.
+     */
+    private record Asked(Map<Integer, Set<Why>> points, Own own, Map<Integer, Object> words,
+            Set<Set<Integer>> again) {
 
-    /** {@code hows} has what the report shows, {@code all} the whole record too, which stands for lost decisions. */
+        /** Some of those can be gone since. */
+        boolean isStill(Asked before) {
+            return before != null && points.equals(before.points) && words.equals(before.words)
+                    && (points.isEmpty() || own == before.own) && before.again.containsAll(again);
+        }
+
+        boolean isEmpty() {
+            return points.isEmpty() && again.isEmpty();
+        }
+    }
+
+    /**
+     * {@code hows} has what the report shows, {@code all} the whole record too, which stands for lost decisions.
+     */
     private record Told(EntryId id, List<Object> words, Map<Integer, How> hows, Map<Integer, How> all, Doc doc) {}
+
+    private enum Voice { COUNTS, YES, NO }
+
+    /**
+     * What was once said about a text: that these decisions count without an answer, or an answer about them.
+     *
+     * @param list whether the text had a list
+     * @param refused the sentences that a no left out
+     * @param all whether a no was about a changed list: nothing counted beside it, and a text of it never had
+     */
+    private record Said(SourceKey source, Voice voice, boolean list, Set<Integer> section, Set<Set<Integer>> decisions,
+            Set<Integer> refused, boolean all) {
+
+        boolean isAbout(Set<Integer> decision) {
+            return decisions.contains(decision);
+        }
+    }
 
     private static final class Memory {
         /** The last text that could be read. */
@@ -229,6 +310,10 @@ class RandomReadingsTest {
         private Boolean answer;
         private boolean noFile;
         private Boolean answerWithoutFile;
+        /** What was left out before, by the newest entry. */
+        private Set<Integer> left = Set.of();
+        /** What the last entry says. Only another one says again what counts. */
+        private List<Object> entry = List.of();
         /** What agents have: decisions, and WHOLE for a record without a list or for decisions that left the text. */
         private Set<Integer> given = Set.of();
         private Told told;
@@ -250,11 +335,52 @@ class RandomReadingsTest {
         private final SourceFixture source = new SourceFixture();
         private final Map<Integer, Doc> docs = new TreeMap<>();
         private final Map<Integer, Doc> before = new HashMap<>();
-        private final Map<Integer, Memory> memories = new TreeMap<>();
+        private final Map<SourceKey, Map<Integer, Memory>> memoriesOfAll = new HashMap<>();
         private final List<String> log = new ArrayList<>();
+        /** All that was said about a record in the sources with one project setting. */
+        private final Map<List<Object>, List<Said>> history = new HashMap<>();
+        private List<SourceKey> configured = List.of(TEAM, SECOND, OF_APPLE);
+        private SourceKey spare = RENAMED;
+        /** The source whose turn it is. */
+        private SourceKey current = TEAM;
+        private Map<Integer, Memory> memories = new TreeMap<>();
 
         Sequence(long seed) {
             random = new Random(seed);
+            memoriesOfAll.put(current, memories);
+            configure();
+        }
+
+        private void configure() {
+            source.configure(configured.stream().map(key -> new Source(key, false, Optional.empty()))
+                    .toArray(Source[]::new));
+        }
+
+        /** From now on this source reads and is asked. It first reads what was changed meanwhile. */
+        private void turnTo(SourceKey key) {
+            log.add("turn to " + key.name());
+            current = key;
+            source.on(key);
+            memories = memoriesOfAll.computeIfAbsent(key, _ -> new TreeMap<>());
+            read();
+        }
+
+        private void rename() {
+            count("a changed source");
+            var renamed = new ArrayList<>(configured);
+            var name = spare;
+            spare = renamed.set(random.nextInt(2), name);
+            configured = List.copyOf(renamed);
+            configure();
+            turnTo(name);
+        }
+
+        private SourceView ofCurrent() {
+            return sources.get(configured.indexOf(current));
+        }
+
+        private List<Said> said(SourceKey key, int number) {
+            return history.computeIfAbsent(List.of(key.project(), number), _ -> new ArrayList<>());
         }
 
         void run() {
@@ -277,6 +403,25 @@ class RandomReadingsTest {
                     refusedAgain();
                 } else if (seldom == 3) {
                     refusedInPart();
+                } else if (seldom == 4) {
+                    rename();
+                } else if (seldom == 5) {
+                    refusedByASibling();
+                } else if (seldom == 6) {
+                    repaired();
+                } else if (seldom == 7) {
+                    listed();
+                } else if (seldom == 8) {
+                    joined();
+                } else if (seldom == 9) {
+                    returned();
+                } else if (seldom == 10) {
+                    returnedAlone();
+                } else if (seldom == 11) {
+                    refusedByASiblingLater();
+                } else if (seldom < 15) {
+                    count("another source");
+                    turnTo(configured.get(random.nextInt(configured.size())));
                 } else {
                     // Sometimes two edits arrive in one revision.
                     edit(edit);
@@ -302,7 +447,9 @@ class RandomReadingsTest {
             count("step " + edit);
             var d = docs.get(1 + random.nextInt(RECORDS));
             var words = new ArrayList<>(d.words);
-            words.set(random.nextInt(words.size()), random.nextInt(5));
+            words.replaceAll(word -> word > 9 && random.nextInt(4) == 0 ? word / 10 : word);
+            words.set(random.nextInt(words.size()), random.nextInt(3) > 0 ? random.nextInt(5)
+                    : 10 + random.nextInt(50));
             var own = random.nextBoolean() ? Own.ACCEPTED : pick(Own.values());
             var file = random.nextBoolean() ? FileIs.THERE : pick(FileIs.values());
             var next = switch (edit) {
@@ -394,8 +541,153 @@ class RandomReadingsTest {
             answerAbout(d.number, false);
         }
 
+        /** The second source gets a no to a text that the first one has: with its file, or after that was gone. */
+        private void refusedByASibling() {
+            var d = docs.get(1 + random.nextInt(RECORDS));
+            boolean gone = random.nextBoolean();
+            put(d, FileIs.THERE, gone ? Own.ACCEPTED : Own.DISAGREE);
+            turnTo(configured.get(0));
+            if (gone) {
+                put(d, FileIs.GONE, Own.ACCEPTED);
+                read();
+            }
+            if (random.nextInt(4) > 0) {
+                answerAbout(d.number, random.nextInt(4) > 0);
+            }
+            put(d, FileIs.THERE, Own.DISAGREE);
+            turnTo(configured.get(1));
+            answerAbout(d.number, false);
+            put(d, gone ? FileIs.GONE : FileIs.THERE, Own.DISAGREE);
+            turnTo(configured.get(0));
+        }
+
+        /** A text gets a no, and then its status is repaired, sometimes with only a part of its words. */
+        private void repaired() {
+            var number = 1 + random.nextInt(RECORDS);
+            var words = new ArrayList<>(docs.get(number).words);
+            words.set(0, 10 + random.nextInt(50));
+            docs.put(number, with(docs.get(number), List.copyOf(words)));
+            put(docs.get(number), FileIs.THERE, Own.DISAGREE);
+            read();
+            answerAbout(number, false);
+            if (random.nextBoolean()) {
+                words.set(0, words.get(0) / 10);
+            }
+            put(with(docs.get(number), List.copyOf(words)), FileIs.THERE, Own.ACCEPTED);
+            read();
+            answerAbout(number, random.nextInt(3) == 0);
+            edit(Edit.CONTEXT);
+            read();
+        }
+
+        /** A refused text gets a sentence more, becomes a list with it, and stands alone again. */
+        private void listed() {
+            var number = 1 + random.nextInt(RECORDS);
+            int refused = 1 + random.nextInt(4);
+            int more = 5 + random.nextInt(4);
+            unlisted(number, List.of(refused), Own.DISAGREE);
+            answerAbout(number, false);
+            unlisted(number, List.of(refused), Own.ACCEPTED);
+            answerAbout(number, false);
+            unlisted(number, List.of(10 * more + refused), Own.ACCEPTED);
+            list(number, List.of(more, refused), Own.ACCEPTED);
+            if (random.nextBoolean()) {
+                answerAbout(number, random.nextInt(3) == 0);
+            }
+            unlisted(number, List.of(refused), Own.ACCEPTED);
+        }
+
+        /** A list gets a no, then each of its decisions a yes, and they are joined. */
+        private void joined() {
+            var number = 1 + random.nextInt(RECORDS);
+            int one = 1 + random.nextInt(4);
+            int two = 5 + random.nextInt(4);
+            list(number, List.of(one, two), Own.DISAGREE);
+            answerAbout(number, false);
+            for (int word : List.of(one, two)) {
+                unlisted(number, List.of(word), Own.ACCEPTED);
+                answerAbout(number, true);
+            }
+            unlisted(number, List.of(10 * one + two), Own.ACCEPTED);
+        }
+
+        /** A list of which decision 2 is replaced gets another decision 1 and a no, and is then as before. */
+        private void returned() {
+            var number = 1 + random.nextInt(RECORDS);
+            var o = docs.get(other(number));
+            docs.put(o.number, new Doc(o.number, FileIs.THERE, Own.ACCEPTED, o.list, o.words, o.context, o.bold,
+                    o.moved, Says.REPLACES_ONE, number, 2, o.variant));
+            var words = List.of(random.nextInt(5), random.nextInt(5), 5 + random.nextInt(5));
+            list(number, words, Own.ACCEPTED);
+            list(number, List.of(5 + random.nextInt(5), words.get(1), words.get(2)), Own.DISAGREE);
+            answerAbout(number, false);
+            list(number, words, Own.ACCEPTED);
+            count("a return beside a replaced decision");
+        }
+
+        /** Only decision 1 gets a no, while decision 2 is new and replaced. Then the list is as before. */
+        private void returnedAlone() {
+            var number = 1 + random.nextInt(RECORDS);
+            int one = number % RECORDS + 1;
+            int two = one % RECORDS + 1;
+            var words = List.of(random.nextInt(5), 5);
+            says(one, Says.NOTHING, number, 1);
+            says(two, Says.NOTHING, number, 2);
+            list(number, words, Own.ACCEPTED);
+            says(one, Says.ASKS_ONE, number, 1);
+            says(two, Says.REPLACES_ONE, number, 2);
+            list(number, List.of(words.getFirst(), 6), Own.ACCEPTED);
+            answerAbout(number, false);
+            says(one, Says.NOTHING, number, 1);
+            list(number, words, Own.ACCEPTED);
+        }
+
+        /** A yes to a missing file gives the last report, and then the second source gets a no to that. */
+        private void refusedByASiblingLater() {
+            var number = 1 + random.nextInt(RECORDS);
+            says(other(number), Says.ASKS_ONE, number, 1);
+            turnTo(configured.get(0));
+            list(number, List.of(random.nextInt(5), 5), Own.ACCEPTED);
+            answerAbout(number, false);
+            turnTo(configured.get(1));
+            answerAbout(number, false);
+            turnTo(configured.get(0));
+            list(number, List.of(6), Own.DISAGREE);
+            edit(docs.get(number), FileIs.GONE);
+            read();
+            answerAbout(number, true);
+            turnTo(configured.get(1));
+            answerAbout(number, false);
+            turnTo(configured.get(0));
+        }
+
+        private void says(int number, Says says, int target, int decision) {
+            var d = docs.get(number);
+            docs.put(number, new Doc(number, FileIs.THERE, Own.ACCEPTED, d.list, d.words, d.context, d.bold, d.moved,
+                    says, target, decision, d.variant));
+        }
+
+        private void list(int number, List<Integer> words, Own own) {
+            var d = docs.get(number);
+            docs.put(number, new Doc(number, FileIs.THERE, own, true, words, d.context, d.bold, d.moved, Says.NOTHING,
+                    d.target, d.decision, d.variant));
+            read();
+        }
+
+        private void unlisted(int number, List<Integer> words, Own own) {
+            var d = docs.get(number);
+            docs.put(number, new Doc(number, FileIs.THERE, own, false, words, d.context, d.bold, d.moved,
+                    Says.NOTHING, d.target, d.decision, d.variant));
+            read();
+        }
+
+        private void put(Doc d, FileIs file, Own own) {
+            docs.put(d.number, new Doc(d.number, file, own, d.list, d.words, d.context, d.bold, d.moved, Says.NOTHING,
+                    d.target, d.decision, d.variant));
+        }
+
         private void answerAbout(int number, boolean yes) {
-            sources.getFirst().questions().stream().filter(q -> q.record().number() == number).findFirst()
+            ofCurrent().questions().stream().filter(q -> q.record().number() == number).findFirst()
                     .ifPresent(question -> answer(question, yes));
         }
 
@@ -436,33 +728,149 @@ class RandomReadingsTest {
                     memory.noFile = false;
                     memory.answerWithoutFile = null;
                     stand(memory);
-                } else if (!memory.noFile && memory.hows.values().stream()
-                        .anyMatch(how -> how == How.COUNTS || how == How.WAITS)) {
-                    memory.noFile = true;
-                    newQuestions++;
-                    memory.hows = memory.hows.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
-                            e -> e.getValue() == How.COUNTS ? How.WAITS : e.getValue()));
-                    count("reason no file");
+                } else {
+                    withoutFile(memory);
                 }
                 made += check(memory) ? 1 : 0;
             }
             assertEquals(made, outcome.reports());
             assertEquals(newQuestions, outcome.questions());
-            reports.forEach(this::checkWords);
+            source.apple.reports().forEach(this::checkWords);
             again();
+        }
+
+        private void withoutFile(Memory memory) {
+            if (memory.doc == null) {
+                return;
+            }
+            memory.left = leftOut(memory.doc);
+            boolean isListLeftOut = memory.doc.list && memory.doc.decisions().stream()
+                    .allMatch(point -> memory.hows.get(point) == How.LEFT_OUT);
+            if (isListLeftOut) {
+                count("a missing file of a list that is left out");
+            }
+            boolean asks = memory.noFile ? memory.hows.containsValue(How.COUNTS) && isReportLeftOut(memory)
+                    : !isListLeftOut
+                            && (memory.hows.containsValue(How.COUNTS) || memory.hows.containsValue(How.WAITS));
+            if (asks && isListLeftOut) {
+                count("a missing file again beside a list that is left out");
+            }
+            if (asks) {
+                count(memory.noFile ? "a missing file again" : "reason no file");
+                memory.noFile = true;
+                memory.answerWithoutFile = null;
+                newQuestions++;
+                memory.hows = memory.hows.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
+                        e -> e.getValue() == How.COUNTS ? How.WAITS : e.getValue()));
+            }
+            if (memory.noFile && !memory.doc.list) {
+                memory.left = isReportLeftOut(memory) ? Set.of(WHOLE) : Set.of();
+            }
+        }
+
+        // What was said before
+
+        private void say(Voice voice, Doc doc, Set<Integer> points, boolean all) {
+            if (points.isEmpty()) {
+                return;
+            }
+            var refused = new HashSet<Integer>();
+            points.forEach(point -> refused.addAll(doc.sentencesOf(point)));
+            doc.offered().stream().filter(point -> !points.contains(point))
+                    .forEach(point -> refused.removeAll(doc.sentencesOf(point)));
+            said(current, doc.number).add(new Said(current, voice, doc.list, doc.section(),
+                    points.stream().map(doc::sentencesOf).collect(Collectors.toSet()), refused, all));
+        }
+
+        private boolean isReportLeftOut(Memory memory) {
+            return memory.told != null && counted(memory.told).stream()
+                    .anyMatch(point -> isLeftOut(memory.told.doc, point));
+        }
+
+        private Set<Integer> leftOut(Doc doc) {
+            return doc.offered().stream().filter(point -> isLeftOut(doc, point)).collect(Collectors.toSet());
+        }
+
+        /** Whether some no is still about this decision, and it does not return. */
+        private boolean isLeftOut(Doc doc, int point) {
+            var decision = doc.sentencesOf(point);
+            var all = said(current, doc.number);
+            var open = IntStream.range(0, all.size()).filter(i -> all.get(i).voice == Voice.NO
+                            && all.get(i).section.containsAll(decision)
+                            && decision.stream().anyMatch(sentence -> isStillRefused(sentence, all, i)))
+                    .mapToObj(all::get).toList();
+            if (open.isEmpty()) {
+                if (all.stream().anyMatch(one -> one.voice == Voice.NO && one.section.containsAll(decision)
+                                && decision.stream().anyMatch(one.refused::contains))
+                        && all.stream().noneMatch(one -> one.isAbout(decision))) {
+                    count("a yes to other decisions with all these words");
+                }
+                return false;
+            }
+            var last = all.stream().filter(one -> one.isAbout(decision)).reduce((_, later) -> later);
+            if (last.filter(one -> one.voice != Voice.NO).isPresent()) {
+                count("a return of a decision");
+                return false;
+            }
+            if (returnsWithItsList(doc, decision, all)) {
+                count("a return of a list");
+                return false;
+            }
+            count(open.getLast().isAbout(decision) ? "left out before" : "a part of a refused text");
+            if (!open.getLast().source.equals(current)) {
+                count("a no of a sibling");
+            }
+            return true;
+        }
+
+        /** Whether this no left the sentence out, and no later yes was about a decision that has it. */
+        private static boolean isStillRefused(int sentence, List<Said> all, int no) {
+            return all.get(no).refused.contains(sentence) && all.stream().skip(no)
+                    .noneMatch(later -> later.voice == Voice.YES
+                            && later.decisions.stream().anyMatch(decision -> decision.contains(sentence)));
+        }
+
+        /** The last answer about the section was a yes, or it had none, and since then the decision counted in it. */
+        private boolean returnsWithItsList(Doc doc, Set<Integer> decision, List<Said> all) {
+            var ofSection = all.stream().filter(one -> one.section.equals(doc.section())).toList();
+            int answer = IntStream.range(0, ofSection.size())
+                    .filter(i -> ofSection.get(i).voice != Voice.COUNTS).max().orElse(-1);
+            if (answer >= 0 && ofSection.get(answer).voice == Voice.NO) {
+                return false;
+            }
+            int no = IntStream.range(0, ofSection.size()).filter(i -> ofSection.get(i).voice == Voice.NO).max()
+                    .orElse(-1);
+            // What counted between a no and the next yes was about single decisions.
+            int from = no < 0 ? 0 : IntStream.range(no, ofSection.size())
+                    .filter(i -> ofSection.get(i).voice == Voice.YES).findFirst().orElseThrow();
+            if (ofSection.stream().skip(from).noneMatch(one -> one.isAbout(decision))) {
+                if (doc.list && ofSection.stream().skip(from).anyMatch(one -> !one.list)) {
+                    count("a list made of a text without one");
+                }
+                return false;
+            }
+            boolean returns = all.stream().filter(one -> one.voice == Voice.NO && one.isAbout(decision))
+                    .allMatch(Said::all);
+            count(returns ? "a list brings a decision back" : "a no was about the words of a decision in a list");
+            return returns;
         }
 
         /** The same files in another order, sometimes after a new start. */
         private void again() {
             if (random.nextInt(4) == 0) {
-                source.configure(new Source(TEAM, false, Optional.empty()));
+                configure();
             }
             var files = new ArrayList<FileAt>(source.files.values());
             Collections.shuffle(files, random);
             assertEquals(new ReadingDesk.Outcome(false, 0, 0, List.of(), false, false),
-                    source.kiblet.forSource(TEAM).read(new FolderAt("r" + source.revision, files)));
+                    source.reader(current).read(new FolderAt("r" + source.revision, files)));
             assertEquals(sources, source.owner.sources());
-            assertEquals(reports, source.apple.reports());
+            assertEquals(reports, reportsOfCurrent());
+        }
+
+        private List<WaitingReport> reportsOfCurrent() {
+            return source.apple.reports().stream()
+                    .filter(report -> report.record().source().equals(current.name())).toList();
         }
 
         private Reason refusal(QuestionId question, EntryId entry) {
@@ -471,12 +879,12 @@ class RandomReadingsTest {
 
         private void look() {
             sources = source.owner.sources();
-            sources.getFirst().questions().forEach(question -> seen.putIfAbsent(question.id(), question.entry()));
-            reports = source.apple.reports();
+            ofCurrent().questions().forEach(question -> seen.putIfAbsent(question.id(), question.entry()));
+            reports = reportsOfCurrent();
         }
 
         private void answer() {
-            var questions = sources.getFirst().questions();
+            var questions = ofCurrent().questions();
             if (!questions.isEmpty()) {
                 count("step ANSWER");
                 answer(questions.get(random.nextInt(questions.size())), random.nextInt(3) > 0);
@@ -502,6 +910,7 @@ class RandomReadingsTest {
             } else if (memory.noFile && isNewer(memory) && memory.refused.contains(memory.doc.compared())) {
                 count("a yes without a file after a no to the same words");
             }
+            tellHistory(memory, yes);
             if (memory.noFile) {
                 memory.answerWithoutFile = yes;
                 var had = memory.told == null ? Map.<Integer, How>of() : memory.told.hows;
@@ -513,12 +922,61 @@ class RandomReadingsTest {
                 memory.hows = hows;
             } else {
                 memory.answer = yes;
-                stand(memory);
+                memory.hows.replaceAll((_, how) -> how != How.WAITS ? how : yes ? How.COUNTS : How.LEFT_OUT);
             }
             check(memory);
             // Those of the other records too: they can have a sentence of this one.
-            reports.forEach(this::checkWords);
-            again();
+            source.apple.reports().forEach(this::checkWords);
+            var ended = memory.doc.offered().stream().filter(point -> memory.hows.get(point) == How.NO_LONGER_COUNTS
+                    || memory.hows.get(point) == How.NOT_ACCEPTED_YET).collect(Collectors.toSet());
+            if (ended.stream().anyMatch(point -> memory.left.contains(point) != isLeftOut(memory.doc, point))) {
+                // It has the words of the answer too. Whether these were left out is kept with it, so there is one
+                // more entry, without a question.
+                count("an answer to the words of a decision that had ended");
+                read();
+            } else {
+                again();
+            }
+        }
+
+        /** An answer without a file is about what counted in the last report, and a no about the newest text too. */
+        private void tellHistory(Memory memory, boolean yes) {
+            var asked = memory.doc.offered().stream().filter(point -> memory.hows.get(point) == How.WAITS)
+                    .collect(Collectors.toSet());
+            var had = memory.told == null ? Set.<Integer>of() : counted(memory.told);
+            var before = said(current, memory.doc.number);
+            asked.stream().map(memory.doc::sentencesOf).forEach(decision -> {
+                if (yes && memory.left.stream().anyMatch(point -> memory.doc.sentencesOf(point).equals(decision))) {
+                    count("a yes after a no");
+                }
+                if (!yes && before.stream().anyMatch(one -> one.voice == Voice.YES && one.isAbout(decision))) {
+                    count("a no after a yes");
+                }
+            });
+            var texts = asked.stream().map(memory.doc::sentencesOf).collect(Collectors.toSet());
+            if (memory.noFile && memory.told != null) {
+                had.stream().map(memory.told.doc::sentencesOf).forEach(texts::add);
+            }
+            boolean isNew = texts.stream().anyMatch(text -> before.stream()
+                    .noneMatch(one -> one.voice != Voice.NO && one.isAbout(text)));
+            boolean all = countingWithout(memory, asked).isEmpty() && isNew;
+            if (memory.noFile && memory.told != null) {
+                say(yes ? Voice.YES : Voice.NO, memory.told.doc, had, all);
+            }
+            if (!memory.noFile || !yes) {
+                var others = countingWithout(memory, asked).stream().map(memory.doc::sentencesOf).toList();
+                say(yes ? Voice.YES : Voice.NO, memory.doc, asked.stream()
+                        .filter(point -> yes || !others.contains(memory.doc.sentencesOf(point)))
+                        .collect(Collectors.toSet()), all);
+            }
+            if (!memory.noFile) {
+                say(Voice.COUNTS, memory.doc, countingWithout(memory, asked), all);
+            }
+        }
+
+        private static Set<Integer> countingWithout(Memory memory, Set<Integer> asked) {
+            return memory.doc.offered().stream().filter(point -> memory.hows.get(point) == How.COUNTS
+                    && !asked.contains(point)).collect(Collectors.toSet());
         }
 
         // What the files mean
@@ -610,6 +1068,8 @@ class RandomReadingsTest {
             var hows = new HashMap<Integer, How>();
             var points = new HashMap<Integer, Set<Why>>();
             var words = new HashMap<Integer, Object>();
+            var again = new TreeSet<Integer>();
+            memory.left = leftOut(doc);
             for (int point : doc.points()) {
                 var all = new HashSet<>(memory.reasons.get(WHOLE));
                 all.addAll(memory.reasons.get(point));
@@ -617,6 +1077,8 @@ class RandomReadingsTest {
                     hows.put(point, How.NOT_ACCEPTED_YET);
                 } else if (doc.own == Own.ENDED || all.stream().anyMatch(r -> r.kind.equals("replaced"))) {
                     hows.put(point, How.NO_LONGER_COUNTS);
+                } else if (all.isEmpty() && memory.left.contains(point)) {
+                    again.add(point);
                 } else if (all.isEmpty()) {
                     hows.put(point, How.COUNTS);
                 } else {
@@ -624,18 +1086,34 @@ class RandomReadingsTest {
                     words.put(point, point == WHOLE ? doc.words : doc.words.get(point - 1));
                 }
             }
-            var asked = new Asked(points, doc.own, words);
-            if (!asked.equals(memory.asked)) {
+            var asked = new Asked(points, doc.own, words,
+                    again.stream().map(doc::sentencesOf).collect(Collectors.toSet()));
+            var inQuestion = Stream.concat(points.keySet().stream(), again.stream()).toList();
+            boolean isOverruled = Boolean.TRUE.equals(memory.answer)
+                    && inQuestion.stream().anyMatch(memory.left::contains);
+            if (!asked.isStill(memory.asked) || isOverruled) {
+                count(isOverruled ? "a no of a sibling after a yes" : "a new question or none");
                 memory.answer = null;
-                newQuestions += points.isEmpty() ? 0 : 1;
+                newQuestions += asked.isEmpty() ? 0 : 1;
+                again.forEach(_ -> count("a repair"));
             }
             memory.asked = asked;
-            if (memory.answer != null && !points.isEmpty()) {
-                count("an answer that holds");
+            if (memory.answer != null && !asked.isEmpty()) {
+                count(again.isEmpty() ? "an answer that holds" : "a no holds for a text that was left out before");
             }
-            points.keySet().forEach(point -> hows.put(point, memory.answer == null ? How.WAITS
+            if (points.keySet().stream().anyMatch(memory.left::contains)) {
+                count("left out before, with another reason");
+            }
+            inQuestion.forEach(point -> hows.put(point, memory.answer == null ? How.WAITS
                     : memory.answer ? How.COUNTS : How.LEFT_OUT));
             memory.hows = hows;
+            var ended = memory.left.stream().filter(point -> hows.get(point) != How.COUNTS
+                    && hows.get(point) != How.LEFT_OUT).collect(Collectors.toSet());
+            var entry = List.<Object>of(doc.text(), doc.path(), memory.reasons, hows, ended);
+            if (!entry.equals(memory.entry)) {
+                say(Voice.COUNTS, doc, countingWithout(memory, Set.of()), false);
+            }
+            memory.entry = entry;
         }
 
         // What the lists must say
@@ -649,7 +1127,7 @@ class RandomReadingsTest {
             var hows = memory.hows;
             hows.values().forEach(how -> count("stands " + how));
             var waiting = doc.points().stream().filter(point -> hows.get(point) == How.WAITS).toList();
-            assertEquals(waiting, sources.getFirst().questions().stream()
+            assertEquals(waiting, ofCurrent().questions().stream()
                     .filter(question -> question.record().number() == doc.number)
                     .flatMap(question -> question.about().stream())
                     .map(point -> point.decision().orElse(WHOLE)).toList(), "in question");
@@ -660,7 +1138,7 @@ class RandomReadingsTest {
                         source.question(doc.number).yesGives().flatMap(WaitingReport.Shown::text), "a yes gives");
             }
 
-            var offered = doc.list ? doc.decisions() : Set.of(WHOLE);
+            var offered = doc.offered();
             var counting = offered.stream().filter(point -> hows.get(point) == How.COUNTS).collect(Collectors.toSet());
             var given = memory.given.stream().flatMap(point -> doc.list && memory.told.hows.containsKey(WHOLE)
                             ? offered.stream() : Stream.of(offered.contains(point) ? point : WHOLE))
@@ -703,6 +1181,13 @@ class RandomReadingsTest {
                         + (newer ? " The text shown here is newer: it is not that text." : ""));
                 count("a missing file " + (!had ? "never given"
                         : newer ? "with a newer text" : "with the reported text"));
+                if (isReportLeftOut(memory)) {
+                    count("a missing file left out before");
+                    asked.add("whole: " + REPORT_LEFT_OUT);
+                }
+            } else {
+                waiting.stream().filter(memory.left::contains).forEach(point -> asked.add((point == WHOLE ? "whole"
+                        : point) + ": " + LEFT_OUT + " A yes lets it count, a no leaves it out again."));
             }
             if (!memory.noFile || memory.answer == null) {
                 waiting.forEach(point -> memory.reasons.get(point).forEach(why -> asked.add(
@@ -717,7 +1202,7 @@ class RandomReadingsTest {
         private Optional<ReportKind> due(Memory memory, Set<Integer> counting, Set<Integer> given,
                 Set<Integer> ended) {
             boolean otherWords = memory.told != null && !memory.told.words.equals(memory.doc.compared());
-            if (memory.noFile && Boolean.TRUE.equals(memory.answerWithoutFile) && otherWords
+            if (memory.noFile && !Boolean.FALSE.equals(memory.answerWithoutFile) && otherWords
                     && memory.told.hows.containsValue(How.COUNTS)) {
                 count("a yes without a file while other words were in question");
                 return Optional.empty();
@@ -763,7 +1248,7 @@ class RandomReadingsTest {
                     "offered");
             if (!offered.isEmpty()) {
                 boolean same = memory.told.words.equals(memory.doc.compared());
-                if (memory.refused.isEmpty() || isWhole(memory)) {
+                if (!isRefused(current, memory.doc.number) || isWhole(memory)) {
                     assertEquals(same ? memory.doc.text() : memory.told.doc.text(),
                             listed.orElseThrow().record().text().orElseThrow());
                 }
@@ -792,30 +1277,35 @@ class RandomReadingsTest {
             return counting(memory).size() == (shown(memory).list ? shown(memory).words.size() : 1);
         }
 
-        private boolean isRefused(int number) {
-            return !memories.get(number).refused.isEmpty();
+        /** Whether a source with the same project setting ever had a no to it. */
+        private boolean isRefused(SourceKey key, int number) {
+            return said(key, number).stream().anyMatch(one -> one.voice == Voice.NO)
+                    || memoriesOfAll.entrySet().stream().anyMatch(of -> of.getKey().project().equals(key.project())
+                            && of.getValue().containsKey(number) && !of.getValue().get(number).refused.isEmpty());
         }
 
         /** Every string of a report: what the owner refused is nowhere, and nothing else is missing. */
         private void checkWords(WaitingReport report) {
             var record = report.record();
             int number = record.number();
-            var memory = memories.get(number);
-            var ofOwner = sources.getFirst().reports().stream().filter(r -> r.id().equals(report.id())).findFirst()
-                    .orElseThrow();
+            var key = configured.stream().filter(one -> one.name().equals(record.source())).findFirst().orElseThrow();
+            var memory = memoriesOfAll.get(key).get(number);
+            var ofOwner = sources.get(configured.indexOf(key)).reports().stream()
+                    .filter(r -> r.id().equals(report.id())).findFirst().orElseThrow();
             assertEquals(Optional.of(shown(memory).title()), ofOwner.record().title(), "the owner's title");
             assertEquals(Optional.of(shown(memory).text()), ofOwner.record().text(), "the owner's text");
             for (var why : record.decisions().stream().flatMap(decision -> decision.unclear().stream()).toList()) {
                 assertTrue(!why.number().equals(OptionalInt.of(number)) || why.sentence().isPresent(), "own number");
                 if (why.number().isPresent() && why.number().getAsInt() != number) {
-                    boolean isLeftOut = isRefused(why.number().getAsInt());
+                    boolean isLeftOut = isRefused(key, why.number().getAsInt());
                     assertEquals(isLeftOut, why.sentence().isEmpty(), "a sentence of another record");
                     count(isLeftOut ? "a sentence of a refused record is left out" : "a sentence of another record");
                 }
             }
-            if (!isRefused(number)) {
+            if (!isRefused(key, number)) {
                 boolean ofRefused = ofOwner.record().decisions().stream().flatMap(d -> d.unclear().stream())
-                        .anyMatch(why -> why.number().isPresent() && isRefused(why.number().getAsInt()));
+                        .anyMatch(why -> why.number().isPresent() && isRefused(key, why.number().getAsInt()));
+                assertEquals(ofOwner.record().text(), record.text(), "the whole text");
                 if (!ofRefused) {
                     assertEquals(new WaitingReport(ofOwner.id(), ofOwner.report(), ofOwner.record(), Optional.empty()),
                             report, "never refused");
@@ -831,7 +1321,7 @@ class RandomReadingsTest {
             for (var decision : record.decisions()) {
                 int point = decision.point().decision().orElse(WHOLE);
                 assertEquals(!isWhole && counting.contains(point)
-                                ? Optional.of("Word " + doc.words.get(point - 1) + ".") : Optional.empty(),
+                                ? Optional.of(Doc.says(doc.words.get(point - 1))) : Optional.empty(),
                         decision.words(), "words of " + point);
             }
             // In the whole report as a string, so that no part of it is forgotten.

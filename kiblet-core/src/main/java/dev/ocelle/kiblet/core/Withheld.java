@@ -26,7 +26,8 @@ import java.util.stream.Collectors;
  * if each of its decisions counts, in part if some do, and else without any words. From the report of every other
  * record only sentences of refused records are taken. The owner's reports do not pass here.
  *
- * @param refused the numbers of the records of this source that ever got a no
+ * @param refused the numbers of the records that ever got a no in a source with the same project setting as the one of
+ *     the report
  */
 record Withheld(Set<Integer> refused) {
 

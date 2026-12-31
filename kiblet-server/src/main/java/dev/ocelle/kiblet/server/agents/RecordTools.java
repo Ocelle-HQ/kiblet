@@ -197,6 +197,7 @@ final class RecordTools {
             case ITSELF -> "A sentence of the record itself is not clear.";
             case NO_FILE -> "Its file is gone or broken, or two files have its number.";
             case MANY -> "There are very many reasons.";
+            case LEFT_OUT_BEFORE -> "A person left out the same text before.";
         };
     }
 

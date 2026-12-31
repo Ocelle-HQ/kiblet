@@ -12,6 +12,8 @@ import dev.ocelle.kiblet.core.source.RecordReader.DocStatus;
 import dev.ocelle.kiblet.core.source.RecordReader.TextStatus;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -483,5 +485,47 @@ class RecordReaderTest {
     void aFenceFarBehindAMarkerStartsNoCode() {
         assertTrue(sentences(adr("Accepted.\n\n-      ```\n\n  Superseded by ADR-2.", "x").status())
                 .contains("Superseded by ADR-2."));
+    }
+
+    @Test
+    void theWordsOfADecisionAreItsSentencesWithLinksAndCode() {
+        var words = adr("Accepted.", """
+                Before.
+
+                1. **Keep** them! Why? Read [the guide](https://example.org/a).
+                2. Why? Keep them.
+
+                   ```
+                   keep
+
+                   Before.
+                   ```
+                """).words();
+
+        assertEquals(Map.of(Point.WHOLE, Set.of("Before", "Keep them", "Why", "Read the guide\nhttps://example.org/a",
+                        "```\nkeep", "```\nBefore."),
+                Point.of(1), Set.of("Keep them", "Why", "Read the guide\nhttps://example.org/a"),
+                Point.of(2), Set.of("Why", "Keep them", "```\nkeep", "```\nBefore.")), words);
+    }
+
+    /** The first line of an indented block is code, that of a block with a fence is its language. */
+    @ParameterizedTest
+    @CsvSource({"'```\nkeep\n  all\n```'", "'```sh\nkeep\n  all\n```'", "'~~~ sh -x\nkeep \t\n  all  \n~~~'",
+            "'```sh\nkeep\n  all'", "'    keep\n      all'"})
+    void theWordsOfCodeAreItsLinesWithoutItsLanguage(String code) {
+        assertEquals(Set.of("a", "```\nkeep", "```\n  all"), adr("Accepted.", "a\n\n" + code).words().get(Point.WHOLE));
+    }
+
+    @Test
+    void codeWithoutALineHasOnlyItsLanguage() {
+        assertEquals(Set.of("a"), adr("Accepted.", "a\n\n```\n\n```").words().get(Point.WHOLE));
+        assertEquals(Set.of("a", "```\nsh"), adr("Accepted.", "a\n\n```sh\n```").words().get(Point.WHOLE));
+        assertEquals(Set.of("a", "```\nsh"), adr("Accepted.", "a\n\n```sh").words().get(Point.WHOLE));
+    }
+
+    @Test
+    void withoutAListTheWordsAreThoseOfTheSection() {
+        assertEquals(Map.of(Point.WHOLE, Set.of("Keep them", "Always")),
+                adr("Accepted.", "Keep them. Always. Keep them.").words());
     }
 }

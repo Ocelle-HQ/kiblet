@@ -531,7 +531,11 @@ class ReadingDeskTest {
         source.answer(1, false);
         assertEquals(List.of("1 NO_LONGER_COUNTS: 1 LEFT_OUT, 2 LEFT_OUT, 3 LEFT_OUT"), source.reports());
 
+        // The owner said no to this text, so it does not come back by itself.
         source.put(1, "Accepted.", THREE).read();
+        assertEquals(List.of("1: 1, 2, 3"), source.questions());
+        assertEquals(List.of("1 NO_LONGER_COUNTS: 1 WAITS, 2 WAITS, 3 WAITS"), source.reports());
+        source.answer(1, true);
         assertEquals(List.of("1 NEW: 1 COUNTS, 2 COUNTS, 3 COUNTS"), source.reports());
     }
 

@@ -30,6 +30,17 @@ final class Sentences {
         public Sentence {
             links = List.copyOf(links);
         }
+
+        /** Without the marks at its end, and with the targets of its links on lines of their own. */
+        String words() {
+            int end = text.length();
+            while (end > 0 && ".?! ".indexOf(text.charAt(end - 1)) >= 0) {
+                end--;
+            }
+            var words = new StringBuilder(text.substring(0, end));
+            links.forEach(link -> words.append('\n').append(link.target()));
+            return words.toString();
+        }
     }
 
     private Sentences() {}
@@ -48,6 +59,28 @@ final class Sentences {
             }
         }
         return sentences;
+    }
+
+    /** The lines of the code blocks that are not blank, each as a sentence that no other text can have. */
+    static List<Sentence> code(List<Markdown.Block> part, Map<Markdown.Block, Integer> points) {
+        return part.stream().filter(block -> block.kind == Markdown.Kind.CODE)
+                .flatMap(block -> code(block.text.toString()).stream()
+                        .map(line -> new Sentence("```\n" + line, List.of(), point(points.get(block)))))
+                .toList();
+    }
+
+    /**
+     * The first line of a block is what stands behind its fence, or is empty. It is left out, as spaces at the end of a
+     * line are, unless it is all that the block has.
+     */
+    private static List<String> code(String block) {
+        var lines = block.lines().skip(1).filter(line -> !line.isBlank()).map(String::stripTrailing).toList();
+        return lines.isEmpty() ? block.lines().limit(1).filter(line -> !line.isBlank()).map(String::strip).toList()
+                : lines;
+    }
+
+    private static Point point(Integer number) {
+        return number == null ? Point.WHOLE : Point.of(number);
     }
 
     /** The normal form of one line of text: comments and emphasis dropped, runs of spaces made one. */
