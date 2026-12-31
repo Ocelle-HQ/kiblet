@@ -37,11 +37,12 @@ class HistoryGuardTest {
     static final Owner ALICE = new Owner(new Identity("Alice", Identity.Kind.PERSON));
 
     /** Every other column seq refers to history. */
-    private static final Set<String> NUMBER_THEMSELVES = Set.of("history", "source", "source_state", "record_entry");
+    private static final Set<String> NUMBER_THEMSELVES = Set.of("history", "source", "source_state", "record_entry",
+            "exception_request", "drift_report");
 
     /**
-     * Every kind of act. Together with {@link SourceRecordsTest#CHANGES} they fill every table, so a new table needs
-     * its act or change there.
+     * Every kind of act. Together with {@link SourceRecordsTest#CHANGES} and {@link ExceptionRecordsTest#CHANGES} they
+     * fill every table, so a new table needs its act or change there.
      */
     static final List<Act> ACTS = List.of(
             new Act.ProjectMade(project("Apple")),
@@ -94,6 +95,7 @@ class HistoryGuardTest {
         try (var store = SqliteStore.open(database)) {
             addAll(store, ACTS);
             SourceRecordsTest.CHANGES.forEach(change -> change.accept(store));
+            ExceptionRecordsTest.CHANGES.forEach(change -> change.accept(store));
         }
 
         try (var foreign = LayoutTest.foreign(database)) {
@@ -135,6 +137,10 @@ class HistoryGuardTest {
         }
         if (columns.contains("version")) {
             assertTrue(references.contains("version version id"), table + ".version does not refer to version");
+        }
+        if (columns.contains("exception")) {
+            assertTrue(references.contains("exception exception_request id"),
+                    table + ".exception does not refer to exception_request");
         }
         if (columns.contains("target_version")) {
             assertTrue(references.contains("target_version version id"),

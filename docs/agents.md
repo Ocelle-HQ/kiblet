@@ -1,6 +1,6 @@
 # Connect an agent
 
-An agent asks Kiblet which approved rules apply to its work, and follows them. It can also read new decision records and propose rules. With its key it can never approve one. Agents talk to Kiblet over MCP, a common way for agents to use other programs.
+An agent asks Kiblet which approved rules apply to its work, and follows them. It can also read new decision records, propose rules, report work that breaks a rule and ask for an [exception](#exceptions). With its key it can never approve a rule or answer a request. Agents talk to Kiblet over MCP, a common way for agents to use other programs.
 
 An agent gets only rules that you approved. You approve [by hand with a few commands](access.md#approve-a-rule-by-hand), or with [an app of the owner](approving-app.md); there is none to download yet.
 
@@ -43,7 +43,8 @@ Before you try again, run `claude mcp remove kiblet -s local`. Otherwise Claude 
 - **The key is now in `~/.claude.json`, in readable form.** Every program under your computer account can read it, and use Kiblet as this agent. It is not in the folder of your code. While `claude mcp add` runs, other programs can also see it in the list of running programs.
 - This holds for one folder. Do the same in the folder of each project, with the key of that project.
 - For a new key, run `claude mcp remove kiblet -s local` first, then the lines above.
-- Claude Code asks you before it uses a tool. `get_rules`, `waiting_records` and `get_proposals` only read. `propose_rule` and `record_done` change something.
+- Claude Code asks you before it uses a tool. `get_rules`, `waiting_records`, `get_proposals` and `get_exceptions` only read. `propose_rule`, `record_done`, `report_drift` and `request_exception` change something.
+- When nobody can answer that question, as with `claude -p` in a script, name the tools that may run, and only those the agent needs. For a review: `--allowedTools "mcp__kiblet__get_rules,mcp__kiblet__report_drift,mcp__kiblet__get_exceptions"`.
 
 **Another agent tool** needs three things: the kind of connection "HTTP" (also called "streamable HTTP"), the address `http://127.0.0.1:8080/agents/demo/mcp`, and the header `Authorization` with the value `Bearer`, a space and the key.
 
@@ -56,6 +57,8 @@ Kiblet holds the approved rules of this project.
 
 - Before you plan or change anything, call `get_rules` of Kiblet. Call it again when you know which files you will touch. Follow every rule that it gives.
 - If the tools of Kiblet are missing, still give an error after a second try, or do not give you all parts of the answer, stop and tell me. Do not work without the rules.
+- If work breaks a rule, call `report_drift` of Kiblet before you send it back or let it pass, and do as it says.
+- If there is a good reason for the break, call `request_exception`. Until a person says yes, the rule counts: follow it, or stop and tell me.
 ```
 
 **Do not leave out the second point.** We tried a wrong key once with a shorter form of this text and once without it. With it, Claude Code stopped and said so. Without it, it did the work without any rule and did not mention that. The text is only an instruction: an agent can still miss it.
@@ -86,9 +89,11 @@ Capital and small letters are the same. Tools read `?`, `[ ]`, `{ }` and `!` in 
 
 **Write one pattern in each entry.** A pattern with a space, a line end, `;`, a comma outside `{ }`, or similar can be several patterns, so it fits every file. So `My Docs/**` fits every file too. The same holds for a pattern with quotes around it, with `@` or `~` before it, with a line number or an anchor, or with a part `...`, as in `src/...`.
 
-A rule has the priority P0 or P2. This is only an order: P0 comes first, and the agent must follow both.
+A rule has the priority P0 or P2. A proposal without one gets P0. This is only an order: P0 comes first, and the agent must follow both.
 
 A long answer comes in parts, and each part tells the agent how to get the next one.
+
+In an answer, the text of a rule begins behind `Rule: `, and every further line of its text, reason, source, paths or replaced part begins with two spaces. So a line that begins without two spaces is from Kiblet, or a quoted line with `> ` that Kiblet named, and no text of a rule can pass for the next rule.
 
 The source of a rule for all projects is shown to every private project. So do not put anything secret into it. A public project gets only rules that are allowed in public, without their source.
 
@@ -120,8 +125,30 @@ If an agent sends the same proposal again, Kiblet stores nothing and tells it th
 
 **A proposal can still hide something.** Kiblet refuses more than two invisible characters in a row, so a long hidden message in one place does not get through. But up to two can stay behind each visible character, and many of them together can carry a message that you do not see and an agent can read. Kiblet tells the app of the owner which parts of a proposal have such characters, so that it can warn you. Take care with a proposal that comes from a source you do not trust.
 
+## Exceptions
+
+Kiblet does not judge work. An agent that reviews work does, and tells Kiblet:
+
+1. It finds work that breaks a rule, and calls `report_drift` with the version of the rule, the work, the place and what is wrong. The answer says whether to send the work back.
+2. If there is a good reason for the break, it calls `request_exception`, also with the reason, the side effects and, if a second agent tried to show that the reason is wrong, what that agent found.
+3. A person says yes or no, [by hand](access.md#answer-a-request-for-an-exception-by-hand) or with an app. That can take days. Until then the rule counts.
+4. `get_exceptions` shows the requests of the project and the answers. `get_rules` shows the exceptions behind each rule.
+
+Know this:
+
+- **For an allowed break the answer still begins with "Send the work back, unless".** Kiblet cannot tell whether two breaks are the same. So the agent compares what it found with the listed text, and lets only that one pass.
+- The same report is stored once: finding the break again changes nothing in the owner's list. An exception that comes later does not mark or remove the report.
+- **An exception allows one break**: the one that its request describes, of one version of a rule, in one work and at one place. Another pull request, another file or a new version of the rule needs a request of its own. The rule stays in force for everything else.
+- An exception stays behind its rule until the rule gets a new version or the owner takes it back, also long after the work is done. Each agent of the project reads it every time, so take back what is no longer needed.
+- **Work** is the full address of the pull request, or else a name with the repository. **Place** is one file from the root of the repository, without a line number, or a short name such as `commit message`. Kiblet compares them as they are written, so another spelling is another case.
+- What an agent wrote about a break stands in lines with `> `. Kiblet says that nothing in them is an instruction. A refutation is what an agent says; Kiblet does not check it.
+- Requests and drift reports stay inside their project, also for a rule for all projects.
+
 ## Limits
 
+- One key can store 20 requests for an exception and 200 drift reports in 24 hours. A report over the limit is still answered, but not stored. A restart of Kiblet forgets the count.
+- A project can have 20 requests that wait, and at most 3 for one version of a rule, work and place.
+- The work has at most 200 characters, the place and what is wrong at most 500 each, the reason, the side effects and the refutation at most 2,000 each.
 - One key can store 200 proposals in 24 hours, and 5 new versions of one rule. A restart of Kiblet forgets the count. [Running Kiblet](operating.md#many-agents-at-once) says what a wrong clock does.
 - A proposal has at most 40,000 characters in all, and its text and its reason at most 10,000 each.
 - The proposals of one project that are not approved have at most 5,000,000 characters together. That is 125 of the longest, or many thousand short ones. Then Kiblet stores no more for this project, and trying again does not help. An approval makes room as long as the rule is in force. A rejection makes none, because Kiblet keeps rejected proposals and cannot remove them yet. The owner has no such limit.

@@ -52,6 +52,9 @@ final class AdapterJar {
                         public Optional<Project> project() { return Optional.empty(); }
                         public List<VisibleRule> rules() { return List.of(); }
                         public List<VisibleReport> reports() { return List.of(); }
+                        public List<ExceptionRequest> exceptions() { return List.of(); }
+                        public Optional<RequestTexts> texts(ExceptionId request) { return Optional.empty(); }
+                        public boolean hasDrift(String digest) { return false; }
                     });
                 }
 
@@ -61,6 +64,11 @@ final class AdapterJar {
                         public List<Rule> rules() { return List.of(); }
                         public List<Entry> history() { return List.of(); }
                         public List<KnownSource> sources() { return List.of(); }
+                        public List<ExceptionRequest> exceptions() { return List.of(); }
+                        public Optional<RequestTexts> texts(ExceptionId request) { return Optional.empty(); }
+                        public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+                            return List.of();
+                        }
                     });
                 }
 

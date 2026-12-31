@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core.store;
 
+import dev.ocelle.kiblet.core.ExceptionId;
+import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Project;
+import dev.ocelle.kiblet.core.RequestTexts;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,4 +35,24 @@ public interface ProjectView {
      * show how much others have.
      */
     List<VisibleReport> reports();
+
+    /**
+     * Shared: the requests for an exception of the asker that were stored since it last became public, each with its
+     * answer and withdrawal, the newest first in the order of storing. <em>Last became public</em> means the newest
+     * entry of the history that made the project public from private, also if it is private again now. If there is no
+     * such entry, all of them are given. The order of storing decides, never a time.
+     * <p>Adapter: here and in the two methods below it reads only what is of the asker, and here no long text, that is
+     * none of {@link RequestTexts}.
+     */
+    List<ExceptionRequest> exceptions();
+
+    /**
+     * Shared: the long texts of a request that {@link #exceptions()} gives; empty for every other identifier.
+     */
+    Optional<RequestTexts> texts(ExceptionId request);
+
+    /**
+     * Shared: whether the asker has stored a drift report with this digest since it last became public.
+     */
+    boolean hasDrift(String digest);
 }

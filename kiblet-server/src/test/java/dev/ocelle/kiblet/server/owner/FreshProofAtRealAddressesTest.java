@@ -6,16 +6,20 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import dev.ocelle.kiblet.core.AskAnswer;
+import dev.ocelle.kiblet.core.Case;
 import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.server.access.Secret;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -38,7 +42,8 @@ class FreshProofAtRealAddressesTest extends AgainstTheFile {
                     + "\"links\":[],\"project\":\"{project}\",\"shownPublic\":true}",
             "PUT /owner/versions/{version}/approval", "{\"shownPublic\":true}",
             "PUT /owner/versions/{version}/public-approval", "",
-            "PUT /owner/questions/{question}/accepted", "{\"seen\":\"{seen}\"}");
+            "PUT /owner/questions/{question}/accepted", "{\"seen\":\"{seen}\"}",
+            "PUT /owner/exceptions/{exception}/approval", "");
 
     private Secret signedIn() throws IOException {
         var answer = ask("POST /owner/sign-ins",
@@ -62,7 +67,8 @@ class FreshProofAtRealAddressesTest extends AgainstTheFile {
         var project = prepared.project();
         var all = new StringBuilder();
         for (var list : List.of("projects", "projects/" + project + "/keys", "proposals?project=" + project,
-                "rules?project=" + project)) {
+                "rules?project=" + project,
+                "exceptions?project=" + project)) {
             var answer = ask("GET /owner/" + list, "", bearer(signIn));
             assertEquals(200, answer.status(), answer.content());
             all.append(answer.content());
@@ -86,12 +92,22 @@ class FreshProofAtRealAddressesTest extends AgainstTheFile {
             return new Prepared(project, address.replace("{question}", id),
                     CONTENT.get(address).replace("{seen}", question.entry().value().toString()), id);
         }
+        if (address.contains("/exceptions/")) {
+            var id = new ProjectId(project);
+            var rule = kiblet.forOwner(new Identity("Test Owner", Identity.Kind.PERSON))
+                    .proposeRule(content(id));
+            kiblet.forOwner(new Identity("Test Owner", Identity.Kind.PERSON)).yes(rule.version(), true);
+            var asked = (AskAnswer.Waits) kiblet.forProject(id, new Identity("Example agent", Identity.Kind.AGENT))
+                    .askException(rule.version(), new Case("Example", "Example"), "Example",
+                            new RequestTexts("Example", "Example", Optional.empty()), _ -> {});
+            return new Prepared(project, address.replace("{exception}", asked.id().value().toString()),
+                    CONTENT.get(address), null);
+        }
         var version = UUID.randomUUID().toString();
         if (address.endsWith("approval")) {
             var id = new ProjectId(project);
             var proposal = kiblet.forProject(id, new Identity("Example agent", Identity.Kind.AGENT))
-                    .proposeRule(new Content("Example", "Example", Priority.P2, new Reach.OneProject(id), Set.of(),
-                            Set.of(), List.of())).version();
+                    .proposeRule(content(id)).version();
             version = proposal.value().toString();
             if (address.endsWith("/public-approval")) {
                 kiblet.forOwner(new Identity("Test Owner", Identity.Kind.PERSON)).yes(proposal);
@@ -99,6 +115,11 @@ class FreshProofAtRealAddressesTest extends AgainstTheFile {
         }
         return new Prepared(project, address.replace("{project}", project).replace("{version}", version),
                 CONTENT.get(address).replace("{project}", project), null);
+    }
+
+    private static Content content(ProjectId project) {
+        return new Content("Example", "Example", Priority.P2, new Reach.OneProject(project), Set.of(), Set.of(),
+                List.of());
     }
 
     private Received send(Prepared prepared, Secret signIn) throws IOException {
@@ -138,7 +159,8 @@ class FreshProofAtRealAddressesTest extends AgainstTheFile {
     @Test
     void aYesThatWaitsForTheStoreCountsOnlyIfItsProofStillDoes() throws Exception {
         for (var address : List.of("PUT /owner/versions/{version}", "PUT /owner/versions/{version}/approval",
-                "PUT /owner/versions/{version}/public-approval", "PUT /owner/questions/{question}/accepted")) {
+                "PUT /owner/versions/{version}/public-approval", "PUT /owner/questions/{question}/accepted",
+                "PUT /owner/exceptions/{exception}/approval")) {
             clock.set(NOW);
             var prepared = prepared(address);
             var signIn = signedIn();

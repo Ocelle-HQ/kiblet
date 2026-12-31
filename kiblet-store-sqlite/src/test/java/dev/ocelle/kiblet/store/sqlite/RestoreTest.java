@@ -12,6 +12,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.Case;
+import dev.ocelle.kiblet.core.DriftReport;
+import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.store.ReportKind;
 import dev.ocelle.kiblet.core.store.Store;
 import java.io.ByteArrayInputStream;
@@ -47,6 +51,11 @@ class RestoreTest {
     private static final int UNPACK = 5;
     /** The first step with the lock. */
     private static final int LOCKED = 2;
+
+    private static final ProjectId APPLE = new ProjectId("apple");
+    private static final DriftReport ABOUT =
+            new DriftReport(HistoryGuardTest.version(3), new Case("work", "place"), "wrong");
+    private static final RequestTexts TEXTS = new RequestTexts("reason", "side effects", Optional.empty());
 
     @TempDir
     Path temp;
@@ -106,6 +115,26 @@ class RestoreTest {
             changes.add(at(1_004), HistoryGuardTest.proposed(8, 80, 1));
             return null;
         })));
+        assertEquals(1_005, timeAfter(store -> store.change(APPLE, changes -> {
+            changes.ask(at(9_000), ALICE.person(), ExceptionRecordsTest.id(1), ABOUT, TEXTS, "digest");
+            changes.ask(at(1_005), ALICE.person(), ExceptionRecordsTest.id(2), ABOUT, TEXTS, "digest");
+            return null;
+        })));
+        assertEquals(1_006, timeAfter(store -> store.change(ALICE, changes -> {
+            changes.answer(at(1_006), ExceptionRecordsTest.id(1), true);
+            changes.answer(at(1_000), ExceptionRecordsTest.id(2), true);
+            return null;
+        })));
+        assertEquals(1_007, timeAfter(store -> store.change(ALICE, changes -> {
+            changes.withdraw(at(1_007), ExceptionRecordsTest.id(1));
+            changes.withdraw(at(1_000), ExceptionRecordsTest.id(2));
+            return null;
+        })));
+        assertEquals(1_008, timeAfter(store -> store.change(APPLE, changes -> {
+            changes.drift(at(9_000), ALICE.person(), ABOUT, "digest");
+            changes.drift(at(1_008), ALICE.person(), ABOUT, "digest");
+            return null;
+        })));
     }
 
     private long timeAfter(Consumer<Store> change) {
@@ -127,6 +156,22 @@ class RestoreTest {
         Backup.make(older, temp.resolve("older.gz"), new Files(), layout, UnaryOperator.identity());
         assertEquals(Optional.of(Instant.EPOCH), Restore.from(temp.resolve("older.gz"), database));
         assertEquals("1", LayoutTest.layoutOf(database).getFirst());
+    }
+
+    @Test
+    void aBackupFromBeforeThereWereExceptionsHasTheTimeOfItsLastEntry() throws Exception {
+        var older = temp.resolve("older.db");
+        var layout = LayoutTest.withoutExceptions();
+        try (var store = new SqliteStore(Database.open(older, new Files(), layout, UnaryOperator.identity()))) {
+            SourceRecordsTest.CHANGES.forEach(change -> change.accept(store));
+            store.change(ALICE, changes -> {
+                changes.add(at(7_001), HistoryGuardTest.proposed(8, 80, 1));
+                return null;
+            });
+        }
+        Backup.make(older, temp.resolve("older.gz"), new Files(), layout, UnaryOperator.identity());
+        assertEquals(Optional.of(at(7_001)), Restore.from(temp.resolve("older.gz"), database));
+        assertEquals("2", LayoutTest.layoutOf(database).getFirst());
     }
 
     @Test

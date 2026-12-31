@@ -96,8 +96,8 @@ final class Commands {
         out.println(last.map(at -> "The last change in it was made at " + at + " (UTC).")
                 .orElse("There is no change in it yet."));
         out.println("Everything after this backup is undone. Rules that were withdrawn or replaced can be in "
-                + "force again, and projects can be public or private as they were then. Check both before "
-                + "anyone uses them.");
+                + "force again, exceptions that were taken back or had ended can count again, and projects can be "
+                + "public or private as they were then. Check all of this before anyone uses them.");
     }
 
     private void makeOwner(String[] settings, PrintStream out) {

@@ -29,6 +29,7 @@ public final class Kiblet {
      * @param clock gives the time of each entry; it is cut to milliseconds
      * @param ids gives identifiers that were never used before and cannot be guessed. One is taken for each new
      *     version; for a new rule one is taken for the rule first. A refused proposal takes none.
+     *     One is taken for each request for an exception that is stored; any other answer takes none.
      *     {@link OwnerDesk#writeAndApprove} takes one only for a new rule, also if it is then refused.
      */
     public Kiblet(Store store, InstantSource clock, Supplier<UUID> ids) {

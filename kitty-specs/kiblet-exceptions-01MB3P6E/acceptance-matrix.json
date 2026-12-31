@@ -1,0 +1,239 @@
+{
+  "mission_slug": "kiblet-exceptions-01MB3P6E",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Report drift",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionsTest.withoutAnExceptionNothingIsAllowed, anExceptionForCase1AllowsNothingInCase2, anOldVersionLeadsToTheOneThatCounts, anOwnProposalHasTheStateThatTheProjectSees, everythingElseIsUnknown; ExceptionHistoriesTest.everyAnswerIsThatOfTheModel; ExceptionToolsTest.anExceptionForThisCaseIsShownWithWhatItCovers",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:05.517813+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Stored reports",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionsOfAProjectTest.aReportIsStoredAsWrittenWithTheKeyAndTheTime, theSameReportIsStoredOnce, anotherVersionWorkPlaceOrBreakIsAnotherReport; AtOnceTest.ofEqualReportsOneIsStored",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:09.826230+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Ask for an exception",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionToolsTest.aRequestWaitsAndTheRuleCountsUntilThen, whatDoesNotCountGetsNoRequest; ExceptionsTest.whatTheProjectDoesNotGetIsNeitherStoredNorCounted",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:13.776375+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "One request for a break",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionsTest.forOneBreakOnlyOneWaitsOrIsApproved, whatWaitsOrIsApprovedComesBeforeTheSameWords; AtOnceTest.ofRequestsForOneBreakWithDifferentReasonsOneIsStored, ofEqualRequestsOneIsStored",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:18.786746+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Ask for the answer",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionToolsTest.theListShowsEveryStateAndNoPersonKeyOrTime, aLongListComesInParts, oneRequestIsShownWhole; ExceptionsOfAProjectTest.theNewestHundredAreListedAndEachCanBeRead",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:22.597358+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Exceptions with the rules",
+      "proof_type": "automated_test",
+      "evidence": "RuleToolsTest.theExceptionsOfARuleStandBehindIt, theNewestTenAreShownAndTheOthersCounted, whatIsNoExceptionNowIsNotThere",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:26.487104+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "The owner looks",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionAddressesTest.theListIsNewestFirstAndCanShowOnlyWhatWaits, oneRequestHasItsTextsAndTheWholeRule, theOtherRequestsOfTheCaseAreFiveAtMostWithTheApprovedFirst, pagesStayRightWhileRequestsComeInAndAreAnswered",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:30.535219+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "The owner answers",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionAddressesTest.theOwnerSaysYesAndTakesItBack, aRequestThatEndedKeepsItsAnswerAndCanNotBeAnswered; RepeatsTest.anAnswerToARequestIsStoredOnce; AtOnceTest.ofAYesAndANoOneIsStoredAndTheOtherHearsWhich; ExceptionRecordsCrashTest.aKillLeavesTheOldStateOrTheNewOneAndTheSameChangeCanBeDoneAgain; FreshProofAtRealAddressesTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:34.404790+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "The owner reads reports",
+      "proof_type": "automated_test",
+      "evidence": "DriftAddressesTest.aReportHasAllItsFields, theListIsNewestFirstInPagesForOneProject",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:38.495674+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "An exception changes no rule",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionsOfAProjectTest.noReportRequestOrAnswerChangesARule; ExceptionsContract.nothingHereAddsToTheHistoryOrChangesARule",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:42.968608+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Limits",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionToolsTest.aReportOverTheLimitIsAnsweredAndNotStored, aRequestOverTheLimitIsToldWhenTheNextIsPossible, threeThatWaitForACaseAreShown, twentyThatWaitForAProjectAreTheMost; TextRulesTest.everyTextOfAReportAndARequestHasItsLength; WindowTest.ofManyAtOnceExactlyTheLimitGetsThrough",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:47.389800+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Text rules",
+      "proof_type": "automated_test",
+      "evidence": "TextRulesTest.workAndPlaceAreOneLine, theOtherTextsCanHaveLinesButNoOtherLineEnd, refusesABlankTextInAReportAndARequest; CaseTest.whiteSpaceIsWhatUnicodeCallsASpaceAndTheTab",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:52.564306+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "No way to a yes",
+      "proof_type": "automated_test",
+      "evidence": "ToolListTest; ExceptionAddressesTest.anAgentKeyIsRefusedAtAllSix; EveryAddressTest; FreshProofTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:27:57.403096+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "One project",
+      "proof_type": "automated_test",
+      "evidence": "TwinsTest.whatWasToldAboutDriftAndExceptionsChangesNoAnswer, aPlantedLeakOfANewToolIsFound, whatIsHiddenChangesNoAnswer; ExceptionsOfAProjectTest.anotherProjectLearnsNothing, whatWasBeforeTheProjectBecamePublicIsNotThereForGood",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:28:02.366126+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Values stay in their place",
+      "proof_type": "automated_test",
+      "evidence": "RuleToolsTest.noLineOfAValueLooksLikeARuleOrLikeKiblet, everyValueOfARuleIsIndentedAfterEveryLineEnd; TextsOfAgentsTest.whatAnAgentWroteStandsOnlyInQuotedLines; ProposalToolsTest.theRuleThatARepeatShowsHasNoLineThatLooksLikeARuleOrLikeKiblet",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:28:06.937713+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Told at connecting",
+      "proof_type": "automated_test",
+      "evidence": "ToolListTest; the agent's three tasks in the log of WP06 (T035)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:28:11.835821+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Older databases",
+      "proof_type": "automated_test",
+      "evidence": "UpgradeTest.everythingTheOwnerCouldReadIsStillThere, aSecondStartChangesNothing; ExceptionRecordsCrashTest.aKilledUpgradeLeavesEveryRowInTheOldLayoutOrTheNewOneAndTheNextStartGoesOn; the jar of main refused the new database in the reviews of WP01 and WP06",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:28:16.101050+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "Guides",
+      "proof_type": "manual",
+      "evidence": "reviews/epic-run.md (agents.md, access.md, sources.md); the reviews of WP05 (access.md, approving-app.md) and WP06 (operating.md) followed the guides; the ten new methods in adapters.md were compared with the code (reviews/pr.squad.md)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:28:20.676826+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-001",
+      "description": "Cheap",
+      "proof_type": "automated_test",
+      "evidence": "ToolListTest; TextsOfAgentsTest.theLongestAnswersToADriftReportAreShort",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:37:28.204474+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-002",
+      "description": "Small memory",
+      "proof_type": "manual",
+      "evidence": "log of WP06 (T033): the server with 256 MB and the full database starts and answers every question; ExceptionRecordsTest.aListOfRequestsAsksForNoLongText",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:37:28.204474+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-003",
+      "description": "Fast",
+      "proof_type": "manual",
+      "evidence": "log of WP06 (T033) and its review: 0 to 28 ms more than main, medians of 200 pairs",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:37:28.204474+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-004",
+      "description": "Light CI",
+      "proof_type": "manual",
+      "evidence": "log of WP06 (T033) and its review: 13 to 45 seconds more than main, 29 on average",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:37:28.204474+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-005",
+      "description": "Coverage",
+      "proof_type": "automated_test",
+      "evidence": "the coverage check of verify; lowest module 96 percent of lines and of branches",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-30T21:37:28.204474+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}

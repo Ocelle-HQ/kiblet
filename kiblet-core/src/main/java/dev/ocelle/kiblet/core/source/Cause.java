@@ -91,7 +91,7 @@ public record Cause(Kind kind, OptionalInt other, Optional<String> sentence) imp
     }
 
     /** 128 bits over the two bytes of each character. */
-    static String fingerprint(String text) {
+    public static String fingerprint(String text) {
         var bytes = new byte[2 * text.length()];
         for (int i = 0; i < text.length(); i++) {
             bytes[2 * i] = (byte) (text.charAt(i) >> 8);

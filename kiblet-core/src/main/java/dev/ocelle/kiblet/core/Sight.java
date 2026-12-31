@@ -22,6 +22,7 @@ final class Sight {
     private final boolean isPublic;
     private final List<VisibleRule> rules;
     private final Set<RuleId> givenRules = new HashSet<>();
+    private final Set<VersionId> givenVersions = new HashSet<>();
     /** The versions that are or were in force and that the project may know of; a link that it gets names one. */
     private final Set<VersionId> known = new HashSet<>();
 
@@ -29,9 +30,10 @@ final class Sight {
         this.isPublic = project.isPublic();
         this.rules = rules;
         for (var rule : rules) {
-            if (inForce(rule).isPresent()) {
+            inForce(rule).ifPresent(version -> {
                 givenRules.add(rule.id());
-            }
+                givenVersions.add(version.id());
+            });
             rule.versions().stream()
                     .filter(version -> ProposalRules.isOrWasInForce(version.state()) && isReleased(version))
                     .forEach(version -> known.add(version.id()));
@@ -43,6 +45,56 @@ final class Sight {
                 .sorted(Comparator.comparing((GivenRule rule) -> rule.content().priority())
                         .thenComparing(rule -> rule.rule().value().toString()))
                 .toList();
+    }
+
+    boolean gets(VersionId version) {
+        return givenVersions.contains(version);
+    }
+
+    /** Whether this version is or was in force and the project may know of it. */
+    boolean knows(VersionId version) {
+        return known.contains(version);
+    }
+
+    /**
+     * What the project gets in place of a version that it knows: the version of its rule, or else that of the first
+     * rule along the replacements. Only links that the project may see lead on.
+     */
+    Optional<DriftAnswer.Current> insteadOf(VersionId version) {
+        var seen = new HashSet<RuleId>();
+        var step = rules.stream().filter(rule -> has(rule, version)).toList();
+        while (!step.isEmpty()) {
+            var current = step.stream().flatMap(rule -> current(rule).stream())
+                    .min(Comparator.comparing(found -> found.rule().value().toString()));
+            if (current.isPresent()) {
+                return current;
+            }
+            step.forEach(rule -> seen.add(rule.id()));
+            step = replacing(step).filter(rule -> !seen.contains(rule.id())).toList();
+        }
+        return Optional.empty();
+    }
+
+    /** The state as {@link #proposals} shows it, for any version that the project proposed. */
+    Optional<DriftAnswer.OwnProposal> ownProposal(VersionId id) {
+        return rules.stream().flatMap(rule -> rule.versions().stream()
+                        .filter(version -> version.id().equals(id) && version.proposedByAsker())
+                        .map(version -> new DriftAnswer.OwnProposal(state(rule, version), current(rule))))
+                .findFirst();
+    }
+
+    private Stream<VisibleRule> replacing(List<VisibleRule> old) {
+        var versions = old.stream().flatMap(rule -> rule.versions().stream()).map(VisibleVersion::id)
+                .collect(Collectors.toSet());
+        return rules.stream().filter(rule -> kept(rule).stream().anyMatch(versions::contains));
+    }
+
+    private Optional<DriftAnswer.Current> current(VisibleRule rule) {
+        return inForce(rule).map(version -> new DriftAnswer.Current(rule.id(), version.id(), version.number()));
+    }
+
+    private static boolean has(VisibleRule rule, VersionId id) {
+        return rule.versions().stream().anyMatch(version -> version.id().equals(id));
     }
 
     boolean mayName(VisibleRule rule) {

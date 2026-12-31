@@ -17,10 +17,14 @@ import java.util.function.Function;
  * answers. All sentences below hold for it too; its text comes back and its times are kept as {@link OwnerView}
  * says.
  *
- * <p>Adapter: entries about records, states, answers and marks are kept in the same storage as the history.
+ * <p>The same holds for requests for an exception, with their answers and withdrawals, and for drift reports: they are
+ * beside the history, {@link ProjectChanges} and {@link OwnerChanges} add them, and none is ever changed or removed.
  *
- * <p>Shared: nothing that a reading, a mark or an answer stores adds to {@link OwnerView#history()} or changes what
- * {@code rules()} gives.
+ * <p>Adapter: entries about records, states, answers, marks, requests, withdrawals and drift reports are kept in the same
+ * storage as the history.
+ *
+ * <p>Shared: nothing that a reading, a mark, an answer, a request, a withdrawal or a drift report stores adds to
+ * {@link OwnerView#history()} or changes what {@code rules()} gives.
  * <p>Shared: a change is stored as a whole when its function returns, or not at all when it throws. What the
  * function threw reaches the caller unchanged.
  * <p>Shared: when {@code change} has returned, every later call sees the change, also after closing and opening

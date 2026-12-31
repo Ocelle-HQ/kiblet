@@ -185,7 +185,7 @@ The answer has the `project`, the `end` of the key, and `nameInHistory`: how the
 
 ## Approve a rule by hand
 
-An agent gets a rule only after you approved it. An app of the owner can show you what waits. Without one, use these commands, in the shell where you [signed in](#sign-in-make-a-project-and-a-key).
+An agent gets a rule only after you approved it. An app of the owner can show you what waits. Without one, use these commands, in the shell where you [signed in](#sign-in-make-a-project-and-a-key). An answer is one long line. If you have Python, you can read it more easily: here and below, write `| python3 -m json.tool --no-ensure-ascii` in place of `; echo` in a command that reads a list or one thing.
 
 **1. List what waits**, and take the `id` of one version (not its `rule`). When `next` is not `null`, more wait: add `&after=` and its value.
 
@@ -221,6 +221,56 @@ curl -sS -X PUT -H @<(auth "$SIGNIN") "$KIBLET/owner/versions/$VERSION/approval"
 ```
 
 It worked if the answer has `"state":"in-force"`. To say no, write `rejection` in place of `approval`. For a public project, the rule also needs [a yes for public projects](approving-app.md#public-projects).
+
+## Answer a request for an exception by hand
+
+An agent can ask you to allow one break of a rule, for one piece of work at one place. Nothing is allowed until you say yes. A yes changes no rule. Use these commands in the shell where you [signed in](#sign-in-make-a-project-and-a-key).
+
+**1. List what waits**, and take the `id` of one request. When `next` is not `null`, more wait: add `&after=` and its value.
+
+```bash
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions?state=waiting&limit=100"; echo
+IFS= read -rp 'Id of the request: ' REQUEST
+```
+
+**2. Look at it:**
+
+```bash
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions/$REQUEST"; echo
+```
+
+Read all of it. The agent wrote these texts, also the `refutation`: Kiblet checked none of them. `wrong` is the one break that your yes allows, for the `work` at the `place`. `ruleVersion` is the rule, and `others` are other requests for the same case. If `hiddenCharacters` is not `[]`, there are characters that you do not see: say no. [What must be on the screen](approving-app.md#what-must-be-on-the-screen-before-this-yes) says when else to say no.
+
+An empty `others` does not mean that this was never asked: a `work` or `place` written another way is a new case, also after a no. So before a yes, also read all requests of the project, and look for those with the same `rule`. When `next` is not `null`, add `&after=` and its value.
+
+```bash
+IFS= read -rp 'Project: ' PROJECT
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions?project=$PROJECT&limit=100"; echo
+```
+
+**3. Say yes or no.** A yes needs a fresh proof, as in step 2 of [Approve a rule by hand](#approve-a-rule-by-hand). If the answer is `fresh-proof-needed`, do that step again. A no needs none, and taking a yes back needs none. Neither can be undone.
+
+```bash
+curl -sS -X PUT -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions/$REQUEST/approval"; echo
+```
+
+It worked if the answer has `"state":"approved"`. To say no, write `rejection` in place of `approval`. To take a yes back, write `withdrawal`.
+
+**What agents reported as broken** is in a second list. There is nothing to answer. It comes in pages too: add `&after=` and the value of `next`.
+
+```bash
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/drift?limit=100"; echo
+```
+
+### When one key fills the list
+
+A project can have 20 requests that wait. Then no agent of the project can ask until you answer some. One key can store at most 20 requests in 24 hours. So one key that misbehaves can fill all 20 places.
+
+First [withdraw the key](#a-key). `askedBy` in the list names the key by its name and `id`. Then say no to each of its requests that waits (step 1 and 3 above). Then make a new key.
+
+### A new key when a project becomes public
+
+For the agents of a project that becomes public, reports and requests from before are not there. But the limits of a key count on: an agent with an old key can reach a limit early, and could guess that something was stored before. So before you make a project public, withdraw its keys and make new ones.
 
 ## Sign in once with each app before agents get access
 
@@ -312,6 +362,12 @@ curl -sS -X DELETE -H @<(auth "$SIGNIN") "$KIBLET/owner/projects/demo/keys/$ID"
 
 It prints nothing when it worked. In the list, the key now has a time at `withdrawnAt`. Then make a new key for your agent.
 
+**Its requests for an exception stay, and a yes to one still counts.** List the requests that wait, and say no to each whose `askedBy` has the name that the list of keys shows as `nameInHistory` of this key (step 3 of [Answer a request](#answer-a-request-for-an-exception-by-hand)). For its yeses, list all requests as in [Exceptions after a leak](#exceptions-after-a-leak), look for the same name in `askedBy` with `"state":"approved"`, and take back each one that you now doubt. A list comes in pages: when `next` is not `null`, add `&after=` and its value.
+
+```bash
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions?state=waiting&limit=100"; echo
+```
+
 ### A sign-in
 
 List the sign-ins and end the one that leaked. To end all of them, set a new password.
@@ -327,14 +383,14 @@ curl -sS -X DELETE -H @<(auth "$SIGNIN") "$KIBLET/owner/sign-ins/$ID"
 
 It prints nothing when it worked; `unknown-sign-in` means that no running sign-in has this id. **List the sign-ins again: the one that leaked must be gone.** If you ended the one that you use yourself, the list answers `refused`: sign in again.
 
-Whoever had it could read all projects, rules, proposals and records; make and change projects and make a project public; reject proposals and withdraw rules; leave records out and mark reports as dealt with; end sign-ins and withdraw keys. For 10 minutes after you gave a proof with it, they could also make keys, make a project private, approve and write rules, approve them for public projects and treat records as accepted. So look through the projects, the keys of each, and [the rules](#the-rules-after-a-leak). This lists the projects: `curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/projects"; echo`
+Whoever had it could read all projects, rules, proposals and records; make and change projects and make a project public; reject proposals and withdraw rules; leave records out and mark reports as dealt with; end sign-ins and withdraw keys. They could read all requests for an exception and drift reports, say no to requests and take a yes back. For 10 minutes after you gave a proof with it, they could also make keys, make a project private, approve and write rules, approve them for public projects, treat records as accepted and say yes to requests for an exception. So look through the projects, the keys of each, [the rules](#the-rules-after-a-leak) and [the exceptions](#exceptions-after-a-leak). This lists the projects: `curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/projects"; echo`
 
 ### The password
 
 Do this when the password leaked, when it suddenly does not work, when `passwordSetAt` shows a time that you do not know, or when your app may have sent it to a program that is not your Kiblet.
 
 1. Set a new one with `new-password` in place of `make-owner`, in the same way as at the [first start](#first-start). All sign-ins end. **Keys go on working.**
-2. Sign in with the new password, and look through the projects and the keys of each project. Withdraw every key that you do not know. Look also at which projects are public, and at [the rules](#the-rules-after-a-leak): whoever had the password could give a proof at any time, and so do everything that is listed [above](#a-sign-in). A change that was already being written while you set the password can still have happened, at most some seconds later, for example while a backup ran.
+2. Sign in with the new password, and look through the projects and the keys of each project. Withdraw every key that you do not know. Look also at which projects are public, at [the rules](#the-rules-after-a-leak) and at [the exceptions](#exceptions-after-a-leak): whoever had the password could give a proof at any time, and so do everything that is listed [above](#a-sign-in). A change that was already being written while you set the password can still have happened, at most some seconds later, for example while a backup ran.
 
 ### The rules after a leak
 
@@ -370,6 +426,23 @@ What can be undone:
 - A rejection, an answer to a record and a mark "dealt with" cannot be undone.
 
 If an agent may have got to the computer account of Kiblet, first move Kiblet or the agent, as in [the first part of this page](#which-case-is-yours).
+
+### Exceptions after a leak
+
+List all requests, not only those that wait. A list comes in pages: when `next` is not `null`, add `&after=` and its value, until `next` is `null`.
+
+```bash
+curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions?limit=100"; echo
+```
+
+`answer` and `withdrawn` say who answered and when. Look at every request with `"state":"approved"` and a time `at` that you do not know, and take that yes back:
+
+```bash
+IFS= read -rp 'Id of the request: ' REQUEST
+curl -sS -X PUT -H @<(auth "$SIGNIN") "$KIBLET/owner/exceptions/$REQUEST/withdrawal"; echo
+```
+
+A no and a withdrawal cannot be undone. If a request was refused that should not have been, the agent can ask again with other words.
 
 ## The access file
 

@@ -139,6 +139,77 @@ Never answer again by yourself with a newer identifier. Show the newer thing and
 
 A yes can make another waiting proposal impossible: one that replaces a version as a whole gets `not-in-force` once that version has ended, by another replacement or by a new version of its rule. Agents can also outdate a waiting version again and again. The way out is to write and approve the text yourself, as above.
 
+## Requests for an exception
+
+An agent can ask you to allow **one break** of a rule, for one piece of **work** at one **place** in its project. It says what would be **wrong** (against the rule), the **reason**, the **side effects**, and, if a second agent tried to prove the reason false, what it found (the **refutation**). Nothing is allowed until the owner says yes.
+
+```text
+GET /owner/exceptions?state=waiting
+
+200 {"items":[{"id":"e9eee710-c79a-45c4-90eb-6fe751c71d6e","state":"waiting","project":"demo",
+     "rule":"07d649b5-203b-4252-bed2-e02a325d2c01","version":"e4ffaea1-a1d5-4da5-9b8e-3638ba64216e",
+     "work":"Fix the clock","place":"shop/clock","wrong":"Read the clock of the computer in one test.",
+     "askedBy":{"name":"Example agent (bdb4b32c-6568-42b5-a3bb-ed6c5004030f)","agent":true},"askedAt":"2026-12-30T17:43:15.422Z",
+     "answer":null,"withdrawn":null,"hiddenCharacters":[]}],"next":null}
+```
+
+`GET /owner/exceptions/{exception}` gives the same and the long texts, the rule and the other requests:
+
+```text
+200 {"id":"e9eee710-c79a-45c4-90eb-6fe751c71d6e","state":"waiting",…,
+     "reason":"The test needs a time that moves.","sideEffects":"The test takes one second longer.",
+     "refutation":null,
+     "ruleVersion":{"id":"e4ffaea1-a1d5-4da5-9b8e-3638ba64216e",…,"text":"Use the clock of the shop.",…},
+     "others":[],"othersMore":0}
+```
+
+A yes needs a fresh proof, like the yes to a rule: `PUT /owner/exceptions/{exception}/approval`. A no is `…/rejection` and needs no proof. `…/withdrawal` takes a yes back. Each takes no content, or `{}`, and answers with the request as it stands now. A no and a withdrawal cannot be undone. There is no way to answer several requests at once.
+
+```text
+PUT /owner/exceptions/e9eee710-c79a-45c4-90eb-6fe751c71d6e/approval
+
+200 {"id":"e9eee710-c79a-45c4-90eb-6fe751c71d6e","state":"approved",…,
+     "answer":{"approved":true,"by":"Robin Example","at":"2026-12-30T17:43:33.683Z"},…}
+```
+
+### What must be on the screen before this yes
+
+1. **`wrong`, `work` and `place`**, complete. They say what the yes covers.
+2. **`reason`, `sideEffects` and `refutation`**, complete. `refutation` `null` means that nobody tried: say that. Do not show it as an empty text. The agent that asks wrote all of these, also the `refutation` and any word of an earlier yes. Kiblet checked none of it.
+3. **The rule**: `ruleVersion` with its `text`, `reason` and `priority`, and the project and whether it is public. For a rule for all projects `ruleVersion.project` is `null`: take the name of the request's `project`, and whether it is public, from `GET /owner/projects`.
+4. **Who asked** (`askedBy`) and `state`: only a `waiting` request can be answered.
+5. **`others`**, each with its `wrong` and `state`, and `othersMore`. They are up to 5 requests of this project for the same rule, work and place, the approved first, then the newest. Some can be from before the project became public.
+
+   **An empty `others` does not mean that this was never asked.** Only a `work` and `place` written the same way are found. Written another way (a slash at the end, `./` before a file, a letter that only looks the same), it is a new case, also after a no. So before a yes, also show the other requests of the project for this `rule`: read `GET /owner/exceptions?project=…` with all its pages, and take those with the same `rule`.
+6. **`hiddenCharacters`**, as [for a rule](#what-must-be-on-the-screen-before-a-yes). It can name `work`, `place`, `wrong`, `reason`, `sideEffects` and `refutation`; `ruleVersion` and each of `others` have a `hiddenCharacters` of their own. The other marks of that part apply too. Show all these texts literally, never as HTML, Markdown or a link.
+
+After the owner's click and the proof, read the request again, and show it again if something changed.
+
+### What a yes covers
+
+The one break in `wrong`, of this version of the rule, for this `work` at this `place` in this project. Spaces around `work` and `place`, and the number of spaces between words in `work`, do not count. Any other change does. The rule stays as it is. The yes also stays when the work changes later. It ends (`state` `ended`) when the version no longer counts, for example after a new version, or when the project becomes public.
+
+Kiblet cannot check what an agent then does. So **say no** to:
+
+- a `work` name that could fit other work, such as `fix` or `cleanup`;
+- a `place` that is wider than needed, such as a whole folder for one file;
+- a `wrong` text that could mean more than one break.
+
+The owner cannot change a request. After a no, the agent can ask again with narrower words.
+
+| You get | What happened | What to do |
+|---|---|---|
+| 409 `exception-answered` | it has another answer | show `yes`, `by`, `at` and `withdrawn` |
+| 409 `exception-ended` | it allows nothing any more | say so |
+| 409 `exception-not-approved` | there is no yes to take back | read it again |
+| 404 `unknown-exception-request` | there is no such request | read the list again |
+
+A repeat of the same answer succeeds, also after a withdrawal or after the request ended: look at `state`.
+
+### Drift reports
+
+`GET /owner/drift` lists the breaks that agents reported, the newest first, also those for which an agent asked for an exception. There is nothing to answer. For the text of the rule, read `GET /owner/versions/{version}`. Each report has `project`, `version`, `work`, `place`, `wrong`, `reportedBy`, `reportedAt` and `hiddenCharacters`.
+
 ## Sending again
 
 If a reply is lost, send the same request again, with the same identifier and content. A request in the table *Sent again* of the file then succeeds if what it asks for is stored, and adds nothing. Other requests are not like that: a second one for a key makes a second key. So a success says that the answer is stored, not that the version is still in force: look at `version.state`. The table *Sent again* in the file says what counts as the same.

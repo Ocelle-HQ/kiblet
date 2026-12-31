@@ -2,9 +2,13 @@
 package dev.ocelle.kiblet.server.owner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.AskAnswer;
+import dev.ocelle.kiblet.core.Case;
 import dev.ocelle.kiblet.core.Content;
+import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.OwnerDesk;
@@ -13,6 +17,7 @@ import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Proposal;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
@@ -71,6 +76,18 @@ abstract class WithRules extends AgainstTheFile {
         var proposal = desk().proposeRule(content);
         desk().yes(proposal.version());
         return proposal;
+    }
+
+    /** A request for an exception that waits, from an agent of this project. */
+    protected ExceptionId asked(ProjectId project, VersionId version, String work, String place, String wrong,
+            RequestTexts texts) {
+        var answer = agent(project, "Example agent")
+                .askException(version, new Case(work, place), wrong, texts, _ -> {});
+        return assertInstanceOf(AskAnswer.Waits.class, answer).id();
+    }
+
+    protected static RequestTexts texts(String reason) {
+        return new RequestTexts(reason, "Nothing else changes.", Optional.empty());
     }
 
     /** A sign-in with a proof that is fresh now. */

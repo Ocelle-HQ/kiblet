@@ -22,7 +22,7 @@ The example below is named `acme`. It takes its store from [`examples/memory-sto
 mkdir -p acme-store/src/main/java/com/example/memorystore
 mkdir -p acme-store/src/main/resources/META-INF/services
 mkdir -p acme-store/src/test/java/com/example/memorystore
-cp kiblet/examples/memory-store/src/main/java/com/example/memorystore/{Memory,Records,RuleBook,Projects,OwnerSide,ProjectSide,SourceSide,ExampleStore}.java \
+cp kiblet/examples/memory-store/src/main/java/com/example/memorystore/{Memory,Records,Exceptions,RuleBook,Projects,OwnerSide,ProjectSide,SourceSide,ExampleStore}.java \
   acme-store/src/main/java/com/example/memorystore/
 ```
 
@@ -135,7 +135,7 @@ For a package of your own, change the folders, the `package` line of every copie
 
 ### The store
 
-`Store` is Kiblet's storage port: the interface between Kiblet and whatever keeps the data. Its history is a list of entries. A call to `ask` reads through a view, and a call to `change` reads and adds entries. Beside the history it keeps what Kiblet has noticed in the records of its sources ([`Records`](../examples/memory-store/src/main/java/com/example/memorystore/Records.java) in the example): a `change` with the key of a source reads and adds only that, and the owner and the projects add answers and marks. A view for the owner shows everything, a view for a project only what that project may see. The store does not check who may do what; Kiblet does that.
+`Store` is Kiblet's storage port: the interface between Kiblet and whatever keeps the data. Its history is a list of entries. A call to `ask` reads through a view, and a call to `change` reads and adds entries. Beside the history it keeps what Kiblet has noticed in the records of its sources ([`Records`](../examples/memory-store/src/main/java/com/example/memorystore/Records.java) in the example): a `change` with the key of a source reads and adds only that, and the owner and the projects add answers and marks. It also keeps the requests for an exception with their answers and withdrawals, and the drift reports ([`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) in the example). A view for the owner shows everything, a view for a project only what that project may see. The store does not check who may do what; Kiblet does that.
 
 The comments of `Store` and of the views and records that it names are the contract. An editor that loads your build shows them, from the source jars in the kit. Without one:
 
@@ -161,7 +161,7 @@ The operator can give it as an argument (`--acme.url=...`), in the environment (
 
 ### The shared tests
 
-Three classes test a store. Extend all three. Each asks you for `newPlace()`: a new, empty place to keep data, given as a supplier. Each `get()` opens a store at that same place, so a second one finds the data of the first. `StoreContract` and `SourceRecordsContract` close the first store before it opens the next, so an `open` that refuses a second server passes. The random histories call `newPlace()` from several threads and use the places side by side, so two places share nothing.
+Four classes test a store. Extend all four. Each asks you for `newPlace()`: a new, empty place to keep data, given as a supplier. Each `get()` opens a store at that same place, so a second one finds the data of the first. `StoreContract`, `SourceRecordsContract` and `ExceptionsContract` close the first store before it opens the next, so an `open` that refuses a second server passes. The random histories call `newPlace()` from several threads and use the places side by side, so two places share nothing.
 
 `acme-store/src/test/java/com/example/memorystore/AcmeStoreTest.java`:
 
@@ -201,6 +201,25 @@ class AcmeSourceRecordsTest extends SourceRecordsContract {
 }
 ```
 
+`acme-store/src/test/java/com/example/memorystore/AcmeExceptionsTest.java`, for requests for an exception and drift reports:
+
+```java
+package com.example.memorystore;
+
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.store.tests.ExceptionsContract;
+import java.util.function.Supplier;
+
+class AcmeExceptionsTest extends ExceptionsContract {
+
+    @Override
+    protected Supplier<Store> newPlace() {
+        var memory = new Memory();
+        return () -> new ExampleStore(memory);
+    }
+}
+```
+
 `acme-store/src/test/java/com/example/memorystore/AcmeRandomHistoriesTest.java`:
 
 ```java
@@ -219,7 +238,7 @@ class AcmeRandomHistoriesTest extends RandomHistories {
 }
 ```
 
-The random histories open each place only once, so they do not find a store that forgets its data when it is opened again. `StoreContract` does. They do not touch sources. When a random history fails, it prints a seed; add `-Pseed=<number>` to repeat it.
+The random histories open each place only once, so they do not find a store that forgets its data when it is opened again. `StoreContract` does. They do not touch sources, exceptions or drift reports. When a random history fails, it prints a seed; add `-Pseed=<number>` to repeat it.
 
 What the port promises, and who checks it:
 
@@ -239,10 +258,14 @@ What the port promises, and who checks it:
 | They also see the time of the entry with the report, and the time at which the question of the last entry was first asked. | shared tests |
 | A project sees the last report of each record of its own sources and of those for all projects. A report is dealt with if this project or the owner marked it; no other project's mark shows. | shared tests |
 | An answer is stored together with its entry. A second mark of the same asker changes nothing. | shared tests |
-| Nothing kept about sources adds to the history or changes a rule. | shared tests |
+| Nothing kept about sources, exceptions or drift adds to the history or changes a rule. | shared tests |
+| A project gets only its own requests and drift reports, and only those stored since it last became public, also if it is private again. The order decides, not the time. | shared tests |
+| Requests come the newest first, each with its answer and its withdrawal, with who and when. The owner gets all, and which of them are from before. | shared tests |
+| The owner gets drift reports in pages, the newest first, of all projects or of one. | shared tests |
 | Every entry about a record is kept, also an older one that no view gives any more. | **you** |
-| A question of a project does not read what cannot concern it, so it takes no longer because other projects have more. | **you** |
-| Entries about records, states, answers and marks are kept in the same storage as the history, the one that `kiblet.store` names. | **you** |
+| A question of a project does not read what cannot concern it, so the time that it takes does not grow with what other projects have. For requests and drift reports it reads only its own. Rows of all projects in one file can still cost a little: with SQLite we measured less than 1 ms, for a project with 1,000 requests of its own. | **you** |
+| A list of requests does not read their long texts, and a page of drift reports only what it gives. | **you** |
+| Entries about records, states, answers, marks, requests, withdrawals and drift reports are kept in the same storage as the history, the one that `kiblet.store` names. | **you** |
 | When `change` has returned, the change survives a killed process and a power cut. A store that cannot promise this says so. | **you** |
 | If storage fails, the caller gets `StoreFailed` and nothing was stored, even if the function caught the failure and went on; every later use of the view in that call throws `StoreFailed` too. Only if the store cannot tell, `outcomeUnknown()` is true; then it refuses every later call with `StoreFailed` until it is opened again. | **you** |
 | If two servers can reach the same storage, `open` refuses the second, or the port's promises hold across both. | **you** |
@@ -308,11 +331,26 @@ If the storage does not answer within 3 seconds, the server starts all the same.
 
 To upgrade an adapter, stop the server, **empty the folder first** (`rm adapters/*.jar`), then copy the new jars in. Old and new versions of a library side by side get mixed. A new Kiblet needs a new build of the adapter.
 
-The meaning of `proposedByAsker` and `firstProposedByAsker` has changed: for a public project they are true only for what was proposed after it became public. An older adapter still builds and runs, but shows agents what was proposed before. So change it, and run the shared tests again.
+The meaning of `proposedByAsker` and `firstProposedByAsker` has changed: for a public project they are true only for what was proposed after it became public. An older adapter can still show agents what was proposed before. So change it, and run the shared tests again.
+
+For requests for an exception and drift reports, the port has ten new methods. An adapter without them does not build, and an old build of it starts, but `get_rules` fails. Add them:
+
+- `ProjectView.exceptions`: the requests of the project that asks, since it last became public
+- `ProjectView.texts`: the long texts of one of them
+- `ProjectView.hasDrift`: whether it has sent this drift report before
+- `ProjectChanges.ask`: stores a request
+- `ProjectChanges.drift`: stores a drift report
+- `OwnerView.exceptions`: the requests of all projects
+- `OwnerView.texts`: the long texts of any request
+- `OwnerView.drift`: one page of drift reports
+- `OwnerChanges.answer` (a new one beside the answer to a question): the yes or no to a request
+- `OwnerChanges.withdraw`: takes a yes back
+
+Their comments say what they must do, and [`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) in the example shows one way. Then run [the shared tests](#the-shared-tests), with `ExceptionsContract` among them.
 
 ### What the setting covers
 
-`kiblet.store` covers the rules, their history, what Kiblet noticed in the records of sources with the answers and marks, and whatever else Kiblet keeps through the storage port. **A change of it moves no data:** the server then shows what is in the other storage. Your old data stays where it was.
+`kiblet.store` covers the rules, their history, what Kiblet noticed in the records of sources with the answers and marks, requests for an exception, drift reports, and whatever else Kiblet keeps through the storage port. **A change of it moves no data:** the server then shows what is in the other storage. Your old data stays where it was.
 
 The owner account, the sign-ins and the keys of agents are not kept through the storage port. With every adapter they are in the access file, a file of its own that is not in a backup. It is beside the file that `kiblet.database` names (by default `kiblet-access.db` in the folder where you start the server), also when an adapter does not use that database. So that folder must exist and be writable, or `kiblet.access-file` must name another place. See [Who may use Kiblet](access.md#the-access-file).
 

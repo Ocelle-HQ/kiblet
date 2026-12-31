@@ -80,9 +80,11 @@ public abstract class RandomHistories {
     private static final long FIXED_SEED = 1;
     private static final int FIXED_HISTORIES = 150;
 
-    /** Refusals about records of sources. No history of rules can reach them. */
+    /** Refusals about records of sources and about exceptions. No history of rules can reach them. */
     private static final Set<String> NOT_BY_RULES = Set.of("refused UnknownReport", "refused UnknownSource",
-            "refused UnknownQuestion", "refused RecordChanged", "refused QuestionAnswered");
+            "refused UnknownQuestion", "refused RecordChanged", "refused QuestionAnswered",
+            "refused UnknownExceptionRequest", "refused ExceptionAnswered", "refused ExceptionEnded",
+            "refused ExceptionNotApproved", "refused TooManyWaiting");
     /** Their texts would make every history slow. The tests of the core have them. */
     private static final Set<String> TOO_BIG = Set.of("refused ProposalTooLong", "refused TooMuchNotApproved");
 

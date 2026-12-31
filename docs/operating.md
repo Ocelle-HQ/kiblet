@@ -4,7 +4,7 @@ This page tells you where Kiblet keeps its data, how to make a backup and bring 
 
 You need Java 25 and the file `kiblet-server.jar`. `./gradlew verify` builds it into `kiblet-server/build/libs/`. Run the commands on this page as the same user that runs the server: nobody else can read Kiblet's files.
 
-You can run Kiblet, sign in, make projects and keys, back it up and restore it. It can follow your decision records: see [Sources](sources.md). [Agents](agents.md) can ask for approved rules and propose new ones. You approve rules [by hand](access.md#approve-a-rule-by-hand) or with [an app of the owner](approving-app.md).
+You can run Kiblet, sign in, make projects and keys, back it up and restore it. It can follow your decision records: see [Sources](sources.md). [Agents](agents.md) can ask for approved rules, propose new ones, report work that breaks a rule and ask for an exception. You approve rules [by hand](access.md#approve-a-rule-by-hand) or with [an app of the owner](approving-app.md), and you answer requests for an exception [the same way](access.md#answer-a-request-for-an-exception-by-hand).
 
 ## Where the data is
 
@@ -83,7 +83,31 @@ Know this about backups:
 - A backup on the same disk as the database is lost together with it. Copy backups to another place.
 - A slow backup folder can hold up changes. After about 10 seconds a change is refused as busy, and nothing of it is stored. Back up to a fast local disk and copy the file afterwards.
 - A backup that was killed can leave files named `kiblet-backup-*.tmp`, `kiblet-backup-*.tmp-journal` and `kiblet-backup-*.gz.tmp`. Only you can read them. They are never in the way, and you can delete them when no backup is running.
-- Before you use a newer Kiblet, make a backup with the Kiblet you have now. The newer one changes the layout of the database at its first start, and the older one cannot use it afterwards.
+- Before you use a newer Kiblet, make a backup with the Kiblet you have now. See [Upgrade](#upgrade).
+
+## Upgrade
+
+A newer Kiblet can change the layout of the database at its first start. The older one cannot use it afterwards. So keep the old `kiblet-server.jar`, and do this before the first start of the new one:
+
+1. Keep a copy of the jar you have now, and make a backup with it. This also works while the server runs.
+
+```bash
+mkdir -p old && cp kiblet-server.jar old/
+mkdir -p backups
+java -jar kiblet-server.jar backup kiblet.db backups/before-upgrade.kiblet.gz
+```
+
+2. Stop the server, put the new jar in place of the old one, and start it.
+
+To go back to the older Kiblet, restore that backup with the old jar, here `old/kiblet-server.jar`. Stop the server, and move the files of the newer database away first:
+
+```bash
+mkdir newer &&
+mv kiblet.db* newer/
+java -jar old/kiblet-server.jar restore backups/before-upgrade.kiblet.gz kiblet.db
+```
+
+Then start the old jar. **Everything after the backup is lost**, as with any [restore](#restore). The access file stays as it is.
 
 ## Restore
 
@@ -94,6 +118,7 @@ A restore brings a backup back. It works only where there is no database, so it 
 - Rules that you withdrew or replaced are in force again. If they were allowed in public projects, they are again.
 - A project that you made public is private again. It then gets all its rules and their sources, also those that you never allowed in public.
 - A project that you made private is public again.
+- A yes to an [exception](approving-app.md#requests-for-an-exception) that was taken back, or that had ended, after the backup can count again. A request that you answered after the backup waits again. Requests and drift reports stored after the backup are gone.
 - What Kiblet noticed in your [sources](sources.md) since the backup is gone, with the answers to questions and the marks "dealt with". A restored Kiblet reports again what it had noticed after the backup.
 
 A restore does not change the access file: the password, the sign-ins and the keys stay as they are now. **After a restore, look through the [keys](access.md#a-key) of each project.** Never put back an old access file.
@@ -133,7 +158,7 @@ This moves every file whose name starts with `kiblet.db`: the database and the f
 java -jar kiblet-server.jar restore backups/kiblet-monday.kiblet.gz kiblet.db
 ```
 
-4. Only when the command said `Restored`: start the server and check the rules, the public permissions, and which projects are public.
+4. Only when the command said `Restored`: start the server and check the rules, the exceptions, the public permissions, and which projects are public.
 
 A restore that is cut off leaves no database, and you can run it again. In one case it leaves the complete database and still reports a failure; the next try then says that the database is in the way. The database is ready: start the server with it.
 
@@ -158,7 +183,9 @@ Look at these points before you make a project public. Its agents can still see 
 - That a person said yes to a proposal without allowing it in public. If the project never got a version of that rule, the list still says "waiting", but the agent can no longer propose a new version of that rule.
 - The number of a version. It shows that a rule had other versions.
 - That only a person can write a new version of a rule. This can show that an earlier version was for another project or for all.
-- That the limit of a key also counts what it proposed before.
+- That the [limits](agents.md#limits) of a key also count what it did before: proposals, drift reports and requests for an exception. At the limit for requests, and at that for proposals, the answer gives the time when the next is possible. It tells when the oldest counted one was stored, also if that was before the project became public.
+
+So before you make a project public, withdraw its keys and make [new ones](access.md#a-new-key-when-a-project-becomes-public). Drift reports and requests from before are not there for its agents, also not if the project becomes private again. You keep them, and you can see them, but a request from before can no longer be answered or taken back.
 
 What an agent has read before stays with it.
 
@@ -183,7 +210,9 @@ Proposals for all projects make each call of every project a little slower, also
 
 So what one project has stored and is not approved is [limited](agents.md#limits) to 5,000,000 characters, which is 125 of the longest. That is up to 10 MB of the server's memory for each such project. We filled ten projects with text that is not in Latin letters: a server with 256 MB of memory (`-Xmx256m`) started in 5 seconds, and each call took about 2 seconds, or up to 18 when eight came at once. That took most of its memory, so with more such projects give it more. Your approving app waits too: one new rule took about 2 seconds, and up to 24 when eight came at once. With 14 and with 18 such projects it still answered eight calls at once, in up to 27 seconds, but had nothing to spare: in one run before, with 18, it ran out of memory and stopped. The database was intact. Thousands of long approved rules need more memory too: with 3,000 rules of 9,000 characters, eight calls at once were too many. The limit does not count approved rules or what the owner proposes, and it is for each project, not for the whole server. A project that you make public starts again at nothing.
 
-A key has a [limit](agents.md#limits) for proposals. Kiblet counts with the clock of the computer. If a key is at its limit and you then set the clock far back, the key stays there until the time that the refusal names, or until you restart Kiblet.
+Drift reports and requests for an exception are kept for good, and Kiblet cannot remove them yet. A project can have 20 requests that wait. We filled ten projects with proposals as above, and gave each 20 waiting and 1,000 answered requests and 10,000 drift reports, beside 3,000 approved rules: a server with `-Xmx256m` started in 5 seconds and answered each question, one at a time.
+
+A key has [limits](agents.md#limits) for proposals, drift reports and requests. Kiblet counts with the clock of the computer. If a key is at its limit and you then set the clock far back, the key stays there until the time that the refusal names, or until you restart Kiblet.
 
 ## Is Kiblet well?
 
@@ -194,6 +223,8 @@ curl http://127.0.0.1:8080/actuator/health
 If Kiblet has a [certificate of its own](access.md#your-own-computer-with-agents-on-it), add `--cacert /opt/kiblet/kiblet.crt` and write `https`. The answer is `{"status":"UP"}`, or `503` with `{"status":"DOWN"}`. `UP` means that the database (or the storage of your adapter) and the access file answered a short question. Kiblet asks them at most once in 10 seconds. If they take more than 3 seconds, for example while a large [source](sources.md) is compared, you get the last answer; after a minute it is `DOWN`. Right after a start there is no last answer yet: then it is `DOWN` until the first one, and the log says `have not answered in 3 seconds`. The log says why it is `DOWN`, in a line that starts with `Health is DOWN:`.
 
 **Health does not find all damage, and it is no replacement for backups.**
+
+The log line `The MCP library answered with the error -32601` is no fault: an agent tool asked for something that Kiblet does not offer. Some do so each time they connect, and then go on.
 
 A request can also answer `503` with `"code":"storage-failed"`: the database or the access file failed, and the log has the cause. If it does not go away, start the server again.
 

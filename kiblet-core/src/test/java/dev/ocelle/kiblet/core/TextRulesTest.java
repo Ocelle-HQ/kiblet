@@ -6,10 +6,15 @@ import static dev.ocelle.kiblet.core.Reason.Field.KINDS;
 import static dev.ocelle.kiblet.core.Reason.Field.LINKS;
 import static dev.ocelle.kiblet.core.Reason.Field.PART;
 import static dev.ocelle.kiblet.core.Reason.Field.PATHS;
+import static dev.ocelle.kiblet.core.Reason.Field.PLACE;
 import static dev.ocelle.kiblet.core.Reason.Field.PROJECT_NAME;
 import static dev.ocelle.kiblet.core.Reason.Field.REASON;
+import static dev.ocelle.kiblet.core.Reason.Field.REFUTATION;
+import static dev.ocelle.kiblet.core.Reason.Field.SIDE_EFFECTS;
 import static dev.ocelle.kiblet.core.Reason.Field.SOURCE;
 import static dev.ocelle.kiblet.core.Reason.Field.TEXT;
+import static dev.ocelle.kiblet.core.Reason.Field.WORK;
+import static dev.ocelle.kiblet.core.Reason.Field.WRONG;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -32,9 +37,9 @@ class TextRulesTest {
     private static final VersionId VERSION = new VersionId(new UUID(0, 1));
 
     @ParameterizedTest
-    @ValueSource(ints = {0x00, 0x08, 0x0B, 0x0C, 0x1F, 0x7F, 0x85, 0x9F, 0x2028, 0x2029, 0xFFF9, 0xFFFA, 0xFFFB,
-            0xD800, 0xDFFF, 0x00AD, 0x180E, 0x200B, 0x202E, 0x3164, 0xFEFF, 0xE0001, 0x13430, 0x1343F, 0xFFFE, 0xFFFF,
-            0xFDD0, 0xFDEF, 0x1FFFE, 0x1FFFF, 0x10FFFE, 0x10FFFF})
+    @ValueSource(ints = {0x00, 0x08, 0x0B, 0x0C, 0x1C, 0x1D, 0x1E, 0x1F, 0x7F, 0x85, 0x9F, 0x2028, 0x2029,
+            0xFFF9, 0xFFFA, 0xFFFB, 0xD800, 0xDFFF, 0x00AD, 0x180E, 0x200B, 0x202E, 0x3164, 0xFEFF, 0xE0001, 0x13430,
+            0x1343F, 0xFFFE, 0xFFFF, 0xFDD0, 0xFDEF, 0x1FFFE, 0x1FFFF, 0x10FFFE, 0x10FFFF})
     void refusesACharacterThatAPersonCannotSee(int codePoint) {
         var text = "ab" + Character.toString(codePoint) + "c";
 
@@ -414,6 +419,102 @@ class TextRulesTest {
         assertDoesNotThrow(() -> TextRules.check(new Identity("Ada Example", Identity.Kind.PERSON)));
         assertEquals(new Reason.BadCharacter(IDENTITY_NAME, 4, 0x202E),
                 refusal(() -> TextRules.check(new Identity("Ada\u202E", Identity.Kind.PERSON))));
+    }
+
+    // Drift reports and requests
+
+    private static final RequestTexts TEXTS = new RequestTexts("a", "b", Optional.of("c"));
+
+    private static DriftReport report(String work, String place, String wrong) {
+        return new DriftReport(VERSION, new Case(work, place), wrong);
+    }
+
+    private static Reason refusal(DriftReport report) {
+        var reason = refusal(() -> TextRules.check(report));
+        assertEquals(reason, refusal(() -> TextRules.check(report, TEXTS)));
+        return reason;
+    }
+
+    private static Reason refusal(String reason, String sideEffects, String refutation) {
+        return refusal(() -> TextRules.check(report("a", "b", "c"),
+                new RequestTexts(reason, sideEffects, Optional.of(refutation))));
+    }
+
+    @Test
+    void everyTextOfAReportAndARequestHasItsLength() {
+        var work = "\uD83D\uDE00".repeat(200);
+        var place = "\uD83D\uDE00".repeat(500);
+        var text = "\uD83D\uDE00".repeat(2_000);
+
+        assertDoesNotThrow(() -> TextRules.check(report(work, place, place)));
+        assertDoesNotThrow(() -> TextRules.check(report(work, place, place),
+                new RequestTexts(text, text, Optional.of(text))));
+        assertEquals(new Reason.TooLong(WORK, 200), refusal(report(work + "a", "b", "c")));
+        assertEquals(new Reason.TooLong(PLACE, 500), refusal(report("a", place + "a", "c")));
+        assertEquals(new Reason.TooLong(WRONG, 500), refusal(report("a", "b", place + "a")));
+        assertEquals(new Reason.TooLong(REASON, 2_000), refusal(text + "a", "b", "c"));
+        assertEquals(new Reason.TooLong(SIDE_EFFECTS, 2_000), refusal("a", text + "a", "c"));
+        assertEquals(new Reason.TooLong(REFUTATION, 2_000), refusal("a", "b", text + "a"));
+    }
+
+    /** Issue 9, criterion 5. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "\t", "\u00A0", "\u2800", "\u200D"})
+    void refusesABlankTextInAReportAndARequest(String blank) {
+        assertEquals(new Reason.Blank(WORK), refusal(report(blank, "b", "c")));
+        assertEquals(new Reason.Blank(PLACE), refusal(report("a", blank, "c")));
+        for (var text : List.of(blank, blank + "\r\n")) {
+            assertEquals(new Reason.Blank(WRONG), refusal(report("a", "b", text)));
+            assertEquals(new Reason.Blank(REASON), refusal(text, "b", "c"));
+            assertEquals(new Reason.Blank(SIDE_EFFECTS), refusal("a", text, "c"));
+            assertEquals(new Reason.Blank(REFUTATION), refusal("a", "b", text));
+        }
+        assertDoesNotThrow(() -> TextRules.check(report("a", "b", "c"),
+                new RequestTexts("a", "b", Optional.empty())));
+    }
+
+    /** Also the separators U+001C to U+001E, which some programs take for the end of a line. */
+    @ParameterizedTest
+    @ValueSource(ints = {'\n', '\r', 0x0B, 0x0C, 0x1C, 0x1D, 0x1E, 0x85, 0x2028, 0x2029})
+    void workAndPlaceAreOneLine(int codePoint) {
+        var end = Character.toString(codePoint);
+
+        for (var text : List.of("ab" + end + "c", "ab" + end)) {
+            assertEquals(new Reason.BadCharacter(WORK, 3, codePoint), refusal(report(text, "b", "c")));
+            assertEquals(new Reason.BadCharacter(PLACE, 3, codePoint), refusal(report("a", text, "c")));
+        }
+        assertEquals(new Reason.BadCharacter(WORK, 1, codePoint), refusal(report(end + "a", "b", "c")));
+    }
+
+    @Test
+    void theOtherTextsCanHaveLinesButNoOtherLineEnd() {
+        var lines = "a\nb\r\nc\n";
+        assertDoesNotThrow(() -> TextRules.check(report("a", "b", lines),
+                new RequestTexts(lines, lines, Optional.of(lines))));
+        assertEquals(new Reason.BadCharacter(WORK, 2, '\r'), refusal(report("a\r\nb", "b", "c")));
+
+        for (int codePoint : new int[] {'\r', 0x0B, 0x0C, 0x1C, 0x1D, 0x1E, 0x85, 0x2028, 0x2029, 0x200B}) {
+            var bad = "a" + Character.toString(codePoint) + "b";
+            assertEquals(new Reason.BadCharacter(WRONG, 2, codePoint), refusal(report("a", "b", bad)));
+            assertEquals(new Reason.BadCharacter(REASON, 2, codePoint), refusal(bad, "b", "c"));
+            assertEquals(new Reason.BadCharacter(SIDE_EFFECTS, 2, codePoint), refusal("a", bad, "c"));
+            assertEquals(new Reason.BadCharacter(REFUTATION, 2, codePoint), refusal("a", "b", bad));
+        }
+    }
+
+    @Test
+    void goesThroughTheTextsOfARequestInTheOrderOfTheFields() {
+        var blank = Optional.of(" ");
+        assertEquals(new Reason.Blank(REASON), refusal(() ->
+                TextRules.check(report(" ", " ", " "), new RequestTexts(" ", " ", blank))));
+        assertEquals(new Reason.Blank(WORK), refusal(() ->
+                TextRules.check(report(" ", " ", " "), new RequestTexts("a", " ", blank))));
+        assertEquals(new Reason.Blank(PLACE), refusal(() ->
+                TextRules.check(report("a", " ", " "), new RequestTexts("a", " ", blank))));
+        assertEquals(new Reason.Blank(WRONG), refusal(() ->
+                TextRules.check(report("a", "b", " "), new RequestTexts("a", " ", blank))));
+        assertEquals(new Reason.Blank(SIDE_EFFECTS), refusal(() ->
+                TextRules.check(report("a", "b", "c"), new RequestTexts("a", " ", blank))));
     }
 
     private static Content content(String text) {

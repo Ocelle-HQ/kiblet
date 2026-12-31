@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Answer;
+import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reason;
@@ -115,6 +116,15 @@ class ProblemsTest extends RealPort {
         expected.put(new Reason.VersionExists(version), List.of(409, "version-exists", Map.of()));
         expected.put(new Reason.NeedsSeparateYes(), List.of(409, "needs-separate-yes", Map.of()));
 
+        var request = new ExceptionId(new UUID(0, 1));
+        expected.put(new Reason.UnknownExceptionRequest(request), List.of(404, "unknown-exception-request", Map.of()));
+        expected.put(new Reason.ExceptionAnswered(new Answer(true, OWNER, NOW), true), List.of(409,
+                "exception-answered", Map.of("yes", true, "by", "Test Owner", "at", NOW, "withdrawn", true)));
+        expected.put(new Reason.ExceptionEnded(request), List.of(409, "exception-ended", Map.of()));
+        expected.put(new Reason.ExceptionNotApproved(request), List.of(409, "exception-not-approved", Map.of()));
+        // Only a project is refused for this, never the owner.
+        expected.put(new Reason.TooManyWaiting(20), List.of(422, "too-many-waiting", Map.of()));
+
         expected.forEach((reason, answer) -> {
             var problem = Problem.of(reason);
             assertEquals(answer, List.of(problem.status().value(), problem.getMessage(), problem.data()));
@@ -141,6 +151,8 @@ class ProblemsTest extends RealPort {
         assertEquals(content("Not Found", 404, "unknown-version", Map.of()), Problem.unknownVersion().content());
         assertEquals(content("Not Found", 404, "unknown-question", Map.of()), Problem.unknownQuestion().content());
         assertEquals(content("Not Found", 404, "unknown-report", Map.of()), Problem.unknownReport().content());
+        assertEquals(content("Not Found", 404, "unknown-exception-request", Map.of()),
+                Problem.unknownExceptionRequest().content());
         assertEquals(content("Unprocessable Content", 422, "too-many", Map.of("field", "versions", "limit", 100)),
                 Problem.tooMany("versions", 100).content());
         assertEquals(content("Unprocessable Content", 422, "too-long", Map.of("field", "app", "limit", 100)),

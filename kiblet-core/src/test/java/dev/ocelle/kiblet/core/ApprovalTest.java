@@ -378,6 +378,31 @@ class ApprovalTest {
                 public void answer(Instant at, SourceKey source, Noticed now, boolean yes) {
                     changes.answer(at, source, now, yes);
                 }
+
+                @Override
+                public List<ExceptionRequest> exceptions() {
+                    return changes.exceptions();
+                }
+
+                @Override
+                public Optional<RequestTexts> texts(ExceptionId request) {
+                    return changes.texts(request);
+                }
+
+                @Override
+                public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+                    return changes.drift(project, before, most);
+                }
+
+                @Override
+                public void answer(Instant at, ExceptionId request, boolean yes) {
+                    changes.answer(at, request, yes);
+                }
+
+                @Override
+                public void withdraw(Instant at, ExceptionId request) {
+                    changes.withdraw(at, request);
+                }
             }));
         }
 

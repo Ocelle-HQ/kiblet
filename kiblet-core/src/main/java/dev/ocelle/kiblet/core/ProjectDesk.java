@@ -6,31 +6,39 @@ import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.Store;
+import java.time.Instant;
 import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * What can be asked and proposed for one project. Made by {@link Kiblet#forProject}.
+ * What can be asked, proposed and reported for one project. Made by {@link Kiblet#forProject}.
  *
- * <p>Something hidden is refused exactly as something that does not exist. No answer or refusal tells anything
- * about another project or about a rule that this project does not get, with these exceptions. The number of a
- * version shows that its rule had others. {@code NewVersionsFromOwner} can show that one of them applied elsewhere,
- * never where. A rule that was first proposed for this project becomes unknown to it once a version was in force
- * and the project does not get the rule, which differs from a rule that still waits. Its own proposal has ended when
- * the rule got a newer version or a yes, also one that it does not get. In a public project, a {@link Limit} also counts what
- * was proposed before, and a report that was dealt with before stays so. And the time of a reply grows
- * with what the store reads for it. That includes rules for all projects that this project does not get, and every
- * version of a rule that has one for this project or for all projects. It does not include other rules. In the same
- * way it includes the last reports of sources for this project or for all projects, also those that it cannot list,
- * and of no other source. A reply can also wait while the store does other work, such as the reading of a large
- * source of another project. That shows that Kiblet is busy, not for whom.
+ * <p>Something hidden is refused exactly as something that does not exist. No answer or refusal tells anything about
+ * another project or about a rule that this project does not get, with these exceptions. The number of a version shows
+ * that its rule had others. {@code NewVersionsFromOwner} can show that one of them applied elsewhere, never where. A
+ * rule that was first proposed for this project becomes unknown to it once a version was in force and the project does
+ * not get the rule, which differs from a rule that still waits. Its own proposal has ended when the rule got a newer
+ * version or a yes, also one that it does not get. In a public project, one with a yes that is hidden from it still
+ * waits instead, also after a newer version that it does not get; without that yes it would have ended. In a public
+ * project, a {@link Limit} also counts what was proposed before, and so do the limits of a key for drift reports and
+ * requests; and a report that was dealt with before stays so. And the time of a reply grows with what the store reads
+ * for it. That includes rules for all projects that this project does not get, and every version of a rule that has
+ * one for this project or for all projects. It does not include other rules. In the same way it includes the last
+ * reports of sources for this project or for all projects, also those that it cannot list, and of no other source, and
+ * of drift reports and requests for an exception only its own. Where the store keeps the rows of all projects in one
+ * file, a reply can still take a little longer if others stored much in between, and the count for the limits of a key
+ * looks at those of all keys. A reply can also wait while the store does other work, such as the reading of a large
+ * source of another project. All this shows that Kiblet is or was busy, not for whom.
  *
  * <p>The checks and replies are in the contract {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}. The
  * tables and rows that tests of this class name are in it.
@@ -40,7 +48,11 @@ import java.util.function.Supplier;
  *
  * <p>A project that becomes public starts afresh. What was proposed for it before counts here as proposed by somebody
  * else, until it is private again: it may not name it, and no answer or refusal confirms it. Wherever these comments
- * say that something was proposed for a project, they mean this.
+ * say that something was proposed for a project, they mean this. Drift reports and requests for an exception from
+ * before it last became public are not there for it at all, also when it is private again.
+ *
+ * <p>What a drift report is answered and when a request is stored is in the contract
+ * {@code kitty-specs/kiblet-exceptions-01MB3P6E/contracts/core.md}. Nobody can answer a request here.
  *
  * <p>Every method refuses with {@code UnknownProject} if this project does not exist. Each proposal checks and
  * writes in one transaction. It adds exactly one entry to the history, or leaves everything as it was: if the same
@@ -99,7 +111,7 @@ public final class ProjectDesk {
     /**
      * Those of {@link #rules} that apply to the kinds of work and files of this work, in the same order. In doubt a
      * rule is given. The contract is {@code kitty-specs/kiblet-agents-01MB0V5J/contracts/choosing.md}. The store is
-     * asked once, and the rules are picked after that.
+     * asked once, and the rules are picked after that. Each rule comes with its exceptions that count now.
      *
      * @throws Refused {@code UnknownProject}
      */
@@ -107,9 +119,10 @@ public final class ProjectDesk {
         Objects.requireNonNull(work, "work");
         var gets = store.ask(asker, view -> {
             var project = existing(view);
-            return new Gets(project.kinds(), new Sight(project, view.rules()).given());
+            var sight = new Sight(project, view.rules());
+            return new Gets(project.kinds(), sight.given(), new Exceptions(sight, view.exceptions()).given());
         });
-        return Applying.of(work, gets.kinds(), gets.rules());
+        return Applying.of(work, gets.kinds(), gets.rules()).with(gets.exceptions());
     }
 
     /**
@@ -251,22 +264,111 @@ public final class ProjectDesk {
      */
     public void dealtWith(EntryId report) {
         store.change(asker, changes -> {
-            records.dealtWith(existing(changes), changes, clock.instant().truncatedTo(ChronoUnit.MILLIS), by, report);
+            records.dealtWith(existing(changes), changes, now(), by, report);
             return null;
         });
     }
 
+    /**
+     * Tells of one break of a rule and gets what follows from it. The report is stored if the project gets this
+     * version, and once: the same version, case and words again are a repeat, whoever of the project sends them. The
+     * answer is the same whether it is stored or not. Nothing is added to the history.
+     *
+     * @param wrong the break; it is only stored, and never changes what the answer shows
+     * @param mayStore asked just before storing, so never for a repeat or a version that the project does not get
+     * @throws Refused text and limits, in the order of {@link Reason.Field}; {@code UnknownProject}
+     */
+    public DriftAnswer reportDrift(VersionId version, Case about, String wrong, Predicate<Identity> mayStore) {
+        Objects.requireNonNull(mayStore, "mayStore");
+        var report = new DriftReport(version, about, wrong);
+        TextRules.check(report);
+        return store.change(asker, changes -> {
+            var exceptions = exceptions(changes);
+            return exceptions.notGiven(version)
+                    .orElseGet(() -> exceptions.inForce(report, stored(changes, report, mayStore)));
+        });
+    }
+
+    private DriftAnswer.Stored stored(ProjectChanges changes, DriftReport report, Predicate<Identity> mayStore) {
+        var digest = Exceptions.digest(report);
+        if (changes.hasDrift(digest)) {
+            return DriftAnswer.Stored.ALREADY;
+        }
+        if (!mayStore.test(by)) {
+            return DriftAnswer.Stored.NOT_LIMIT;
+        }
+        changes.drift(now(), by, report, digest);
+        return DriftAnswer.Stored.NEW;
+    }
+
+    /**
+     * Asks the owner for an exception for one break of a version that the project gets, in one case. It is stored
+     * unless the answer says something else. Nothing is added to the history.
+     *
+     * @param wrong the one break; a yes covers only that
+     * @param limit asked just before storing, so never for anything else; what it throws reaches the caller as it is
+     * @throws Refused text and limits, in the order of {@link Reason.Field}; {@code UnknownProject};
+     *     {@code TooManyWaiting} if 20 requests of the project wait, and no other answer fits
+     */
+    public AskAnswer askException(VersionId version, Case about, String wrong, RequestTexts texts,
+            Consumer<Identity> limit) {
+        Objects.requireNonNull(limit, "limit");
+        var asked = new DriftReport(version, about, wrong);
+        TextRules.check(asked, texts);
+        return store.change(asker, changes -> {
+            var exceptions = exceptions(changes);
+            var digest = Exceptions.digest(wrong, texts);
+            return exceptions.notGiven(version).<AskAnswer>map(AskAnswer.NotGiven::new)
+                    .or(() -> exceptions.notStored(asked, digest))
+                    .orElseGet(() -> {
+                        limit.accept(by);
+                        var id = new ExceptionId(ids.get());
+                        changes.ask(now(), by, id, asked, texts, digest);
+                        return new AskAnswer.Waits(id);
+                    });
+        });
+    }
+
+    /**
+     * The newest 100 requests of this project, the newest first.
+     *
+     * @throws Refused {@code UnknownProject}
+     */
+    public List<Asked> exceptions() {
+        return store.ask(asker, view -> exceptions(view).newest());
+    }
+
+    /**
+     * One request of this project, also an older one.
+     *
+     * @throws Refused {@code UnknownProject}; {@code UnknownExceptionRequest} for every other identifier, whatever the
+     *     cause
+     */
+    public Asked.WithTexts exception(ExceptionId id) {
+        return store.ask(asker, view -> exceptions(view).find(id)
+                .flatMap(asked -> view.texts(id).map(texts -> new Asked.WithTexts(asked, texts)))
+                .orElseThrow(() -> new Refused(new Reason.UnknownExceptionRequest(id))));
+    }
+
+    private Exceptions exceptions(ProjectView view) {
+        return new Exceptions(new Sight(existing(view), view.rules()), view.exceptions());
+    }
+
     /** What one question to the store gives {@link #rulesFor}. */
-    private record Gets(Set<WorkKind> kinds, List<GivenRule> rules) {}
+    private record Gets(Set<WorkKind> kinds, List<GivenRule> rules, Map<VersionId, GivenExceptions> exceptions) {}
 
     private OwnProposal propose(BiFunction<Project, ProjectChanges, OwnProposal> decide) {
         return store.change(asker, changes -> decide.apply(existing(changes), changes));
     }
 
     private OwnProposal add(ProjectChanges changes, Sight sight, Act.Proposed act) {
-        changes.propose(clock.instant().truncatedTo(ChronoUnit.MILLIS), by, act);
+        changes.propose(now(), by, act);
         return new OwnProposal(act.rule(), act.version(), act.number(), sight.withoutHiddenLinks(act.content()),
                 ProposalState.WAITING, true);
+    }
+
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MILLIS);
     }
 
     private static Proposal withoutState(OwnProposal own) {

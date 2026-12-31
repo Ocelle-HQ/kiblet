@@ -9,6 +9,10 @@ import java.util.stream.Stream;
 public final class TextRules {
 
     private static final int MAX_CHARACTERS = 10_000;
+    private static final int MAX_WORK_CHARACTERS = 200;
+    private static final int MAX_PLACE_CHARACTERS = 500;
+    private static final int MAX_WRONG_CHARACTERS = 500;
+    private static final int MAX_CHARACTERS_OF_A_REQUEST = 2_000;
     private static final int MAX_ENTRIES = 50;
     /** So that an app can send a whole content back in one request of 262,144 bytes: JSON needs up to 6 for a char. */
     private static final int MAX_CHARS_IN_ALL = 40_000;
@@ -59,6 +63,21 @@ public final class TextRules {
         text(Field.IDENTITY_NAME, identity.name());
     }
 
+    static void check(DriftReport report) {
+        line(Field.WORK, report.about().work(), MAX_WORK_CHARACTERS);
+        line(Field.PLACE, report.about().place(), MAX_PLACE_CHARACTERS);
+        text(Field.WRONG, report.wrong(), MAX_WRONG_CHARACTERS);
+    }
+
+    /** All texts of a request, in the order of {@link Field}. */
+    static void check(DriftReport about, RequestTexts texts) {
+        text(Field.REASON, texts.reason(), MAX_CHARACTERS_OF_A_REQUEST);
+        check(about);
+        text(Field.SIDE_EFFECTS, texts.sideEffects(), MAX_CHARACTERS_OF_A_REQUEST);
+        texts.refutation().ifPresent(refutation ->
+                text(Field.REFUTATION, refutation, MAX_CHARACTERS_OF_A_REQUEST));
+    }
+
     static boolean isDefaultIgnorable(int codePoint) {
         return Arrays.stream(DEFAULT_IGNORABLE).anyMatch(range -> codePoint >= range[0] && codePoint <= range[1]);
     }
@@ -81,18 +100,31 @@ public final class TextRules {
         }
     }
 
-    /** Length, then characters, then blank: a person sees nothing in it, not only no letters. */
     private static void text(Field field, String text) {
-        if (text.codePointCount(0, text.length()) > MAX_CHARACTERS) {
-            throw new Refused(new Reason.TooLong(field, MAX_CHARACTERS));
+        text(field, text, MAX_CHARACTERS);
+    }
+
+    private static void text(Field field, String text, int limit) {
+        check(field, text, limit, false);
+    }
+
+    /** As a text, but without a line end. */
+    private static void line(Field field, String text, int limit) {
+        check(field, text, limit, true);
+    }
+
+    /** Length, then characters, then blank: a person sees nothing in it, not only no letters. */
+    private static void check(Field field, String text, int limit, boolean isOneLine) {
+        if (text.codePointCount(0, text.length()) > limit) {
+            throw new Refused(new Reason.TooLong(field, limit));
         }
-        characters(field, text);
+        characters(field, text, isOneLine);
         if (text.codePoints().allMatch(TextRules::isInvisible)) {
             throw new Refused(new Reason.Blank(field));
         }
     }
 
-    private static void characters(Field field, String text) {
+    private static void characters(Field field, String text, boolean isOneLine) {
         var position = 1;
         var invisibleInARow = 0;
         for (var index = 0; index < text.length(); position++) {
@@ -104,8 +136,9 @@ public final class TextRules {
                 // What draws nothing does not end the row: a person does not see what stands around it either.
                 invisibleInARow = 0;
             }
-            // A carriage return is accepted only as part of a line end.
-            var isBad = isRefused(codePoint) && !(codePoint == '\r' && text.startsWith("\n", index));
+            // A carriage return is accepted only as part of a line end. All other line ends are refused everywhere.
+            var isLineEnd = codePoint == '\n' || codePoint == '\r' && text.startsWith("\n", index);
+            var isBad = isLineEnd ? isOneLine : isRefused(codePoint);
             if (isBad || invisibleInARow > MAX_INVISIBLE_IN_A_ROW) {
                 throw new Refused(new Reason.BadCharacter(field, position, codePoint));
             }

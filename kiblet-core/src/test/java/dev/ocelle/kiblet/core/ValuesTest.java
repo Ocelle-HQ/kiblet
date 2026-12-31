@@ -156,6 +156,8 @@ class ValuesTest {
                 () -> new Reason.NotNewest(null), () -> new Reason.UnknownReport(null),
                 () -> new Reason.UnknownSource(null), () -> new Reason.UnknownQuestion(null),
                 () -> new Reason.QuestionAnswered(null), () -> new Reason.VersionExists(null),
+                () -> new Reason.UnknownExceptionRequest(null), () -> new Reason.ExceptionAnswered(null, false),
+                () -> new Reason.ExceptionEnded(null), () -> new Reason.ExceptionNotApproved(null),
                 () -> new Look(null, version, Optional.empty(), List.of(), List.of(), List.of()),
                 () -> new Look(RULE, null, Optional.empty(), List.of(), List.of(), List.of()),
                 () -> new Look(RULE, version, null, List.of(), List.of(), List.of()),
@@ -165,6 +167,35 @@ class ValuesTest {
                 () -> new Look.Named(null, version), () -> new Look.Named(RULE, null),
                 () -> new Preview(null, given, List.of()), () -> new Preview(Set.of(), null, List.of()),
                 () -> new Preview(Set.of(), given, null), () -> new Preview.LeftOut(null, true));
+    }
+
+    @Test
+    void nothingMayBeMissingInAnAnswerAboutAnException() {
+        var request = new ExceptionRequest(new ExceptionId(new UUID(0, 4)), DEMO, VERSION, new Case("a", "b"), "c",
+                PERSON, AT, "d", Optional.empty(), Optional.empty(), false);
+        var asked = new Asked(request, RequestState.WAITING);
+        var texts = new RequestTexts("a", "b", Optional.empty());
+        var version = new Version(VERSION, 1, content(null, Set.of(), Set.of(), List.of()), PERSON, AT,
+                Optional.empty(), State.IN_FORCE, Optional.empty(), Optional.empty());
+
+        assertMissing(() -> new Asked(null, RequestState.WAITING), () -> new Asked(request, null),
+                () -> new Asked.OfRule(null, RULE), () -> new Asked.OfRule(asked, null),
+                () -> new Asked.WithTexts(null, texts), () -> new Asked.WithTexts(asked, null),
+                () -> new Asked.ForOwner(null, texts, RULE, version, List.of(), 0),
+                () -> new Asked.ForOwner(asked, null, RULE, version, List.of(), 0),
+                () -> new Asked.ForOwner(asked, texts, null, version, List.of(), 0),
+                () -> new Asked.ForOwner(asked, texts, RULE, null, List.of(), 0),
+                () -> new Asked.ForOwner(asked, texts, RULE, version, null, 0),
+                () -> new GivenExceptions(null, 0), () -> new DriftAnswer.Current(null, VERSION, 1),
+                () -> new DriftAnswer.Current(RULE, null, 1),
+                () -> new DriftAnswer.InForce(null, 0, List.of(), 0, List.of(), 0, DriftAnswer.Stored.NEW),
+                () -> new DriftAnswer.InForce(List.of(), 0, null, 0, List.of(), 0, DriftAnswer.Stored.NEW),
+                () -> new DriftAnswer.InForce(List.of(), 0, List.of(), 0, null, 0, DriftAnswer.Stored.NEW),
+                () -> new DriftAnswer.InForce(List.of(), 0, List.of(), 0, List.of(), 0, null),
+                () -> new DriftAnswer.CountedBefore(null), () -> new DriftAnswer.OwnProposal(null, Optional.empty()),
+                () -> new DriftAnswer.OwnProposal(ProposalState.WAITING, null), () -> new AskAnswer.Waits(null),
+                () -> new AskAnswer.Already(null), () -> new AskAnswer.Full(null), () -> new AskAnswer.NotGiven(null),
+                () -> new Applying(Set.of(), Optional.empty(), Optional.empty(), List.of(), null));
     }
 
     /** Table 5 of the contract: a refusal goes to a project too, so a new part needs a look first. */
@@ -184,8 +215,11 @@ class ValuesTest {
                 "ReachNotCovered(version)", "NotTheVersionInForce(inForce)", "AlreadyAnswered(answer,newest)",
                 "NotNewest(newest)", "RuleWithdrawn()", "RuleReplaced()", "AlreadyAllowed()", "UnknownReport(report)",
                 "UnknownSource(source)", "UnknownQuestion(question)", "RecordChanged()",
-                "QuestionAnswered(answer)", "VersionExists(version)", "NeedsSeparateYes()"), reasons);
-        assertEquals("[TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, PROJECT_NAME, IDENTITY_NAME]",
+                "QuestionAnswered(answer)", "VersionExists(version)", "NeedsSeparateYes()",
+                "UnknownExceptionRequest(request)", "ExceptionAnswered(answer,withdrawn)", "ExceptionEnded(request)",
+                "ExceptionNotApproved(request)", "TooManyWaiting(limit)"), reasons);
+        assertEquals("[TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, PROJECT_NAME, IDENTITY_NAME, WORK, "
+                        + "PLACE, WRONG, SIDE_EFFECTS, REFUTATION]",
                 Arrays.toString(Reason.Field.values()));
     }
 

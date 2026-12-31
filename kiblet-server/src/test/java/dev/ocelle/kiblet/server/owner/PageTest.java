@@ -9,9 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.ocelle.kiblet.server.problem.Problem;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -100,6 +103,43 @@ class PageTest {
 
         // Java copies a part of another list here, but gives a list back that holds only its own entries.
         assertSame(items, List.copyOf(items));
+    }
+
+    /** The store cuts such a list: it gets the number to stay below, and one more than a page has. */
+    @Test
+    void aListThatTheStoreCutsGoesFromTheNewest() {
+        var all = entries(1, 1, 1, 1);
+        var wanted = new ArrayList<String>();
+        BiFunction<Optional<Long>, Integer, List<Entry>> store = (before, most) -> {
+            wanted.add(before.map(String::valueOf).orElse("-") + " " + most);
+            return all.reversed().stream().filter(entry -> before.map(below -> entry.number() < below).orElse(true))
+                    .limit(most).toList();
+        };
+
+        var first = newest(store, null, "3");
+        var second = newest(store, first.next(), "3");
+
+        assertEquals(all.reversed().subList(0, 3), first.items());
+        assertEquals(all.subList(0, 1), second.items());
+        assertNull(second.next());
+        assertEquals(List.of("- 4", "1 4"), wanted);
+    }
+
+    private static Page<Entry> newest(BiFunction<Optional<Long>, Integer, List<Entry>> store, String after,
+            String limit) {
+        return Page.newestFirst("made-up list", store, Entry::number, entry -> entry.text().length(), after, limit);
+    }
+
+    @Test
+    void aListThatTheStoreCutsEndsAPageByItsTextsToo() {
+        var all = entries(1, 1_000_000);
+        BiFunction<Optional<Long>, Integer, List<Entry>> store = (before, most) -> all.reversed().stream()
+                .filter(entry -> before.map(below -> entry.number() < below).orElse(true)).limit(most).toList();
+
+        var first = newest(store, null, null);
+
+        assertEquals(all.subList(1, 2), first.items());
+        assertEquals(all.subList(0, 1), newest(store, first.next(), null).items());
     }
 
     private static String encoded(byte[] bytes) {

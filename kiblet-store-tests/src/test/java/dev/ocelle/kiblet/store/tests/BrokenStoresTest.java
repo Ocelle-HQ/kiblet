@@ -39,6 +39,15 @@ class BrokenStoresTest {
         }
     }
 
+    /** Gradle leaves this class out; see build.gradle. */
+    static class AgainstABrokenExceptionStore extends ExceptionsContract {
+
+        @Override
+        protected Supplier<Store> newPlace() {
+            return mistake.get();
+        }
+    }
+
     @Test
     void noticesAStoreThatForgetsTheHistory() {
         assertFailures(BrokenStores::forgetsTheHistory, Map.ofEntries(
@@ -205,6 +214,228 @@ class BrokenStoresTest {
         assertSourceFailures(BrokenStores::givesTheTimeOfTheNewestEntry, Map.ofEntries(
                 Map.entry("aReportHasTheTimeOfItsEntryAndAQuestionTheTimeItWasFirstAsked",
                         "the time of the report")));
+    }
+
+    @Test
+    void noticesAStoreThatKeepsHalfAChangeAboutExceptions() {
+        assertExceptionFailures(BrokenStores::keepsHalfAChange, Map.ofEntries(
+                Map.entry("aChangeThatThrowsStoresNothing",
+                        "a change that threw has stored something")));
+    }
+
+    @Test
+    void noticesAStoreThatKeepsWhatWasBeforePublic() {
+        assertExceptionFailures(BrokenStores::keepsWhatWasBeforePublic, Map.ofEntries(
+                Map.entry("whatWasStoredBeforeTheProjectBecamePublicIsNotThere",
+                        "since the project last became public"),
+                Map.entry("privateAgainBringsNothingBack",
+                        "since the project last became public"),
+                Map.entry("publicTwiceCountsFromTheSecondTime",
+                        "since the project last became public"),
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "since the project last became public")));
+    }
+
+    @Test
+    void noticesAStoreThatBringsBackWhatWasBeforeWhenPrivateAgain() {
+        assertExceptionFailures(BrokenStores::bringsBackWhatWasBeforeWhenPrivateAgain, Map.ofEntries(
+                Map.entry("privateAgainBringsNothingBack",
+                        "since the project last became public")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsFromTheFirstTimeInPublic() {
+        assertExceptionFailures(BrokenStores::countsFromTheFirstTimeInPublic, Map.ofEntries(
+                Map.entry("publicTwiceCountsFromTheSecondTime",
+                        "since the project last became public")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsFromEveryChangeOfAPublicProject() {
+        assertExceptionFailures(BrokenStores::countsFromEveryChangeOfAPublicProject, Map.ofEntries(
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "since the project last became public")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsFromTheLastTimeInPrivate() {
+        assertExceptionFailures(BrokenStores::countsFromTheLastTimeInPrivate, Map.ofEntries(
+                Map.entry("publicFromTheStartHasNoBefore",
+                        "since the project last became public"),
+                Map.entry("privateAgainBringsNothingBack",
+                        "since the project last became public")));
+    }
+
+    @Test
+    void noticesAStoreThatSaysThatNothingIsFromBefore() {
+        assertExceptionFailures(BrokenStores::saysThatNothingIsFromBefore, Map.ofEntries(
+                Map.entry("whatWasStoredBeforeTheProjectBecamePublicIsNotThere",
+                        "fromBefore() is not right"),
+                Map.entry("privateAgainBringsNothingBack",
+                        "fromBefore() is not right"),
+                Map.entry("publicTwiceCountsFromTheSecondTime",
+                        "fromBefore() is not right"),
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "fromBefore() is not right")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheRequestsOfAllProjects() {
+        assertExceptionFailures(BrokenStores::givesTheRequestsOfAllProjects, Map.ofEntries(
+                Map.entry("aProjectGetsOnlyItsOwnAlsoForARuleOfAllProjects",
+                        "a project gets another one's request"),
+                Map.entry("anAnswerAndAWithdrawalAreGivenWithWhoAndWhen",
+                        "an answer or a withdrawal is lost or at the wrong request"),
+                Map.entry("whatWasStoredBeforeTheProjectBecamePublicIsNotThere",
+                        "since the project last became public"),
+                Map.entry("privateAgainBringsNothingBack",
+                        "since the project last became public"),
+                Map.entry("publicTwiceCountsFromTheSecondTime",
+                        "since the project last became public"),
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "since the project last became public")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheTextsOfAnyRequest() {
+        assertExceptionFailures(BrokenStores::givesTheTextsOfAnyRequest, Map.ofEntries(
+                Map.entry("aProjectGetsOnlyItsOwnAlsoForARuleOfAllProjects",
+                        "texts() of a request that the project does not get"),
+                Map.entry("whatWasStoredBeforeTheProjectBecamePublicIsNotThere",
+                        "texts() of a request that the project does not get"),
+                Map.entry("privateAgainBringsNothingBack",
+                        "texts() of a request that the project does not get"),
+                Map.entry("publicTwiceCountsFromTheSecondTime",
+                        "texts() of a request that the project does not get"),
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "texts() of a request that the project does not get")));
+    }
+
+    @Test
+    void noticesAStoreThatFindsTheDriftOfAnyProject() {
+        assertExceptionFailures(() -> BrokenStores.findsDrift((asker, digest) -> digest), Map.ofEntries(
+                Map.entry("aProjectGetsOnlyItsOwnAlsoForARuleOfAllProjects",
+                        "hasDrift(b) of project apple"),
+                Map.entry("whatWasStoredBeforeTheProjectBecamePublicIsNotThere",
+                        "hasDrift(a) of project apple"),
+                Map.entry("privateAgainBringsNothingBack",
+                        "hasDrift(a) of project apple"),
+                Map.entry("publicTwiceCountsFromTheSecondTime",
+                        "hasDrift(b) of project apple"),
+                Map.entry("aChangeThatThrowsStoresNothing",
+                        "hasDrift(a) of project apple")));
+    }
+
+    @Test
+    void noticesAStoreThatFindsTheDriftFromBeforePublic() {
+        assertExceptionFailures(() -> BrokenStores.findsDrift((asker, digest) -> asker.value() + " " + digest), Map.ofEntries(
+                Map.entry("whatWasStoredBeforeTheProjectBecamePublicIsNotThere",
+                        "hasDrift(a) of project apple"),
+                Map.entry("privateAgainBringsNothingBack",
+                        "hasDrift(a) of project apple"),
+                Map.entry("publicTwiceCountsFromTheSecondTime",
+                        "hasDrift(b) of project apple"),
+                Map.entry("aChangeThatThrowsStoresNothing",
+                        "hasDrift(a) of project apple")));
+    }
+
+    @Test
+    void noticesAStoreThatOrdersByTime() {
+        assertExceptionFailures(BrokenStores::ordersByTime, Map.ofEntries(
+                Map.entry("theNewestIsTheOneStoredLastWhateverItsTimeAndId",
+                        "the order of storing decides"),
+                Map.entry("whatWasStoredBeforeTheProjectBecamePublicIsNotThere",
+                        "the owner still gets both")));
+    }
+
+    @Test
+    void noticesAStoreThatLosesAnAnswer() {
+        assertExceptionFailures(BrokenStores::losesAnAnswer, Map.ofEntries(
+                Map.entry("anAnswerAndAWithdrawalAreGivenWithWhoAndWhen",
+                        "a change does not see its own answer")));
+    }
+
+    @Test
+    void noticesAStoreThatLosesAWithdrawal() {
+        assertExceptionFailures(BrokenStores::losesAWithdrawal, Map.ofEntries(
+                Map.entry("anAnswerAndAWithdrawalAreGivenWithWhoAndWhen",
+                        "a change does not see its own withdrawal")));
+    }
+
+    @Test
+    void noticesAStoreThatHidesFromAChangeWhatItAdded() {
+        assertExceptionFailures(BrokenStores::hidesFromAChangeWhatItAdded, Map.ofEntries(
+                Map.entry("aChangeSeesWhatItHasAdded",
+                        "a change does not see its own request")));
+    }
+
+    @Test
+    void noticesAStoreThatStoresTheSameRequestOnce() {
+        assertExceptionFailures(BrokenStores::storesTheSameRequestOnce, Map.ofEntries(
+                Map.entry("everythingComesBackAsGivenAlsoAfterOpeningAgain",
+                        "exceptions() of the owner differs from what was stored")));
+    }
+
+    @Test
+    void noticesAStoreThatCutsLongTextsOfARequest() {
+        assertExceptionFailures(BrokenStores::cutsLongTextsOfARequest, Map.ofEntries(
+                Map.entry("everythingComesBackAsGivenAlsoAfterOpeningAgain",
+                        "texts() of the owner differs from what was stored")));
+    }
+
+    @Test
+    void noticesAStoreThatTakesABlankRefutationForNone() {
+        assertExceptionFailures(BrokenStores::takesABlankRefutationForNone, Map.ofEntries(
+                Map.entry("everythingComesBackAsGivenAlsoAfterOpeningAgain",
+                        "texts() of the owner differs from what was stored")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheDriftOfAllProjects() {
+        assertExceptionFailures(BrokenStores::givesTheDriftOfAllProjects, Map.ofEntries(
+                Map.entry("theOwnerReadsDriftInPages",
+                        "the reports of one project")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheFirstPageAgain() {
+        assertExceptionFailures(BrokenStores::givesTheFirstPageAgain, Map.ofEntries(
+                Map.entry("theOwnerReadsDriftInPages",
+                        "only those before the number")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesAPageThatIsTooLong() {
+        assertExceptionFailures(BrokenStores::givesAPageThatIsTooLong, Map.ofEntries(
+                Map.entry("theOwnerReadsDriftInPages",
+                        "at most so many, the newest")));
+    }
+
+    @Test
+    void noticesAStoreThatAddsAnAnswerToTheHistory() {
+        assertExceptionFailures(BrokenStores::addsAnAnswerToTheHistory, Map.ofEntries(
+                Map.entry("nothingHereAddsToTheHistoryOrChangesARule",
+                        "history() has changed")));
+    }
+
+    @Test
+    void noticesAStoreThatAnswersAQuestionAboutExceptionsFromTwoMoments() {
+        assertExceptionFailures(BrokenStores::answersFromTwoMoments, Map.ofEntries(
+                Map.entry("everythingOneQuestionOfTheOwnerReadsIsFromOneMoment",
+                        "one question of the owner read exceptions() from two moments"),
+                Map.entry("everythingOneQuestionOfAProjectReadsIsFromOneMoment",
+                        "one question of a project read exceptions() from two moments")));
+    }
+
+    @Test
+    void noticesAStoreThatAsksAnewForTheExceptionsOfTheOwner() {
+        assertExceptionFailures(BrokenStores::asksAnewForTheExceptionsOfTheOwner, Map.ofEntries(
+                Map.entry("everythingOneQuestionOfTheOwnerReadsIsFromOneMoment",
+                        "one question of the owner read exceptions() from two moments")));
+    }
+
+    private static void assertExceptionFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
+        assertFailures(AgainstABrokenExceptionStore.class, store, expected);
     }
 
     private static void assertFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {

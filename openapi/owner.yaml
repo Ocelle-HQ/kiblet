@@ -59,6 +59,15 @@ info:
     `seen: 7` is 422, not 400), but not as a password, a sign-in or a time. A name in the query that this file does
     not name is ignored too: with a misspelt filter the whole list comes. Send each name once.
 
+    The three answers to a request for an exception know no field either: they take no content, or an empty object, of
+    at most 262,144 bytes.
+
+    **Drift and exceptions.** An agent can report that work breaks a rule (a drift report), and can ask the owner to
+    allow one such break in one piece of work at one place (a request for an exception). Only the owner answers a
+    request; a report has no answer. No rule changes by either. The texts are those of an agent: show them literally,
+    as the texts of versions. An answer to a request can wait for the store as a change to a rule does, and after a
+    503 look at the request before you send it again.
+
     **Rules and versions.** A rule has versions with a number; the text of a version never changes. Agents propose
     versions, and each waits for the owner. A yes names exactly one version: there is no address that approves
     several. A version that the owner said yes to is called approved. The texts of versions and records are plain
@@ -97,6 +106,9 @@ info:
     | `PUT /owner/versions/{version}/public-approval` | the version has the approval for public projects |
     | `PUT /owner/questions/{question}/accepted`, `/left-out` | the question has this answer |
     | `PUT /owner/reports/{report}/dealt-with` | the owner has marked this report, and none of the reasons for its 404 holds |
+    | `PUT /owner/exceptions/{exception}/approval` | the answer is yes, also if it was taken back or has ended since: `state` says so |
+    | `PUT /owner/exceptions/{exception}/rejection` | the answer is no |
+    | `PUT /owner/exceptions/{exception}/withdrawal` | the yes was taken back |
 
     Anything else gets the refusal. A question that was answered gets `question-answered` also when the record has
     changed since, so a repeat is recognised before `record-changed`.
@@ -110,6 +122,7 @@ info:
     pass 1,000,000 characters, but has at least one entry. Of several filters all must hold. Proposals and rules are
     sorted by priority, then by rule; the versions of a rule newest first; questions and reports by the number of the
     record, then the name of the source.
+    Requests for an exception and drift reports are sorted newest first.
 
     **A web page as app.** Its own origin (scheme, host and port) must be named in the server's setting
     `kiblet.origins`, or each of its requests gets the refusal. The browser does not let
@@ -1248,6 +1261,194 @@ paths:
                   value: {"type": "about:blank", "title": "Not Found", "status": 404, "code": "unknown-report"}
         "500": {$ref: "#/components/responses/Failed"}
         "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/exceptions:
+    get:
+      operationId: listExceptions
+      summary: List the requests for an exception
+      description: |
+        The requests of all projects, the newest first, each as it stands now. Needs a sign-in. Requests are only added,
+        so a page does not move while new ones come.
+      parameters:
+        - name: state
+          in: query
+          description: "`waiting`: only those that wait. Left out: all. Anything else is 400."
+          schema: {type: string, enum: [waiting]}
+        - {$ref: "#/components/parameters/FilterProject"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of requests.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ExceptionPage"}
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/exceptions/{exception}:
+    get:
+      operationId: lookAtException
+      summary: Look at a request for an exception
+      description: |
+        One request with its texts, the complete version of the rule, and other requests of the project for the same
+        rule, work and place. Needs a sign-in. Read it right before you show it.
+      parameters:
+        - {$ref: "#/components/parameters/Exception"}
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ExceptionRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownException"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/exceptions/{exception}/approval:
+    put:
+      operationId: approveException
+      summary: Allow one break
+      description: |
+        The owner's yes to exactly this request, which waits. It allows the one break that the request describes, in
+        its work and place. The rule stays as it is. Needs a sign-in and a fresh proof. It takes no content, or an
+        empty object.
+      x-fresh-proof: true
+      parameters:
+        - {$ref: "#/components/parameters/Exception"}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object}
+            example: {}
+      responses:
+        "200":
+          description: The request as it stands now.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ExceptionRequest"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "403": {$ref: "#/components/responses/FreshProofNeeded"}
+        "404": {$ref: "#/components/responses/UnknownException"}
+        "409":
+          description: |
+            Nothing was stored. `exception-answered`: the request has another answer; `yes`, `by`, `at` and `withdrawn`
+            say which. `exception-ended`: the version of the rule no longer counts, or the project became public after
+            the request.
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                  - {$ref: "#/components/schemas/Problem"}
+                  - {$ref: "#/components/schemas/ExceptionAnsweredProblem"}
+              examples:
+                exception-answered:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "exception-answered", "yes": false, "by": "Example Owner", "at": "2027-01-15T08:00:00Z", "withdrawn": false}
+                exception-ended:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "exception-ended"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/exceptions/{exception}/rejection:
+    put:
+      operationId: rejectException
+      summary: Refuse a request
+      description: |
+        The owner's no to this request, which waits. It cannot be undone. Needs a sign-in. It takes no content, or an
+        empty object.
+      parameters:
+        - {$ref: "#/components/parameters/Exception"}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object}
+            example: {}
+      responses:
+        "200":
+          description: The request as it stands now.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ExceptionRequest"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownException"}
+        "409":
+          description: |
+            Nothing was stored. `exception-answered`: the request has a yes; `withdrawn` says whether it was taken back.
+            `exception-ended`: the version of the rule no longer counts, or the project became public after the request.
+          content:
+            application/problem+json:
+              schema:
+                anyOf:
+                  - {$ref: "#/components/schemas/Problem"}
+                  - {$ref: "#/components/schemas/ExceptionAnsweredProblem"}
+              examples:
+                exception-answered:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "exception-answered", "yes": true, "by": "Example Owner", "at": "2027-01-15T08:00:00Z", "withdrawn": false}
+                exception-ended:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "exception-ended"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/exceptions/{exception}/withdrawal:
+    put:
+      operationId: withdrawException
+      summary: Take a yes back
+      description: |
+        From now on the request allows nothing. It cannot be undone. Needs a sign-in. It takes no content, or an empty
+        object.
+      parameters:
+        - {$ref: "#/components/parameters/Exception"}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object}
+            example: {}
+      responses:
+        "200":
+          description: The request as it stands now.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ExceptionRequest"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownException"}
+        "409":
+          description: |
+            Nothing was stored. `exception-not-approved`: there is no yes to take back. `exception-ended`: the request
+            allows nothing any more.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+              examples:
+                exception-not-approved:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "exception-not-approved"}
+                exception-ended:
+                  value: {"type": "about:blank", "title": "Conflict", "status": 409, "code": "exception-ended"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/drift:
+    get:
+      operationId: listDrift
+      summary: List the drift reports
+      description: |
+        What agents reported as broken, the newest first. Needs a sign-in. There is nothing to answer.
+      parameters:
+        - {$ref: "#/components/parameters/FilterProject"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of drift reports.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DriftPage"}
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
 components:
   securitySchemes:
     signIn:
@@ -1290,6 +1491,13 @@ components:
       description: "The `id` of the report."
       schema: {type: string}
       example: "a1b2c3d4-0000-4000-8000-000000000008"
+    Exception:
+      name: exception
+      in: path
+      required: true
+      description: "The `id` of the request."
+      schema: {type: string}
+      example: "a1b2c3d4-0000-4000-8000-000000000009"
     After:
       name: after
       in: query
@@ -1357,6 +1565,7 @@ components:
             `version-exists`, `not-the-version-in-force`, `not-in-force`, `needs-separate-yes`, `already-answered`,
             `not-newest`, `rule-withdrawn`, `rule-replaced`, `question-answered`, `record-changed`, `unchanged`,
             `own-rule`, `reach-not-covered`, `unknown-kinds`, `bad-path`, `proposal-too-long`.
+            Also `unknown-exception-request`, `exception-answered`, `exception-ended`, `exception-not-approved`.
           example: wrong-password
         detail: {type: string, description: More for a person to read. Not always there.}
         field: {type: string, description: "The field of the content that is refused, as it was sent.", example: name}
@@ -1856,6 +2065,149 @@ components:
         "yes": {type: boolean, description: "`true`: it was treated as accepted.", example: false}
         by: {type: string, example: Example Owner}
         at: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+    Sender:
+      description: Who sent a request or a report.
+      type: object
+      required: [name, agent]
+      properties:
+        name: {type: string, example: Example agent (9a6d0f3e-2c41-4b7d-9d0a-6f1e8c5b3a72)}
+        agent: {type: boolean, example: true}
+    ExceptionEntry:
+      description: A request for an exception without its long texts.
+      type: object
+      required: [id, state, project, rule, version, work, place, wrong, askedBy, askedAt, answer, withdrawn, hiddenCharacters]
+      properties:
+        id: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000009}
+        state:
+          type: string
+          enum: [waiting, approved, rejected, withdrawn, ended]
+          description: |
+            `approved`: the only one that allows anything. `ended`: the version of the rule no longer counts, or the
+            project became public after the request; `answer` and `withdrawn` still say what happened.
+          example: waiting
+        project: {type: string, example: example-shop}
+        rule: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000001}
+        version: {type: string, format: uuid, description: The version of the rule that the request is about., example: a1b2c3d4-0000-4000-8000-000000000002}
+        work: {type: string, example: Fix the clock}
+        place: {type: string, example: shop/clock}
+        wrong: {type: string, description: The one break that is asked for. A yes covers only that., example: Reads the clock of the computer.}
+        askedBy: {$ref: "#/components/schemas/Sender"}
+        askedAt: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+        answer:
+          description: "`null` while nobody answered."
+          oneOf:
+            - {$ref: "#/components/schemas/Answer"}
+            - {type: "null"}
+        withdrawn:
+          type: [object, "null"]
+          description: Who took the yes back, and when, or `null`.
+          required: [by, at]
+          properties:
+            by: {type: string, example: Example Owner}
+            at: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+        hiddenCharacters:
+          type: array
+          items: {type: string, enum: [work, place, wrong]}
+          description: The fields with characters that a screen normally does not show. Show this before a yes.
+          example: []
+    ExceptionRequest:
+      description: A request for an exception with all that the owner sees before an answer.
+      type: object
+      required: [id, state, project, rule, version, work, place, wrong, askedBy, askedAt, answer, withdrawn, hiddenCharacters, reason, sideEffects,
+        refutation, ruleVersion, others, othersMore]
+      properties:
+        id: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000009}
+        state:
+          type: string
+          enum: [waiting, approved, rejected, withdrawn, ended]
+          description: |
+            `approved`: the only one that allows anything. `ended`: the version of the rule no longer counts, or the
+            project became public after the request; `answer` and `withdrawn` still say what happened.
+          example: waiting
+        project: {type: string, example: example-shop}
+        rule: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000001}
+        version: {type: string, format: uuid, description: The version of the rule that the request is about., example: a1b2c3d4-0000-4000-8000-000000000002}
+        work: {type: string, example: Fix the clock}
+        place: {type: string, example: shop/clock}
+        wrong: {type: string, description: The one break that is asked for. A yes covers only that., example: Reads the clock of the computer.}
+        askedBy: {$ref: "#/components/schemas/Sender"}
+        askedAt: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+        answer:
+          description: "`null` while nobody answered."
+          oneOf:
+            - {$ref: "#/components/schemas/Answer"}
+            - {type: "null"}
+        withdrawn:
+          type: [object, "null"]
+          description: Who took the yes back, and when, or `null`.
+          required: [by, at]
+          properties:
+            by: {type: string, example: Example Owner}
+            at: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+        hiddenCharacters:
+          type: array
+          items: {type: string, enum: [work, place, wrong, reason, sideEffects, refutation]}
+          description: The fields with characters that a screen normally does not show. Show this before a yes.
+          example: []
+        reason: {type: string, example: The test needs a time that it can set.}
+        sideEffects: {type: string, description: What else changes if the break is allowed., example: The log shows other times.}
+        refutation:
+          type: [string, "null"]
+          description: |
+            What a second agent found against the reason, as the agent that asks tells it: Kiblet did not check it.
+            `null`, not an empty text, if nobody tried.
+          example: null
+        ruleVersion: {$ref: "#/components/schemas/Version"}
+        others:
+          type: array
+          maxItems: 5
+          items: {$ref: "#/components/schemas/ExceptionEntry"}
+          description: |
+            Other requests of the project for the same rule, work and place, earlier or later and of any version, also
+            from before the project became public: the approved first, then the newest.
+        othersMore: {type: integer, description: How many others there are besides., example: 0}
+    ExceptionPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/ExceptionEntry"}}
+        next: {type: [string, "null"], example: null}
+    DriftReport:
+      type: object
+      required: [project, version, work, place, wrong, reportedBy, reportedAt, hiddenCharacters]
+      properties:
+        project: {type: string, example: example-shop}
+        version: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000002}
+        work: {type: string, example: Fix the clock}
+        place: {type: string, example: shop/clock}
+        wrong: {type: string, example: Reads the clock of the computer.}
+        reportedBy: {$ref: "#/components/schemas/Sender"}
+        reportedAt: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+        hiddenCharacters:
+          type: array
+          items: {type: string, enum: [work, place, wrong]}
+          description: The fields with characters that a screen normally does not show.
+          example: []
+    DriftPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/DriftReport"}}
+        next: {type: [string, "null"], example: null}
+    ExceptionAnsweredProblem:
+      description: With `exception-answered`.
+      type: object
+      required: [type, title, status, code, "yes", by, at, withdrawn]
+      properties:
+        type: {type: string, example: "about:blank"}
+        title: {type: string, example: Conflict}
+        status: {type: integer, example: 409}
+        code: {type: string, example: exception-answered}
+        detail: {type: string}
+        "yes": {type: boolean, example: false}
+        by: {type: string, example: Example Owner}
+        at: {type: string, format: date-time, example: "2027-01-15T08:00:00Z"}
+        withdrawn: {type: boolean, description: "The answer was a yes, and it was taken back.", example: false}
   responses:
     Refused:
       description: |
@@ -1892,6 +2244,12 @@ components:
         application/problem+json:
           schema: {$ref: "#/components/schemas/Problem"}
           example: {type: "about:blank", title: Not Found, status: 404, code: unknown-version}
+    UnknownException:
+      description: There is no such request for an exception.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Not Found, status: 404, code: unknown-exception-request}
     FreshProofNeeded:
       description: The sign-in works, but has no fresh proof. Ask for the password and send `POST /owner/proof`.
       content:

@@ -2,6 +2,7 @@
 package dev.ocelle.kiblet.server.owner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -62,6 +63,55 @@ class RepeatsTest extends WithRules {
 
     private Proposal waiting(ProjectId project) {
         return agent(project, "Example agent").proposeRule(content(project, "waits"));
+    }
+
+    // PUT /owner/exceptions/{exception}/...
+
+    /** issue 9, criterion 12: the table holds for the three answers to a request. */
+    @Test
+    void anAnswerToARequestIsStoredOnce() throws Exception {
+        var project = project();
+        var rule = approved(content(project, "one"));
+        var yes = asked(project, rule.version(), "Fix the clock", "shop/clock", "One.", texts("A test needs it."));
+        var no = asked(project, rule.version(), "Fix the clock", "shop/clock", "Two.", texts("A test needs it."));
+        var waits = asked(project, rule.version(), "Fix the clock", "shop/clock", "Three.",
+                texts("A test needs it."));
+        var approval = "PUT /owner/exceptions/" + yes.value() + "/approval";
+        var rejection = "PUT /owner/exceptions/" + no.value() + "/rejection";
+        var withdrawal = "PUT /owner/exceptions/" + yes.value() + "/withdrawal";
+        succeeded(asOwner(approval, ""));
+        succeeded(asOwner(rejection, ""));
+        // With the time of the answer, so a second answer would show.
+        var approved = get("/owner/exceptions/" + yes.value());
+        var rejected = get("/owner/exceptions/" + no.value());
+
+        assertEquals(approved, repeated(approval, ""));
+        assertEquals(rejected, repeated(rejection, ""));
+        var other = contentOf(refused("exception-answered", approval.replace(yes.value().toString(),
+                no.value().toString()), ""));
+        assertFalse(other.get("yes").asBoolean());
+        assertEquals(OWNER, other.get("by").asString());
+        assertFalse(other.get("withdrawn").asBoolean());
+        refused("exception-answered", rejection.replace(no.value().toString(), yes.value().toString()), "");
+        refused("exception-not-approved", withdrawal.replace(yes.value().toString(), no.value().toString()), "");
+        refused("exception-not-approved", withdrawal.replace(yes.value().toString(), waits.value().toString()), "");
+
+        var withdrawn = succeeded(asOwner(withdrawal, ""));
+        assertEquals("withdrawn", withdrawn.get("state").asString());
+        assertEquals(withdrawn, repeated(withdrawal, ""));
+        // The same yes again approves nothing: the reply says how it stands.
+        assertEquals(withdrawn, repeated(approval, ""));
+        var late = contentOf(refused("exception-answered",
+                rejection.replace(no.value().toString(), yes.value().toString()), ""));
+        assertTrue(late.get("withdrawn").asBoolean());
+
+        // A new version ends what was asked for the old one.
+        var next = agent(project, "Example agent").proposeVersion(rule.rule(), content(project, "two"));
+        desk().yes(next.version());
+        assertEquals("ended", repeated(approval, "").get("state").asString());
+        assertEquals("ended", repeated(rejection, "").get("state").asString());
+        assertEquals("ended", repeated(withdrawal, "").get("state").asString());
+        refused("exception-ended", approval.replace(yes.value().toString(), waits.value().toString()), "");
     }
 
     // PUT /owner/versions/{version}

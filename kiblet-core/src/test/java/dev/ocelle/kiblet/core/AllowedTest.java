@@ -39,6 +39,9 @@ class AllowedTest {
     private final SourceFixture source = new SourceFixture();
     private final Proposal inForce = source.desks.inForce("a", IN_APPLE);
     private final Proposal waiting = source.owner.proposeRule(content("b", IN_APPLE));
+    private final ExceptionId asked = ExceptionFixture.ask(source.apple, inForce, ExceptionFixture.CASE_1, "a");
+    private final ExceptionId allowed =
+            ExceptionFixture.allowed(source.desks, inForce, ExceptionFixture.CASE_1, "b");
 
     AllowedTest() {
         source.put(1, "Accepted.", "We do.").put(2, "draft", "Accepted.", "We do.").readOnce();
@@ -67,15 +70,24 @@ class AllowedTest {
         calls.put("allowInPublic(VersionId)", desk -> desk.allowInPublic(inForce.version()));
         calls.put("dealtWith(EntryId)", desk -> desk.dealtWith(report));
         calls.put("answer(QuestionId,EntryId,boolean)", desk -> desk.answer(question.id(), question.entry(), true));
+        calls.put("yes(ExceptionId)", desk -> desk.yes(asked));
+        calls.put("no(ExceptionId)", desk -> desk.no(asked));
+        calls.put("withdraw(ExceptionId)", desk -> desk.withdraw(allowed));
         return calls;
     }
 
     private Map<String, Consumer<OwnerDesk>> questions() {
-        return Map.of("projects()", OwnerDesk::projects, "rulesInForce()", OwnerDesk::rulesInForce,
+        var known = new TreeMap<String, Consumer<OwnerDesk>>(Map.of(
+                "exceptions()", OwnerDesk::exceptions,
+                "exceptionsWithRules()", OwnerDesk::exceptionsWithRules,
+                "exception(ExceptionId)", desk -> desk.exception(asked),
+                "drift(Optional,Optional,int)", desk -> desk.drift(Optional.empty(), Optional.empty(), 1)));
+        known.putAll(Map.of("projects()", OwnerDesk::projects, "rulesInForce()", OwnerDesk::rulesInForce,
                 "waitingProposals()", OwnerDesk::waitingProposals, "rules()", OwnerDesk::rules,
                 "rule(RuleId)", desk -> desk.rule(inForce.rule()), "history()", OwnerDesk::history,
                 "sources()", OwnerDesk::sources, "look(VersionId)", desk -> desk.look(waiting.version()),
-                "preview(VersionId)", desk -> desk.preview(waiting.version()));
+                "preview(VersionId)", desk -> desk.preview(waiting.version())));
+        return known;
     }
 
     private static Set<String> methods() {
@@ -94,7 +106,8 @@ class AllowedTest {
     }
 
     private List<Object> stored() {
-        return List.of(source.owner.projects(), source.owner.history(), source.owner.sources());
+        return List.of(source.owner.projects(), source.owner.history(), source.owner.sources(),
+                source.owner.exceptions());
     }
 
     /** A new method is in neither list, so this is red until somebody has decided. */
@@ -152,13 +165,15 @@ class AllowedTest {
     void theQuestionComesBeforeTheRefusalsOfTheChange() {
         var question = source.question(2);
         var unknown = new EntryId(new UUID(9, 3));
+        var nobodys = new ExceptionId(new UUID(9, 3));
         var desk = source.kiblet.forOwner(ALICE, () -> {
             throw NO_LONGER;
         });
 
         for (Runnable call : List.<Runnable>of(() -> desk.yes(NO_VERSION), () -> desk.no(List.of(NO_VERSION)),
                 () -> desk.proposeVersion(inForce.rule(), content("a", IN_APPLE)), () -> desk.withdraw(NO_VERSION),
-                () -> desk.dealtWith(unknown), () -> desk.answer(question.id(), unknown, true))) {
+                () -> desk.dealtWith(unknown), () -> desk.answer(question.id(), unknown, true),
+                () -> desk.yes(nobodys), () -> desk.no(nobodys), () -> desk.withdraw(nobodys))) {
             assertSame(NO_LONGER, assertThrows(RuntimeException.class, call::run));
         }
     }

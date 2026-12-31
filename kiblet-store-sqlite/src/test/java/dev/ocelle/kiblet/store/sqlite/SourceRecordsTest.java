@@ -50,7 +50,7 @@ class SourceRecordsTest {
 
     /**
      * A first reading; a reading with a changed record, a new one and a state; an answer; a mark. Together they fill
-     * every table that has no act.
+     * every table about sources.
      */
     static final List<Consumer<Store>> CHANGES = List.of(
             store -> store.change(SOURCE, changes -> {

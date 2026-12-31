@@ -472,7 +472,7 @@ class RecordToolsTest {
 
         assertFalse(proposed.isError(), proposed.text());
         var rules = call(RuleTools.GET_RULES, Map.of()).text();
-        assertTrue(rules.contains("\nStore money as cents.\nWhy: ADR-3.\nSource: " + link), rules);
+        assertTrue(rules.contains("\nRule: Store money as cents.\nWhy: ADR-3.\nSource: " + link), rules);
         assertEquals("No report waits for this project.", ask());
     }
 }

@@ -11,6 +11,7 @@ import static dev.ocelle.kiblet.core.DeskFixture.content;
 import static dev.ocelle.kiblet.core.DeskFixture.kinds;
 import static dev.ocelle.kiblet.core.DeskFixture.whole;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.ocelle.kiblet.core.source.Failure;
@@ -67,6 +68,60 @@ class OneCallTest {
         assertCalls("1 asks, 0 changes", kiblet::checkStore);
         assertCalls("1 asks, 0 changes", owner::sources);
         assertCalls("1 asks, 0 changes", apple::reports);
+        var id = ExceptionFixture.ask(others.apple, inForce, ExceptionFixture.CASE_1, "a");
+        assertCalls("1 asks, 0 changes", apple::exceptions);
+        assertCalls("1 asks, 0 changes", () -> apple.exception(id));
+        assertCalls("1 asks, 0 changes", owner::exceptions);
+        assertCalls("1 asks, 0 changes", owner::exceptionsWithRules);
+        assertCalls("1 asks, 0 changes", () -> owner.exception(id));
+        assertCalls("1 asks, 0 changes", () -> owner.drift(Optional.empty(), Optional.empty(), 1));
+    }
+
+    @Test
+    void everyChangeAboutAnExceptionIsOneChange() {
+        var inForce = others.inForce("a", IN_APPLE);
+        for (var again = 0; again < 2; again++) {
+            assertCalls("0 asks, 1 changes", () -> ExceptionFixture.drift(apple, inForce, ExceptionFixture.CASE_1));
+            assertCalls("0 asks, 1 changes", () -> ExceptionFixture.answerTo(apple, inForce, ExceptionFixture.CASE_1,
+                    "a", ExceptionFixture.TEXTS));
+        }
+        var first = others.apple.exceptions().getFirst().request().id();
+        var second = ExceptionFixture.ask(others.apple, inForce, ExceptionFixture.CASE_1, "b");
+        assertCalls("0 asks, 1 changes", () -> owner.yes(first));
+        assertCalls("0 asks, 1 changes", () -> owner.withdraw(first));
+        assertCalls("0 asks, 1 changes", () -> owner.no(second));
+    }
+
+    /** Two sessions of one project, or two keys, at once. */
+    @Test
+    void ofTwoRequestsForOneBreakTheSecondIsToldTheFirst() {
+        var inForce = others.inForce("a", IN_APPLE);
+        store.before = () -> ExceptionFixture.ask(others.apple, inForce, ExceptionFixture.CASE_1, "a");
+
+        var answer = ExceptionFixture.answerTo(apple, inForce, ExceptionFixture.CASE_1, "a",
+                ExceptionFixture.because("another reason"));
+
+        assertInstanceOf(AskAnswer.Already.class, answer);
+        assertEquals(1, others.owner.exceptions().size());
+    }
+
+    @Test
+    void ofTwoAnswersToOneRequestTheSecondIsToldTheFirst() {
+        var inForce = others.inForce("a", IN_APPLE);
+        var id = ExceptionFixture.ask(others.apple, inForce, ExceptionFixture.CASE_1, "a");
+        store.before = () -> others.owner.no(id);
+
+        assertEquals(new Reason.ExceptionAnswered(new Answer(false, ALICE, NOW), false),
+                assertThrows(Refused.class, () -> owner.yes(id)).reason());
+    }
+
+    @Test
+    void aYesAfterANewVersionIsRefused() {
+        var inForce = others.inForce("a", IN_APPLE);
+        var id = ExceptionFixture.ask(others.apple, inForce, ExceptionFixture.CASE_1, "a");
+        store.before = () -> others.inForce(inForce, "b", IN_APPLE);
+
+        assertEquals(new Reason.ExceptionEnded(id), assertThrows(Refused.class, () -> owner.yes(id)).reason());
     }
 
     @Test
@@ -135,6 +190,10 @@ class OneCallTest {
                 () -> owner.writeAndApprove(version, aNewRule, nothingSeen, blank, false)));
         assertCalls("0 asks, 0 changes", () -> assertThrows(Refused.class,
                 () -> apple.proposeRule(content(" ", IN_APPLE))));
+        assertCalls("0 asks, 0 changes", () -> assertThrows(Refused.class,
+                () -> apple.reportDrift(version, ExceptionFixture.CASE_1, " ", _ -> true)));
+        assertCalls("0 asks, 0 changes", () -> assertThrows(Refused.class, () -> apple.askException(version,
+                ExceptionFixture.CASE_1, " ", ExceptionFixture.TEXTS, ExceptionFixture.NO_LIMIT)));
     }
 
     /** So a long reading of texts does not keep others waiting. That there is no folder shows when it is looked at. */

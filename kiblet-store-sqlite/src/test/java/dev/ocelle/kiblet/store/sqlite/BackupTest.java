@@ -346,10 +346,15 @@ class BackupTest {
                 ofBackup.seen());
         assertEquals(joined(settings.seen(), checks, List.of(
                 "SELECT name FROM sqlite_schema WHERE name = 'record_entry'",
+                "SELECT name FROM sqlite_schema WHERE name = 'exception_request'",
                 "SELECT at FROM history ORDER BY seq DESC LIMIT 1",
                 "SELECT at FROM source_state ORDER BY seq DESC LIMIT 1",
                 "SELECT at FROM record_entry ORDER BY seq DESC LIMIT 1",
-                "SELECT at FROM report_mark ORDER BY at DESC LIMIT 1")),
+                "SELECT at FROM report_mark ORDER BY at DESC LIMIT 1",
+                "SELECT at FROM exception_request ORDER BY seq DESC LIMIT 1",
+                "SELECT at FROM drift_report ORDER BY seq DESC LIMIT 1",
+                "SELECT at FROM exception_answer ORDER BY at DESC LIMIT 1",
+                "SELECT at FROM exception_withdrawal ORDER BY at DESC LIMIT 1")),
                 ofRestore.seen());
     }
 

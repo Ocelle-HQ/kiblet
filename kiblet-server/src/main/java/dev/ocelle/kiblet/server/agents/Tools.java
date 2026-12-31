@@ -5,11 +5,11 @@ import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.dialect.Dialects;
-import dev.ocelle.kiblet.core.Limit;
 import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.store.StoreFailed;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
+import java.time.InstantSource;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -29,16 +29,20 @@ final class Tools {
     /** For every client, when it connects. */
     static final String INSTRUCTIONS = "Kiblet holds the rules that a person approved for this project. Call "
             + "get_rules before you plan or change anything, and again when you know which files you will touch. "
-            + "Follow every rule it gives. You can propose a rule; it counts only after a person approved it.";
+            + "Follow every rule it gives. You can propose a rule; it counts only after a person approved it. "
+            + "If work breaks a rule, call report_drift. If there is a good reason for it, call request_exception; it "
+            + "counts only after a person said yes.";
 
     private static final Logger LOG = LoggerFactory.getLogger(Tools.class);
 
     private Tools() {}
 
-    /** In the order in which the agent sees them. */
-    static List<Tool> all(Limit limit) {
+    /** In the order in which the agent sees them. Each kind of what they store has a limit of its own. */
+    static List<Tool> all(InstantSource clock) {
         return List.of(RuleTools.GET_RULES, RecordTools.WAITING_RECORDS, RecordTools.RECORD_DONE,
-                ProposalTools.proposeRule(limit), ProposalTools.GET_PROPOSALS);
+                ProposalTools.proposeRule(new ProposalLimits(clock)), ProposalTools.GET_PROPOSALS,
+                ExceptionTools.reportDrift(clock), ExceptionTools.requestException(clock),
+                ExceptionTools.GET_EXCEPTIONS);
     }
 
     /**
@@ -147,9 +151,19 @@ final class Tools {
             }
             // The name of an argument can have lines that look like a rule.
             var words = Words.cut(found.getFirst().toString(), LONGEST).replace('\n', ' ');
-            // Only a proposal has a reason. It is never lost without a word.
-            var before = ((Map<?, ?>) schema.get("properties")).containsKey("reason") ? "Nothing was stored. " : "";
-            return ValidationResponse.asInvalid(before + Words.visible(words));
+            return ValidationResponse.asInvalid(before((Map<?, ?>) schema.get("properties")) + Words.visible(words));
+        }
+
+        /** What a mistake means for the agent. Only the arguments show here which tool it is. */
+        private static String before(Map<?, ?> arguments) {
+            if (arguments.containsKey("wrong")) {
+                return Words.NOT_CHECKED;
+            }
+            // Of the others, only a proposal has a reason. It is never lost without a word.
+            if (arguments.containsKey("reason")) {
+                return "Nothing was stored. ";
+            }
+            return arguments.containsKey("request") ? Words.NOTHING_ALLOWED : "";
         }
 
         List<Error> mistakes(Map<String, Object> schema, Object sent) {

@@ -16,13 +16,13 @@ kiblet.sources[0].folder=docs/adr
 kiblet.sources[0].project=all
 ```
 
-Start the server. The log says what it read:
+Start the server. It reads its settings only at the start, so if it runs already, stop it (Ctrl+C) and start it again. The log says what it read:
 
 ```
 Source team: read revision 9f1c..., 1 reports, 0 questions
 ```
 
-A report is a record that waits for an agent. A question waits for a person. After that, a line comes only when something is different.
+A report is a record that waits for an agent. A question waits for a person. Both numbers count only what is new at this reading. After that, a line comes only when something is different. Kiblet looks again 5 minutes after each reading (the setting `every`), so a new commit can take that long.
 
 ## Settings
 

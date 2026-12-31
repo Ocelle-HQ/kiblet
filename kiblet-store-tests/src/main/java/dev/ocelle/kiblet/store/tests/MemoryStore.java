@@ -2,15 +2,21 @@
 package dev.ocelle.kiblet.store.tests;
 
 import dev.ocelle.kiblet.core.Answer;
+import dev.ocelle.kiblet.core.DriftReport;
+import dev.ocelle.kiblet.core.ExceptionId;
+import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.PublicPermission;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.Signed;
 import dev.ocelle.kiblet.core.State;
+import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.source.EntryId;
@@ -40,9 +46,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 /**
  * A store that keeps the history and the records in memory and builds every view from them, for tests.
@@ -59,7 +67,7 @@ public final class MemoryStore implements Store {
     public static final class Place {
 
         private final ReentrantLock lock;
-        private volatile Data data = new Data(List.of(), List.of());
+        private volatile Data data = new Data(List.of(), List.of(), List.of(), List.of());
 
         public Place() {
             this(new ReentrantLock());
@@ -71,8 +79,24 @@ public final class MemoryStore implements Store {
         }
     }
 
-    /** Both kinds together, so that a change stores both or neither. */
-    private record Data(List<Entry> entries, List<MemoryRecords.Kept> records) {}
+    /** All kinds together, so that a change stores all or nothing. Requests and drift reports are in the order stored. */
+    private record Data(List<Entry> entries, List<MemoryRecords.Kept> records, List<KeptRequest> asked,
+            List<Drifted> drifted) {
+
+        Data copy() {
+            return new Data(new ArrayList<>(entries), new ArrayList<>(records), new ArrayList<>(asked),
+                    new ArrayList<>(drifted));
+        }
+
+        Data fixed() {
+            return new Data(List.copyOf(entries), List.copyOf(records), List.copyOf(asked), List.copyOf(drifted));
+        }
+    }
+
+    /** {@code after}: how many entries the history had when the request was stored. */
+    private record KeptRequest(int after, ExceptionRequest request, RequestTexts texts) {}
+
+    private record Drifted(int after, StoredDrift report, String digest) {}
 
     private final Place place;
     private volatile boolean closed;
@@ -88,37 +112,35 @@ public final class MemoryStore implements Store {
 
     @Override
     public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
-        return locked(() -> question.apply(new ForProject(place.data.entries(), place.data.records(), asker)));
+        return locked(() -> question.apply(new ForProject(place.data, asker)));
     }
 
     @Override
     public <T> T ask(Owner asker, Function<OwnerView, T> question) {
-        return locked(() -> question.apply(
-                new ForOwner(place.data.entries(), place.data.records(), asker.person())));
+        return locked(() -> question.apply(new ForOwner(place.data, asker.person())));
     }
 
     @Override
     public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
-        return changed((entries, records) -> change.apply(new ForProject(entries, records, asker)));
+        return changed(data -> change.apply(new ForProject(data, asker)));
     }
 
     @Override
     public <T> T change(Owner asker, Function<OwnerChanges, T> change) {
-        return changed((entries, records) -> change.apply(new ForOwner(entries, records, asker.person())));
+        return changed(data -> change.apply(new ForOwner(data, asker.person())));
     }
 
     @Override
     public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
-        return changed((entries, records) -> change.apply(new ForSource(records, reader)));
+        return changed(data -> change.apply(new ForSource(data.records(), reader)));
     }
 
     /** Runs the function on copies and keeps them only if it returned. */
-    private <T> T changed(BiFunction<List<Entry>, List<MemoryRecords.Kept>, T> change) {
+    private <T> T changed(Function<Data, T> change) {
         return locked(() -> {
-            var entries = new ArrayList<>(place.data.entries());
-            var records = new ArrayList<>(place.data.records());
-            var result = change.apply(entries, records);
-            place.data = new Data(List.copyOf(entries), List.copyOf(records));
+            var data = place.data.copy();
+            var result = change.apply(data);
+            place.data = data.fixed();
             return result;
         });
     }
@@ -143,18 +165,17 @@ public final class MemoryStore implements Store {
         }
     }
 
-    private record ForProject(List<Entry> entries, List<MemoryRecords.Kept> records, ProjectId asker)
-            implements ProjectChanges {
+    private record ForProject(Data data, ProjectId asker) implements ProjectChanges {
 
         @Override
         public Optional<Project> project() {
-            return projects(entries).stream().filter(project -> project.id().equals(asker)).findFirst();
+            return projects(data.entries()).stream().filter(project -> project.id().equals(asker)).findFirst();
         }
 
         @Override
         public List<VisibleRule> rules() {
             var everInForce = new HashSet<VersionId>();
-            for (var entry : entries) {
+            for (var entry : data.entries()) {
                 for (var effect : entry.act().effects()) {
                     if (effect.state() == State.IN_FORCE) {
                         everInForce.add(effect.version());
@@ -163,7 +184,7 @@ public final class MemoryStore implements Store {
             }
             var own = ownVersions();
             var visible = new ArrayList<VisibleRule>();
-            for (var rule : MemoryStore.rules(entries)) {
+            for (var rule : MemoryStore.rules(data.entries())) {
                 var versions = rule.versions().stream()
                         .filter(version -> appliesToAsker(version.content().reach()))
                         .map(version -> visible(version, own))
@@ -181,17 +202,54 @@ public final class MemoryStore implements Store {
 
         @Override
         public void propose(Instant at, Identity by, Act.Proposed proposed) {
-            entries.add(new Entry(at, by, Optional.of(asker), proposed));
+            data.entries().add(new Entry(at, by, Optional.of(asker), proposed));
         }
 
         @Override
         public List<VisibleReport> reports() {
-            return MemoryRecords.reports(records, asker);
+            return MemoryRecords.reports(data.records(), asker);
         }
 
         @Override
         public void dealtWith(Instant at, Identity by, EntryId report) {
-            MemoryRecords.mark(records, report, new Mark(Optional.of(asker), by, at));
+            MemoryRecords.mark(data.records(), report, new Mark(Optional.of(asker), by, at));
+        }
+
+        @Override
+        public List<ExceptionRequest> exceptions() {
+            return own().map(KeptRequest::request).toList().reversed();
+        }
+
+        @Override
+        public Optional<RequestTexts> texts(ExceptionId request) {
+            return own().filter(asked -> asked.request().id().equals(request)).map(KeptRequest::texts).findFirst();
+        }
+
+        private Stream<KeptRequest> own() {
+            var since = becamePublic(data.entries(), asker);
+            return data.asked().stream()
+                    .filter(asked -> asked.request().project().equals(asker) && asked.after() >= since);
+        }
+
+        @Override
+        public boolean hasDrift(String digest) {
+            var since = becamePublic(data.entries(), asker);
+            return data.drifted().stream().anyMatch(drifted -> drifted.report().project().equals(asker)
+                    && drifted.after() >= since && drifted.digest().equals(digest));
+        }
+
+        @Override
+        public void ask(Instant at, Identity by, ExceptionId request, DriftReport about, RequestTexts texts,
+                String digest) {
+            data.asked().add(new KeptRequest(data.entries().size(), new ExceptionRequest(request, asker, about.version(),
+                    about.about(), about.wrong(), by, at, digest, Optional.empty(), Optional.empty(), false), texts));
+        }
+
+        @Override
+        public void drift(Instant at, Identity by, DriftReport report, String digest) {
+            var number = data.drifted().size() + 1L;
+            data.drifted().add(new Drifted(data.entries().size(), new StoredDrift(number, asker, report, by, at),
+                    digest));
         }
 
         private boolean appliesToAsker(Reach reach) {
@@ -203,7 +261,7 @@ public final class MemoryStore implements Store {
             var all = new HashSet<VersionId>();
             var sincePublic = new HashSet<VersionId>();
             var isPublic = false;
-            for (var entry : entries) {
+            for (var entry : data.entries()) {
                 if (entry.act() instanceof Act.Proposed proposed && entry.project().equals(Optional.of(asker))) {
                     all.add(proposed.version());
                     sincePublic.add(proposed.version());
@@ -225,37 +283,36 @@ public final class MemoryStore implements Store {
         }
     }
 
-    private record ForOwner(List<Entry> entries, List<MemoryRecords.Kept> records, Identity owner)
-            implements OwnerChanges {
+    private record ForOwner(Data data, Identity owner) implements OwnerChanges {
 
         @Override
         public List<Project> projects() {
-            return MemoryStore.projects(entries);
+            return MemoryStore.projects(data.entries());
         }
 
         @Override
         public List<Rule> rules() {
-            return MemoryStore.rules(entries);
+            return MemoryStore.rules(data.entries());
         }
 
         @Override
         public List<Entry> history() {
-            return List.copyOf(entries);
+            return List.copyOf(data.entries());
         }
 
         @Override
         public void add(Instant at, Act act) {
-            entries.add(new Entry(at, owner, Optional.empty(), act));
+            data.entries().add(new Entry(at, owner, Optional.empty(), act));
         }
 
         @Override
         public List<KnownSource> sources() {
-            return MemoryRecords.sources(records);
+            return MemoryRecords.sources(data.records());
         }
 
         @Override
         public void dealtWith(Instant at, EntryId report) {
-            MemoryRecords.mark(records, report, new Mark(Optional.empty(), owner, at));
+            MemoryRecords.mark(data.records(), report, new Mark(Optional.empty(), owner, at));
         }
 
         @Override
@@ -263,7 +320,58 @@ public final class MemoryStore implements Store {
             if (now.question().isEmpty()) {
                 throw new IllegalArgumentException("an answer needs an entry with a question");
             }
-            records.add(new MemoryRecords.Entered(source, at, now, Optional.of(new Answer(yes, owner, at))));
+            data.records().add(new MemoryRecords.Entered(source, at, now, Optional.of(new Answer(yes, owner, at))));
+        }
+
+        @Override
+        public List<ExceptionRequest> exceptions() {
+            return data.asked().stream()
+                    .map(asked -> with(asked.request(), asked.request().answer(), asked.request().withdrawn(),
+                            asked.after() < becamePublic(data.entries(), asked.request().project())))
+                    .toList().reversed();
+        }
+
+        @Override
+        public Optional<RequestTexts> texts(ExceptionId request) {
+            return data.asked().stream().filter(asked -> asked.request().id().equals(request)).map(KeptRequest::texts)
+                    .findFirst();
+        }
+
+        @Override
+        public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
+            return data.drifted().reversed().stream().map(Drifted::report)
+                    .filter(report -> project.map(report.project()::equals).orElse(true))
+                    .filter(report -> before.map(number -> report.number() < number).orElse(true))
+                    .limit(most).toList();
+        }
+
+        @Override
+        public void answer(Instant at, ExceptionId request, boolean yes) {
+            replace(request, asked -> asked.answer().isEmpty(), asked -> with(asked,
+                    Optional.of(new Answer(yes, owner, at)), asked.withdrawn(), false));
+        }
+
+        @Override
+        public void withdraw(Instant at, ExceptionId request) {
+            replace(request, asked -> asked.withdrawn().isEmpty(),
+                    asked -> with(asked, asked.answer(), Optional.of(new Signed(owner, at)), false));
+        }
+
+        /** Strict, so that a test of the core finds a second answer. */
+        private void replace(ExceptionId request, Predicate<ExceptionRequest> isOpen,
+                UnaryOperator<ExceptionRequest> change) {
+            if (data.asked().stream().noneMatch(asked -> asked.request().id().equals(request)
+                    && isOpen.test(asked.request()))) {
+                throw new IllegalArgumentException("there is no such request, or it has this already");
+            }
+            data.asked().replaceAll(asked -> asked.request().id().equals(request)
+                    ? new KeptRequest(asked.after(), change.apply(asked.request()), asked.texts()) : asked);
+        }
+
+        private static ExceptionRequest with(ExceptionRequest request, Optional<Answer> answer,
+                Optional<Signed> withdrawn, boolean fromBefore) {
+            return new ExceptionRequest(request.id(), request.project(), request.version(), request.about(),
+                    request.wrong(), request.by(), request.at(), request.digest(), answer, withdrawn, fromBefore);
         }
     }
 
@@ -291,6 +399,22 @@ public final class MemoryStore implements Store {
             projectOf(entry.act()).ifPresent(project -> newest.put(project.id(), project));
         }
         return List.copyOf(newest.values()).reversed();
+    }
+
+    /** How many entries there were when the project last became public from private, that entry included. */
+    private static int becamePublic(List<Entry> entries, ProjectId id) {
+        var became = 0;
+        var isPrivate = false;
+        for (var index = 0; index < entries.size(); index++) {
+            var project = projectOf(entries.get(index).act()).filter(found -> found.id().equals(id));
+            if (project.isPresent()) {
+                if (isPrivate && project.get().isPublic()) {
+                    became = index + 1;
+                }
+                isPrivate = !project.get().isPublic();
+            }
+        }
+        return became;
     }
 
     /** What an act makes or changes a project to. */

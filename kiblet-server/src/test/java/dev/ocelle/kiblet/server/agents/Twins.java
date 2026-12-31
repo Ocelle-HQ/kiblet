@@ -4,7 +4,10 @@ package dev.ocelle.kiblet.server.agents;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.AskAnswer;
+import dev.ocelle.kiblet.core.Case;
 import dev.ocelle.kiblet.core.Content;
+import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
 import dev.ocelle.kiblet.core.Link;
@@ -13,6 +16,7 @@ import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Proposal;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
@@ -64,6 +68,8 @@ final class Twins {
     static final String WAITS = "It waits for a person and does not count yet.";
     static final String ENDED = "It has ended: it no longer waits, and this project does not get it.";
     private static final String UNKNOWN_RULE = "This project has no rule ";
+    static final String NO_VERSION = "This project has no such version.";
+    static final String NO_REQUEST = "This project has no such request.";
 
     private final Server one;
     private final Server other;
@@ -101,6 +107,20 @@ final class Twins {
         }
     }
 
+    /** A drift report as the tool takes it. */
+    static Map<String, Object> drift(VersionId version, String work) {
+        return Map.of("version", version.value().toString(), "work", work, "place", "src/A.java",
+                "wrong", "It breaks the rule in " + work + ".");
+    }
+
+    /** A request as the tool takes it, for the same break. */
+    static Map<String, Object> request(VersionId version, String work) {
+        var sent = new LinkedHashMap<>(drift(version, work));
+        sent.put("reason", "Needed for " + work + ".");
+        sent.put("side_effects", "None.");
+        return sent;
+    }
+
     /**
      * What is hidden is made with identifiers and a clock of its own. If it took those of the visible things, these
      * would differ by that alone.
@@ -119,6 +139,11 @@ final class Twins {
         final Proposal second;
         /** Proposed by the shop. */
         final Proposal own;
+        /** For all projects, so that the other one gets it too. */
+        final Proposal forAll;
+        /** What was told of a hidden report and of a hidden request, as a tool takes it. */
+        final List<Map<String, Object>> hiddenDrift = new ArrayList<>();
+        final List<Map<String, Object>> hiddenRequests = new ArrayList<>();
 
         private final List<UUID> hiddenIds = new ArrayList<>();
         private final Map<SourceKey, Map<Integer, FileAt>> files = new LinkedHashMap<>();
@@ -137,7 +162,7 @@ final class Twins {
                     .map(key -> new Source(key, key.equals(OPEN) || key.equals(OF_OTHER), Optional.empty())).toList();
             var visible = new Kiblet(store, () -> NOW, () -> new UUID(1, ++lastId), sources);
             hidden = new Kiblet(store, () -> NOW.minusSeconds(hiddenIds.size()), this::hiddenId, sources);
-            tools = Tools.all(new ProposalLimits(() -> now));
+            tools = Tools.all(() -> now);
             var person = new Identity("Robin Example", Identity.Kind.PERSON);
             var agent = new Identity("key of the shop", Identity.Kind.AGENT);
             owner = visible.forOwner(person);
@@ -152,7 +177,7 @@ final class Twins {
             first = release(new Content("First. " + "a".repeat(9_000), "Because.", null, FOR_SHOP,
                     Set.of(new WorkKind("docs")), Set.of("src/**"), List.of()));
             second = release(rule("Second. " + "b".repeat(9_000), FOR_SHOP));
-            release(rule("For all. " + "c".repeat(9_000), FOR_ALL));
+            forAll = release(rule("For all. " + "c".repeat(9_000), FOR_ALL));
             own = shop.proposeRule(rule("Own.", FOR_SHOP));
             owner.no(shop.proposeRule(rule("Rejected.", FOR_SHOP)).version());
             put(OPEN, 1, "Accepted.", "d".repeat(1_000));
@@ -169,6 +194,31 @@ final class Twins {
             // Two parts of the list: each beginning has 100 characters, and these count twice.
             IntStream.range(0, 65).forEach(number -> call(shop, "propose_rule",
                     Map.of("text", FILLER + number + "\ud83d\ude80".repeat(100), "reason", "Because.")));
+        }
+
+        /** Through the desk, so it does not count for the limit of a key. */
+        void reportSecretly(ProjectDesk desk, Map<String, Object> sent) {
+            desk.reportDrift(version(sent), about(sent), (String) sent.get("wrong"), _ -> true);
+            hiddenDrift.add(sent);
+        }
+
+        /** Through the desk, as {@link #reportSecretly}. */
+        ExceptionId askSecretly(ProjectDesk desk, Map<String, Object> sent) {
+            var texts = new RequestTexts((String) sent.get("reason"), (String) sent.get("side_effects"),
+                    Optional.empty());
+            var answer = desk.askException(version(sent), about(sent), (String) sent.get("wrong"), texts, _ -> {
+                // No limit of a key.
+            });
+            hiddenRequests.add(sent);
+            return ((AskAnswer.Waits) answer).id();
+        }
+
+        private static VersionId version(Map<String, Object> sent) {
+            return new VersionId(UUID.fromString((String) sent.get("version")));
+        }
+
+        private static Case about(Map<String, Object> sent) {
+            return new Case((String) sent.get("work"), (String) sent.get("place"));
         }
 
         private UUID hiddenId() {
@@ -220,10 +270,11 @@ final class Twins {
             by.answer(questions.getFirst().id(), questions.getFirst().entry(), yes);
         }
 
-        /** As over the port: the limits are those that all keys use. */
+        /** As over the port: the limits are those that all keys use, and an agent sees whether it is an error. */
         String call(ProjectDesk desk, String name, Map<String, Object> sent) {
             var tool = tools.stream().filter(tried -> tried.name().equals(name)).findFirst().orElseThrow();
-            return turns.take(desk.project().id(), () -> tool.call(desk, sent)).text();
+            var answer = turns.take(desk.project().id(), () -> tool.call(desk, sent));
+            return answer.text() + (answer.isError() ? "\nan error" : "");
         }
 
         /** The limits count what the work does as an hour old. */
@@ -276,6 +327,40 @@ final class Twins {
                 return all.toString();
             }
             arguments.put("more", more.group(1));
+        }
+    }
+
+    /** What happens after the story, on each server. */
+    void then(Consumer<Server> onOne, Consumer<Server> onOther) {
+        onOne.accept(one);
+        onOther.accept(other);
+    }
+
+    /** At least two parts of the rules. */
+    void allRules() {
+        parts("approved rules apply.", "get_rules", Map.of());
+    }
+
+    /**
+     * The shop tells, letter by letter, what a hidden report and a hidden request told, and sends every hidden
+     * identifier to the three tools of drift and exceptions. The first are enough, as for
+     * {@link #repeatWhatIsHidden}.
+     *
+     * @param reported what the shop is told about such a report
+     * @param asked what it is told about such a request
+     */
+    void repeatDriftAndRequests(String reported, String asked) {
+        for (var sent : Stream.of(one, other).flatMap(server -> server.hiddenDrift.stream()).distinct().toList()) {
+            same(reported, "report_drift", sent);
+        }
+        for (var sent : Stream.of(one, other).flatMap(server -> server.hiddenRequests.stream()).distinct().toList()) {
+            same(asked, "request_exception", sent);
+        }
+        for (var id : Stream.of(one, other).flatMap(server -> server.hiddenIds.stream().limit(30)).distinct().toList()) {
+            var version = new VersionId(id);
+            same(NO_VERSION, "report_drift", drift(version, "a hidden identifier"));
+            same(NO_VERSION, "request_exception", request(version, "a hidden identifier"));
+            same(NO_REQUEST, "get_exceptions", Map.of("request", id.toString()));
         }
     }
 
@@ -343,7 +428,7 @@ final class Twins {
      * enough: only another project at its limit makes more.
      */
     private void repeatWhatIsHidden() {
-        var ids = Stream.of(one, other).flatMap(server -> server.hiddenIds.stream().limit(20)).distinct()
+        var ids = Stream.of(one, other).flatMap(server -> server.hiddenIds.stream().limit(30)).distinct()
                 .map(UUID::toString).toList();
         for (var id : ids) {
             same("This report is not there.", "waiting_records", Map.of("report", id));
@@ -366,6 +451,7 @@ final class Twins {
             }
             same(STORED, "propose_rule", sent);
         }
+        repeatDriftAndRequests("The report is stored.", " waits for a person.");
     }
 
     /** The first lines of both answers, without identifiers. For what a named exception lets differ. */

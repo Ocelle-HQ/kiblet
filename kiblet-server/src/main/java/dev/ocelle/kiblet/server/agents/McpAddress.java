@@ -38,7 +38,7 @@ class McpAddress {
                 .jsonSchemaValidator(new Tools.FirstMistake())
                 // On the thread of the request. Otherwise the library takes one of a small number of its own.
                 .immediateExecution(true)
-                .tools(Tools.all(new ProposalLimits(clock)).stream().map(this::forTheLibrary).toList())
+                .tools(Tools.all(clock).stream().map(this::forTheLibrary).toList())
                 .build();
     }
 

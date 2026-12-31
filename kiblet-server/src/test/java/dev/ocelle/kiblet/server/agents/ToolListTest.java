@@ -54,6 +54,6 @@ class ToolListTest {
         var characters = result("tools/list").toString().length()
                 + result("initialize").get("instructions").stringValue().length();
 
-        assertTrue(characters <= 4 * 1_500, "it has " + characters + " characters");
+        assertTrue(characters <= 4 * 2_200, "it has " + characters + " characters");
     }
 }
