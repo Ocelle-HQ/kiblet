@@ -11,7 +11,7 @@
 | **1. Plugin, installed by the setup script** | The documentation names a setup script as a use of [`claude plugin install`](https://code.claude.com/docs/en/discover-plugins.md#install-from-your-shell), and plugins can bring a server. Rehearsal: loaded, 2 of 2 corrections reported | whether a cloud session loads it | only the trial environment |
 | **2. A command, `kiblet-report`** | Needs only the text, which a real session had, and the shell. Rehearsal: 2 of 2 reported | nothing important | only the trial environment |
 | 3. Plugin in the owner's Claude account | [Documented for cloud sessions](https://code.claude.com/docs/en/discover-plugins.md#install-a-plugin), also by upload | whether a local server in it starts | every session of the owner, also on a computer |
-| 4. `.mcp.json` in the two projects | Documented, and tried | - | only sessions with one repository. It stops when a second one is added, so it misses most of the owner's long sessions |
+| 4. `.mcp.json` in the two projects | [Documented for cloud sessions](https://code.claude.com/docs/en/cloud-environments.md#what-carries-over-from-your-setup). Rehearsal: loaded | whether a real session loads it | only sessions with one repository. It stops when a second one is added, so it misses most of the owner's long sessions |
 
 **Not proposed:**
 
