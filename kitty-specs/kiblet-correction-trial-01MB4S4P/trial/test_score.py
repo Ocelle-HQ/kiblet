@@ -198,17 +198,29 @@ class PartBTest(unittest.TestCase):
         for n in range((end + size - 1) // size):
             data = self.events[max(0, end - size):end]
             first = f"id-{max(0, end - size)}"
-            body = json.dumps({"ccr": {"data": data, "has_more": end > size, "first_id": first}}, ensure_ascii=False)
+            page = {"data": data, "has_more": end > size, "first_id": first}
+            body = json.dumps({"ccr": {k: v for k, v in page.items() if v}}, ensure_ascii=False)
             if n % 2:
                 (place / f"{n}.txt").write_text(body, encoding="utf-8")
                 body = f"Output too large. Full output saved to: {place}/{n}.txt\n\nPreview"
             asked = {"session_id": "x", **({"before_id": before} if before else {})}
+            if n == 1:  # between two pages, one with nothing of the kinds that were asked for
+                lines += self.empty(before)
+                asked["before_id"] = before = "id-empty"
             if n != drop:
                 lines += [{"message": {"content": [{"type": "tool_use", "id": str(n), "input": asked,
                                                     "name": "mcp__claude-code-remote__list_events"}]}},
                           {"message": {"content": [{"type": "tool_result", "tool_use_id": str(n), "content": body}]}}]
             before, end = first, end - size
         (place.parent.parent / "s.jsonl").write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")
+
+    @staticmethod
+    def empty(before):
+        asked = {"session_id": "x", "before_id": before}
+        body = json.dumps({"ccr": {"has_more": True, "first_id": "id-empty"}})
+        return [{"message": {"content": [{"type": "tool_use", "id": "e", "input": asked,
+                                          "name": "mcp__claude-code-remote__list_events"}]}},
+                {"message": {"content": [{"type": "tool_result", "tool_use_id": "e", "content": body}]}}]
 
     def run_it(self, step, *more):
         out = io.StringIO()

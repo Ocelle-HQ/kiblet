@@ -47,7 +47,7 @@ def pages(home):
                         text = pathlib.Path(saved.group(1)).read_text(encoding="utf-8")
                     if '{"ccr"' in text:
                         page, _ = json.JSONDecoder().raw_decode(text[text.index('{"ccr"'):])
-                        yield asked[p["tool_use_id"]], page["ccr"]
+                        yield asked[p["tool_use_id"]], {"data": [], **page["ccr"]}  # an empty page has no "data"
 
 
 def whole(found):
