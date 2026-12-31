@@ -1,97 +1,120 @@
-# Part B: count real corrections
+# Part B: count real corrections in the cloud
 
-This guide is for the owner. You need no programming. You copy lines into a terminal and mark conversations in a spreadsheet.
+**Nothing is switched on.** The owner sees this set-up first. The [decisions of the owner](spec.md#decisions-of-the-owner-for-part-b) are the basis. One reviewer attacked the design: [the findings](reviews/part-b.review.md).
 
-**Do not start yet.** First answer three questions in the pull request. The recommendations come from the issue; nothing is decided.
+## In short
 
-1. **Which clients?** Recommended: Claude Code on a computer and in the cloud. This guide covers only the computer. For the cloud there is [a proposal](part-b-proposals.md) that needs no address on the internet.
-2. **Which projects, and who may read the conversations?** Recommended: one or two private projects of yours. Two readers are needed, and both see everything that was said, by you and by the agent. [A proposal](part-b-proposals.md) lets two AI readers do most of it.
-3. **Which limits for go, change and stop?** They must be in the pull request before the first session. See [the specification](spec.md#open-decisions-of-the-owner).
+1. The owner makes one new personal environment in Claude Code, only for the trial. It adds the small server and its text to each session that starts in it.
+2. Two short try-outs with made-up content show whether that works. They do not count.
+3. The owner works as always and starts new conversations in that environment.
+4. One session of the owner collects the conversations. Two AI readers mark them. The owner has the last word on every correction.
+5. Only numbers go to the pull request. The owner archives the environment.
 
-## What is stored, and where
+No repository changes, and no key or address on the internet is needed.
+
+## What changes, exactly
+
+| Where | Change |
+|---|---|
+| New personal environment | Same network, variables and setup script as the environment the owner uses now. At the **end** of the setup script come the lines of [setup-script.sh](trial/setup-script.sh). `raw.githubusercontent.com` must be an allowed host. If the normal environment has network secrets, the owner enters them again. |
+| Environment that the owner uses now | nothing |
+| The two private projects | nothing |
+| Kiblet | nothing outside this folder |
+
+The lines load two small files of this trial from a fixed commit, check their sums, add the server for the user, and write the text into the user's `CLAUDE.md` on the machine of the session. If a step fails or hangs, the session starts all the same, without the trial. This was tested: a normal run, a second run, a download that hangs, and a changed file.
+
+**Why an environment, and not the projects:** the owner's long sessions have several repositories. [By the documentation](https://code.claude.com/docs/en/cloud-environments), a server from a project's `.mcp.json` then does not load.
+
+**Why a separate environment:** a setup script runs for every session of its environment, so also for work on public projects and for sessions without a person. In a separate one the owner chooses which conversations are in the trial, and the end is one click. The cost: the owner must pick it for each new conversation, and a later change to the normal environment must be made twice. Sessions that a trial session starts get the same environment by default, so they have the tool too. They do not count.
+
+## What is known, and what only the try-out shows
+
+| Question | State |
+|---|---|
+| Is a user's `CLAUDE.md` from a setup script loaded? | Yes, by the documentation |
+| Is a user's server from a setup script loaded? | **Not documented.** With the same lines in an empty home folder in a cloud container it loaded over two repositories, and four corrections out of four were reported. That was `claude -p`, not a new cloud session. |
+| May the agent call the tool without a question? | In the mode "auto" yes. In modes that ask, no. |
+| Can another session read the conversation with all reports? | Yes. The script read all 10 pages of the session that wrote this, and took no message of a tool, helper or other session for a typed one, except that session's start message. That one came from another session, and such sessions do not count. |
+| How is a message marked that the owner typed? | **Not seen yet.** |
+| Does the server stay after a pause, a rebuilt machine or an added repository? | **Not seen yet** |
+
+**The try-out** has two new conversations in the trial environment, on several repositories without private content, in the mode "auto". The second one starts after the first, because only then does it start from the saved copy of the machine, like most later ones.
+
+1. In the first, the owner gives a small task and corrects it: in a normal message, while the agent works, as the reason for refusing a tool, and as an answer to a question form. Then the agent adds a repository, starts one helper and one other session that sends a message back. The owner types `/compact`, corrects once more, waits until the next day, and corrects a last time.
+2. In the second, one task and one correction.
+
+The owner writes down what they typed. A separate session, which is not used for the count, reads both and answers each line with yes or no, and then "passed" or "not passed":
+
+- the server was connected from the first turn to the last, in both,
+- the script found exactly the messages that the owner typed,
+- each report is there with its full text, and no question appeared.
+
+Not passed means that part B does not start. The set-up is changed and tried again, or the owner hears that it does not work. A pause of one day does not prove that a rebuilt machine keeps the server; the script therefore leaves out each turn without it.
+
+## What the owner does during part B
+
+- Write down the begin. Start each conversation on the two projects in the trial environment, in the mode "auto". Where possible, do not add a public repository to it.
+- Work as always. Do not remind the agent to report.
+- On the first day and then once a week, ask a session outside the trial for the "check of the server" in [part-b-count.md](trial/part-b-count.md). A failed set-up shows no message in the conversation, and it can stay for about two days, because the machine is saved after the setup.
+
+## Which conversations and turns count
+
+- A conversation counts if the owner started it in the trial environment, after the begin, on at least one of the two private projects. Then all its turns count, also about another repository in it.
+- Sessions that another session or a schedule started do not count.
+- **The unit is the turn:** one message that the owner typed, until the next one. A message with two corrections is one.
+- Messages from other sessions, helpers, tools and notifications are not the owner's. They are never a turn. A report about one is a wrong report.
+- A turn in which the server was not connected is left out and named. A turn that the agent has not answered yet is left out.
+
+## Where the private text is
 
 | What | Where |
 |---|---|
-| What the agent reports: your words, one standard sentence, the work and the kind | `reports.jsonl` in the folder `correction-trial` in your home folder |
-| The conversations. Claude Code keeps them anyway. | the folder `.claude/projects` in your home folder |
-| The reading copies and the marks | `correction-trial/reading` |
+| The conversations | where they are now: in the owner's Claude account |
+| A report | in its conversation, and in a file on the machine of that session, which is lost with it |
+| The copies for the readers, and the marks | on the machine of the session that counts, and in its conversation |
+| Numbers only | the pull request, after the owner has seen them |
 
-Everything stays on your computer. The tool sends nothing to anyone. Claude Code itself works as always, so your conversations go to its maker as they do now.
+The session that counts starts **without a repository**, in the owner's normal environment, so it has nowhere to push. Its helpers and readers work inside it. Its conversation holds private text: the owner does not share it, and deletes it when the numbers are accepted. The owner starts it with this message:
 
-**Never put any of these files, or a sentence from them, into the repository, an issue or a chat about Kiblet.** Only the counts go there.
+> Count part B of the Kiblet trial. Begin: `<date and time>`. Trial environment: `<name>`. Projects: `<two names>`. Load `part-b-count.md` from the folder `kitty-specs/kiblet-correction-trial-01MB4S4P/trial` of the public repository Ocelle-HQ/kiblet at the commit `<commit>`, and follow it exactly.
 
-## Install it once
+**The risk that remains:** an agent in the trial could quote a report in a commit, issue or pull request of a public repository. Once a week the orchestrator of the programme searches the public repositories for `kiblet-trial` and `report_correction`. A quote without these words is not found that way.
 
-You need Claude Code and Python 3 on a Mac or Linux computer.
+## Reading and scoring
 
-1. Make a folder `correction-trial` in your home folder. Copy these files from the folder `trial` of the pull request into it: `report_server.py`, `report-text.md`, `score.py`, `scenarios.py` and `part_b.py`.
-2. Open a terminal in the folder of your project, and run:
+1. Two AI readers, one sonnet and one opus, mark every turn by [the same rules](trial/part-b-readers.md). Each works alone. They see the message and the end of what the agent said before it, but not the answer after it. Lines that speak of corrections or reports are taken out. A line like "I wrote that down" can still slip through.
+2. The owner decides every turn that a reader marked or doubted, or that has a report. The list does not say which. If the owner saw only the doubtful turns, those would be mostly the missed ones, and each one struck would make the result look better.
+3. The owner also reads their own messages of all other turns, without the agent's answers. AI readers can miss the same soft corrections as the agent.
+4. If the words of a report do not clearly fit the message it came after, the owner says which message it is about, after all marks are fixed.
 
-   ```bash
-   claude mcp add kiblet-trial -- python3 "$HOME/correction-trial/report_server.py" "$HOME/correction-trial/reports.jsonl"
-   ```
+**Points 2 and 3 are more than "the doubtful cases", so the owner still has to agree.** What it costs:
 
-   ```bash
-   claude mcp list
-   ```
+| Owner's messages for each correction | Messages for 30 corrections | Of these in the short list, only the owner's own words | Time for that at 5 to 10 seconds each |
+|---|---|---|---|
+| 5 | 150 | about 120 | 10 to 20 minutes |
+| 10 | 300 | about 270 | 23 to 45 minutes |
+| 20 | 600 | about 570 | 48 to 95 minutes |
 
-   The last command must say `kiblet-trial: ... Connected`.
-3. Copy the text of `report-text.md` into `CLAUDE.md` of your project.
-4. Claude Code removes old conversations, normally after 30 days. If the trial can take longer, ask your agent: "Set cleanupPeriodDays to 365 in my Claude Code settings."
+To this come the 30 to 50 turns with context, at perhaps half a minute each: 15 to 25 minutes. This is arithmetic, not a measurement: how often the owner corrects is not known.
 
-Do step 2 and 3 for each project.
+**The numbers for the limits:**
 
-## Work as always
+- *Reported* = turns with a correction that have a report of the kind "correction", divided by all turns with a correction. A report that comes in a later turn counts, and so does a call that was refused, because the agent did report. Both are also given apart.
+- *Wrong* = reports of the kind "correction" about anything else, divided by all reports of that kind.
+- Approvals are counted too, but have no limit.
 
-- Work normally. Do not correct more, or more clearly, because of the trial.
-- The first time, Claude Code asks whether it may use `report_correction`. Choose to allow it always in this project.
-- Write down the day on which you start. Only conversations that begin after it count.
-- Go on until you think that there are 30 real corrections. The marking shows whether that is so.
+**Also given:** the range for each number, the result for each conversation, and before and after the first compaction (when a long conversation is shortened). Turns of one conversation hang together, so with few long conversations the real range is wider than the printed one. If the result changes without the biggest conversation, it is called not firm. With fewer than 25 corrections it is called too few to decide. With 21 of 30, the range alone is 52 to 83%.
 
-## Stop at any time
+## When it ends
 
-In the folder of each project:
+- Part B ends when a reading finds about 30 corrections. Before that, nobody looks at the reports or the share.
+- **Proposed:** if there are not enough after four weeks, the owner decides whether to go on. Keep the conversations until the count is done; some accounts keep them only 30 days.
+- The owner can stop at any time by choosing the normal environment again.
 
-```bash
-claude mcp remove kiblet-trial
-```
+**To remove it:**
 
-Also take the text out of `CLAUDE.md`. Nothing else changed. To throw everything away, delete the folder `correction-trial`.
+1. Look whether a scheduled task uses the trial environment, and delete its network secrets if it has any. Then archive it. By the documentation, running sessions go on, so end them, or let them run `claude mcp remove --scope user kiblet-trial` and take the line with `kiblet-trial` out of `/root/.claude/CLAUDE.md`.
+2. Delete the sessions that checked, tried out and counted.
+3. The code in `trial` leaves this pull request; the report and the numbers stay.
 
-## Mark the conversations
-
-Mark **before** anyone looks at `reports.jsonl`.
-
-1. The folder `.claude` is hidden. On a Mac, press Cmd+Shift+G in Finder and type `~/.claude/projects`. On Linux, press Ctrl+H in the file manager. In it there is one folder for each project, named after its place on your computer. Copy the conversations of the trial, the files that end in `.jsonl`, into a new folder `correction-trial/conversations`. Sort by date to find them.
-2. Make the reading copies:
-
-   ```bash
-   cd ~/correction-trial && python3 part_b.py prepare conversations reading
-   ```
-
-   Look into the copies first. Check in one of them that everything you typed is there. If something is missing, stop and say so in the pull request, without the text. We tried this only on made-up conversations.
-
-   If nobody else may read a conversation, delete its text file and its rows in all three sheets, and write down how many you deleted.
-
-   The reports, and the lines in which the agent speaks about them, are left out of these copies.
-3. Each reader opens the conversations in `reading` and one sheet: `reader-1.csv` or `reader-2.csv`. For each turn, write in the column `mark`:
-
-   | Mark | When |
-   |---|---|
-   | `c` | the person corrects the work or the approach, also softly, also a small thing |
-   | `a` | the agent asked for permission, and the person says yes |
-   | nothing | all else: a new task, a question, more detail, thanks |
-
-   If a turn has both, write what matters most. Keep the sheet a CSV file when you save it.
-4. The readers do not talk about it until both are done.
-5. Then go through the differences together, and write the final mark of **every** turn into `agreed.csv`. If you cannot agree, leave it empty and count how often that was.
-
-## Count
-
-```bash
-cd ~/correction-trial && python3 part_b.py count conversations reading
-```
-
-It prints only counts, and these may go into the pull request. It also makes `check.csv` in the folder `reading`, with each missed correction and each wrong report. Look for **late reports**: a report that came in a later turn than the correction. It is in the list twice, as missed and as wrong. Count them, and take each off both numbers. Say in the pull request how many there were.
-
-Afterwards, follow "Stop at any time". Keep or delete the folder, as you like.
+If the result is "change the text once and repeat", the new text gets a new commit and new sums in the setup script. Only conversations that start after that count, and the counting begins at zero.

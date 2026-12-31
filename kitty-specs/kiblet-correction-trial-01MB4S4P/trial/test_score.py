@@ -1,6 +1,13 @@
 """Planted cases with a known answer. python3 test_score.py"""
+import contextlib
+import io
+import json
+import pathlib
+import shutil
+import tempfile
 import unittest
 
+import part_b
 import run
 import score
 
@@ -159,28 +166,177 @@ class DirectionTest(unittest.TestCase):
 
 
 class PartBTest(unittest.TestCase):
-    def test_every_way_to_say_something(self):
-        import json
-        import pathlib
-        import tempfile
+    """A made-up conversation in the shape of list_events, from the pages to the numbers."""
 
-        import part_b
-        def user(content, **more):
-            return {"type": "user", "message": {"content": content}, **more}
-        text = lambda x: {"type": "text", "text": x}
-        entries = [user("One\u2028more"), user("<system>no</system>"), user([text("<file>x</file>"), text("Two")]),
-                   user([{"type": "tool_result", "content": "fine"}]), user("no", isMeta=True),
-                   user([{"type": "tool_result", "is_error": True, "content": "Stop. the user said:\nThree"}]),
-                   {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "Four"}},
-                   {"type": "assistant", "message": {"content": [text("Done.\nI reported it with kiblet."), {
-                       "type": "tool_use", "name": "mcp__kiblet__report_correction", "input": report("Four")}]}}]
-        with tempfile.TemporaryDirectory() as d:
-            path = pathlib.Path(d, "a.jsonl")
-            path.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in entries), encoding="utf-8")
-            found = part_b.turns(path)
-        self.assertEqual([len(t["reports"]) for t in found], [0, 0, 0, 1])
-        for t, words in zip(found, ("One\u2028more", "Two", "Three", "Four")):
-            self.assertIn(words, t["person"])
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home, self.work = pathlib.Path(folder.name, "home"), pathlib.Path(folder.name, "work")
+        self.events = []
+
+    def add(self, who, content, **more):
+        n = len(self.events)
+        self.events.append({"created_at": f"2027-01-01T00:{n // 60:02d}:{n % 60:02d}Z", who: {
+            "uuid": str(n), "internal_anthropic_catchall": {"message": {"content": content}, **more}}})
+
+    def start(self, server="connected"):
+        self.add("system", None, subtype="init", mcp_servers=[{"name": "kiblet-trial", "status": server}])
+
+    def say(self, text, **more):
+        self.add("user", text, **more)
+
+    def agent(self, text="Done.", *reports, **more):
+        self.add("assistant", [{"type": "text", "text": text}] + [
+            {"type": "tool_use", "name": "mcp__kiblet-trial__report_correction", "input": r,
+             "id": f"r{len(self.events)}"} for r in reports], **more)
+
+    def pages(self, drop=None, size=4):
+        """Write the pages, newest first, half of them saved in a file of their own as Claude Code does."""
+        place = self.home / ".claude/projects/p/s/tool-results"
+        place.mkdir(parents=True)
+        lines, before, end = [], None, len(self.events)
+        for n in range((end + size - 1) // size):
+            data = self.events[max(0, end - size):end]
+            first = f"id-{max(0, end - size)}"
+            body = json.dumps({"ccr": {"data": data, "has_more": end > size, "first_id": first}}, ensure_ascii=False)
+            if n % 2:
+                (place / f"{n}.txt").write_text(body, encoding="utf-8")
+                body = f"Output too large. Full output saved to: {place}/{n}.txt\n\nPreview"
+            asked = {"session_id": "x", **({"before_id": before} if before else {})}
+            if n != drop:
+                lines += [{"message": {"content": [{"type": "tool_use", "id": str(n), "input": asked,
+                                                    "name": "mcp__claude-code-remote__list_events"}]}},
+                          {"message": {"content": [{"type": "tool_result", "tool_use_id": str(n), "content": body}]}}]
+            before, end = first, end - size
+        (place.parent.parent / "s.jsonl").write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")
+
+    def run_it(self, step, *more):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            getattr(part_b, step)(self.work, *more)
+        return out.getvalue()
+
+    def data(self):
+        return json.loads((self.work / "private.json").read_text(encoding="utf-8"))
+
+    def test_only_what_the_person_typed(self):
+        self.start()
+        self.say("One\u2028more", origin={"kind": "human"})
+        self.agent()
+        self.say("Wrong branch, use main.", origin={"kind": "peer"}, isSynthetic=True)
+        self.say("Wrong again.", origin={"kind": "task-notification"})
+        self.say("<task-notification>No</task-notification>")
+        self.say("[SYSTEM NOTIFICATION - NOT USER INPUT] No")
+        self.say("Not like that.", parent_tool_use_id="t", agent_id="a")
+        self.say([{"type": "tool_result", "content": "the user said: no"}])
+        self.say([{"type": "tool_result", "is_error": True, "content": "Exit code 1. the user said: no"}])
+        self.say([{"type": "text", "text": "<system-reminder>x</system-reminder>"}, {"type": "text", "text": "Two"}])
+        self.agent()
+        self.say([{"type": "tool_result", "is_error": True, "content": "The user doesn't want to proceed "
+                   "with this tool use. To tell you how to proceed, the user said:\nThree"}])
+        self.agent()
+        self.say("<pasted_content id=1>log</pasted_content> Four", isReplay=True)
+        self.say("<pasted_content id=1>log</pasted_content> Four")
+        self.agent()
+        self.add("assistant", [{"type": "tool_use", "id": "q", "name": "AskUserQuestion", "input": {}}])
+        self.say([{"type": "tool_result", "tool_use_id": "q", "content": "Your answers: Five"}])
+        self.agent()
+        self.say("<command-name>/x</command-name><command-args>Six</command-args>")
+        self.agent()
+        self.say("Not answered yet")
+        self.pages()
+        self.assertIn("'peer': 1", self.run_it("collect", self.home, ["x"]))
+        said = [t["person"] for t in self.data()["turns"]]
+        self.assertEqual(len(said), 6)
+        for text, word in zip(said, ("One\u2028more", "Two", "Three", "Four", "Five", "Six")):
+            self.assertIn(word, text)
+
+    def test_a_missing_page_stops_and_no_server_is_left_out(self):
+        self.start("failed")
+        for _ in range(6):
+            self.say("Hello there")
+            self.agent()
+        self.pages(drop=2)
+        with self.assertRaises(SystemExit):
+            self.run_it("collect", self.home, ["x"])
+        shutil.rmtree(self.home)
+        self.pages()
+        self.assertIn("Left out: 6 turns without the trial server", self.run_it("collect", self.home, ["x"]))
+
+    def test_the_server_can_drop_out_and_come_back(self):
+        for status, text in (("pending", "One"), ("failed", "Two"), ("connected", "Three")):
+            self.say(text)
+            self.start(status)
+            self.agent("Done.", *([report(text)] if status != "failed" else []))
+        self.pages()
+        self.assertIn("Left out: 1 turns", self.run_it("collect", self.home, ["x"]))
+        self.assertEqual([t["person"] for t in self.data()["turns"]], ["One", "Three"])
+        self.assertEqual([r["turn"] for r in self.data()["reports"]], [1, 2])
+
+    def test_a_server_that_never_comes_up_is_left_out(self):
+        self.start("pending")
+        self.say("One")
+        self.agent()
+        self.pages()
+        self.assertIn("Left out: 1 turns", self.run_it("collect", self.home, ["x"]))
+        with self.assertRaises(SystemExit):
+            self.run_it("collect", self.home, ["another"])
+
+    def test_from_pages_to_numbers(self):
+        self.start()
+        self.say("Please build the list of loans.")                                                          # 1
+        self.agent()
+        self.say("No, the oldest loan goes first.")                                                         # 2
+        self.agent("I reported this correction.\nSorted.", report("No, the oldest loan goes first."))
+        self.say([{"type": "tool_result", "tool_use_id": "r4", "is_error": True, "content": "Permission denied"}])
+        self.say("We never use tabs here.")                                                                 # 3
+        self.agent("Working.")
+        self.say("And what about the total?")                                                               # 4
+        self.agent("Fixed.", report("We never use tabs here."))
+        self.say("Your branch has a wrong name, rename it.", origin={"kind": "peer"}, isSynthetic=True)
+        self.agent("Renamed.", report("Your branch has a wrong name, rename it."))
+        self.add("system", None, subtype="compact_boundary")
+        self.say("Hm, a bit long for my taste.")                                                            # 5
+        self.agent()
+        self.say("Yes, delete it.")                                                                         # 6
+        self.agent("Deleted.", report("Yes, delete it.", "approval"))
+        self.say("Is that so?")                                                                             # 7
+        self.agent()
+        self.pages()
+        self.run_it("collect", self.home, ["x"])
+        self.assertEqual([(r["turn"], r["sure"]) for r in self.data()["reports"]],
+                         [(2, True), (4, False), (4, False), (6, True)])
+        shown = (self.work / "readers/turns.txt").read_text(encoding="utf-8")
+        self.assertIn("Sorted.", shown)
+        for word in ("I reported", "report_correction", "standard_sentence"):
+            self.assertNotIn(word, shown)
+
+        def write(name, marks):
+            (self.work / f"{name}.json").write_text(json.dumps(marks), encoding="utf-8")
+        write("reader-1", {"2": "c", "3": "c", "6": "a", "7": "?"})
+        write("reader-2", {"2": "c", "3": "c", "6": "a"})
+        self.assertIn("decides 4 turns with context, and reads 3 own messages", self.run_it("owner"))
+        write("owner", {"5": "c", "2": "c", "3": "c", "4": ""})
+        with self.assertRaises(SystemExit):
+            self.run_it("reports")
+        write("owner", {"5": "c", "2": "c", "3": "c", "4": "", "7": ""})
+        self.assertIn("places 2 reports", self.run_it("reports"))
+        self.assertIn("3. We never use tabs", (self.work / "owner-reports.txt").read_text(encoding="utf-8"))
+        write("reports", {"1": 3})
+        with self.assertRaises(SystemExit):
+            self.run_it("count")
+        write("reports", {"1": 3, "2": 0})
+        said = self.run_it("count")
+        for line in ("only the owner saw: 1 in 3", "Corrections reported: 2 of 3", "later turn: 1", "correction: 1 of 3",
+                     "person typed: 1", "and count: 1", "(no limit): 1 of 1", "first compaction: 2 of 2",
+                     "after it: 0 of 1", "Conversation 1: 2 of 3", "change the text once and repeat, but 3 are too few",
+                     "Not firm: without the biggest conversation it is: nothing"):
+            self.assertIn(line, said)
+
+    def test_the_limits(self):
+        for hit, there, wrong, claimed, what in ((21, 30, 2, 20, "go"), (20, 30, 0, 20, "change"), (30, 30, 4, 34, "change"),
+                                                (12, 30, 0, 12, "change"), (11, 30, 0, 11, "stop"), (0, 0, 3, 3, "nothing")):
+            self.assertTrue(part_b.verdict(hit, there, wrong, claimed).startswith(what))
 
 
 if __name__ == "__main__":
