@@ -24,7 +24,7 @@ SERVER = "kiblet-trial"
 TELLS = re.compile(r"[^\n]*(correcti|corrig|goedkeur|approv|report|rapport|gemeld|melding|standard.sentence|"
                    + SERVER + r")[^\n]*", re.I)
 NOT_TYPED = re.compile(r"\s*(<(?!pasted_content)[a-z][\w-]*[\s>]|\[SYSTEM NOTIFICATION|\[Request interrupted|"
-                       r"This session is being continued)")
+                       r"This session is being continued|/[\w:-]+\s*$)")  # the last one is a bare command, such as /compact
 CUT = "get_event reads this event whole"
 BEFORE, FEW, BACK = 1500, 25, 10
 NEEDED = {"user", "assistant", "system"}
@@ -43,11 +43,14 @@ def pages(home):
                     c = p.get("content")
                     text = c if isinstance(c, str) else "".join(x.get("text", "") for x in c or [])
                     saved = re.search(r"(/\S+/tool-results/\S+\.(?:txt|json))", text)
-                    if text.lstrip().startswith(("<persisted-output>", "Output too large")) and saved:
+                    if saved and ('{"ccr"' not in text or text.lstrip().startswith(("<persisted-output>", "Output too"))):
                         text = pathlib.Path(saved.group(1)).read_text(encoding="utf-8")
                     if '{"ccr"' in text:
                         page, _ = json.JSONDecoder().raw_decode(text[text.index('{"ccr"'):])
                         yield asked[p["tool_use_id"]], {"data": [], **page["ccr"]}  # an empty page has no "data"
+                    else:
+                        print("WARNING: an answer of list_events was not a page. Read that page again:",
+                              asked[p["tool_use_id"]])
 
 
 def whole(found):
@@ -126,7 +129,7 @@ def conversation(events):
                 know["senders"][sender] += 1
             if mine and not (turns and turns[-1]["person"] == mine and not turns[-1]["after"]):
                 know["cut"] += CUT in mine
-                turns.append({"person": mine, "before": turns[-1]["after"] if turns else "", "after": "",
+                turns.append({"person": mine, "before": (turns[-1]["after"] or turns[-1]["before"]) if turns else "", "after": "",
                               "compacted": know["compacted"], "server": server})
         elif agent:
             helper = bool(body.get("parent_tool_use_id") or body.get("agent_id"))

@@ -202,7 +202,8 @@ class PartBTest(unittest.TestCase):
             body = json.dumps({"ccr": {k: v for k, v in page.items() if v}}, ensure_ascii=False)
             if n % 2:
                 (place / f"{n}.txt").write_text(body, encoding="utf-8")
-                body = f"Output too large. Full output saved to: {place}/{n}.txt\n\nPreview"
+                body = (f"Output too large. Full output saved to: {place}/{n}.txt\n\nPreview" if n % 4 == 1 else
+                        f"Error: result (9 characters) exceeds maximum. Output has been saved to {place}/{n}.txt.\nFormat")
             asked = {"session_id": "x", **({"before_id": before} if before else {})}
             if n == 1:  # between two pages, one with nothing of the kinds that were asked for
                 lines += self.empty(before)
@@ -266,6 +267,32 @@ class PartBTest(unittest.TestCase):
         self.assertEqual(len(said), 6)
         for text, word in zip(said, ("One\u2028more", "Two", "Three", "Four", "Five", "Six")):
             self.assertIn(word, text)
+
+    def test_a_command_is_no_turn_and_a_waiting_message_keeps_its_context(self):
+        self.start()
+        self.say("Task")
+        self.agent("First answer.")
+        self.say("Longer task")
+        self.say("Typed while it works")
+        self.agent()
+        self.say("/compact")
+        self.say("After")
+        self.agent()
+        self.pages()
+        self.run_it("collect", self.home, ["x"])
+        turns = self.data()["turns"]
+        self.assertEqual([t["person"] for t in turns], ["Task", "Longer task", "Typed while it works", "After"])
+        self.assertIn("First answer.", turns[2]["before"])
+
+    def test_an_answer_that_is_no_page_is_named(self):
+        self.start()
+        self.say("Task")
+        self.agent()
+        self.pages()
+        file = self.home / ".claude/projects/p/s.jsonl"
+        file.write_text(file.read_text(encoding="utf-8") + "\n" + "\n".join(
+            json.dumps(x).replace('{\\"ccr\\"', "gone") for x in self.empty("id-0")), encoding="utf-8")
+        self.assertIn("WARNING", self.run_it("collect", self.home, ["x"]))
 
     def test_a_missing_page_stops_and_no_server_is_left_out(self):
         self.start("failed")
