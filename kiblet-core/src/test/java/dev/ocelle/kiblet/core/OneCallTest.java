@@ -61,6 +61,7 @@ class OneCallTest {
         assertCalls("1 asks, 0 changes", () -> owner.look(inForce.version()));
         assertCalls("1 asks, 0 changes", () -> owner.preview(inForce.version()));
         assertCalls("1 asks, 0 changes", owner::history);
+        assertCalls("1 asks, 0 changes", () -> owner.whatAgentsGet(APPLE, List.of("build")));
         assertCalls("1 asks, 0 changes", apple::project);
         assertCalls("1 asks, 0 changes", apple::rules);
         assertCalls("1 asks, 0 changes", () -> apple.rulesFor(new Work(List.of("build"), List.of("src/a.txt"))));

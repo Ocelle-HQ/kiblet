@@ -57,7 +57,7 @@ info:
     bytes, all other content 16,384. `shownPublic` and `allProjects` are only `true` or `false`: `1`, `"true"` and
     `""` are 400. At all other addresses a number, `true` or `false` where a text belongs is read as its text (so
     `seen: 7` is 422, not 400), but not as a password, a sign-in or a time. A name in the query that this file does
-    not name is ignored too: with a misspelt filter the whole list comes. Send each name once.
+    not name is ignored too: with a misspelt filter the whole list comes. Send each name once, except `kind`.
 
     The three answers to a request for an exception know no field either: they take no content, or an empty object, of
     at most 262,144 bytes.
@@ -437,6 +437,30 @@ paths:
           description: The project is private, also when it was before.
         "401": {$ref: "#/components/responses/Refused"}
         "403": {$ref: "#/components/responses/FreshProofNeeded"}
+        "404": {$ref: "#/components/responses/UnknownProject"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/projects/{project}/agent-rules:
+    parameters:
+      - {$ref: "#/components/parameters/Project"}
+    get:
+      operationId: listAgentRules
+      summary: Show what an agent of a project gets
+      description: |
+        The rules that an agent of this project gets with these kinds of work and no files, in the same order. A rule in
+        force for this project or for all projects that is not among them is counted in `leftOut`. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Kind"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of rules, as this project gets them.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentRulePage"}
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
         "404": {$ref: "#/components/responses/UnknownProject"}
         "500": {$ref: "#/components/responses/Failed"}
         "503": {$ref: "#/components/responses/StorageFailed"}
@@ -1508,6 +1532,16 @@ components:
       in: query
       description: "How many entries a page may have."
       schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    Kind:
+      name: kind
+      in: query
+      description: |
+        A kind of work, as an agent names it. Send `kind` once for each. If none is sent, no rule is left out because
+        of its kinds. A rule that has kinds is given if one of them was sent.
+      schema: {type: array, items: {type: string}}
+      style: form
+      explode: true
+      example: [code, docs]
     FilterProject:
       name: project
       in: query
@@ -1832,6 +1866,44 @@ components:
       required: [items, next]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/Version"}}
+        next: {type: [string, "null"], description: "For `after`; `null` on the last page.", example: null}
+    AgentRule:
+      description: |
+        A version in force as this project gets it. A public project gets no `source`, and can get fewer `links` than the
+        version has.
+      type: object
+      required: [rule, version, number, priority, text, reason, allProjects, kinds, paths, source, links]
+      properties:
+        rule: {$ref: "#/components/schemas/Version/properties/rule"}
+        version: {$ref: "#/components/schemas/Version/properties/id"}
+        number: {$ref: "#/components/schemas/Version/properties/number"}
+        priority: {$ref: "#/components/schemas/Version/properties/priority"}
+        text: {$ref: "#/components/schemas/Version/properties/text"}
+        reason: {$ref: "#/components/schemas/Version/properties/reason"}
+        allProjects: {$ref: "#/components/schemas/Version/properties/allProjects"}
+        kinds: {$ref: "#/components/schemas/Version/properties/kinds"}
+        paths: {$ref: "#/components/schemas/Version/properties/paths"}
+        source: {$ref: "#/components/schemas/Version/properties/source"}
+        links: {$ref: "#/components/schemas/Version/properties/links"}
+    AgentRulePage:
+      type: object
+      required: [kinds, kindsUsed, items, leftOut, next]
+      properties:
+        kinds: {type: array, items: {type: string}, description: "The kinds of work of the project, sorted.", example: [code, docs]}
+        kindsUsed:
+          type: boolean
+          description: |
+            `false`: the kinds that were sent could not be used, because one is not a kind of this project or there are
+            more than 50. Then no rule is left out because of its kinds. `true` also if none was sent.
+          example: true
+        items: {type: array, items: {$ref: "#/components/schemas/AgentRule"}}
+        leftOut:
+          description: How many rules in force are left out, for the whole list and the same on each page.
+          type: object
+          required: [forKinds, asPublic]
+          properties:
+            forKinds: {type: integer, description: "The project gets them, but not for these kinds.", example: 1}
+            asPublic: {type: integer, description: "The project is public, and they are not approved for public projects.", example: 0}
         next: {type: [string, "null"], description: "For `after`; `null` on the last page.", example: null}
     QuestionPage:
       type: object

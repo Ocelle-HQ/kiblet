@@ -120,7 +120,7 @@ class ProjectAddresses {
         desk.setPublic(inAddress(project), false);
     }
 
-    private static ProjectId inAddress(String project) {
+    static ProjectId inAddress(String project) {
         try {
             return new ProjectId(project);
         } catch (IllegalArgumentException e) {

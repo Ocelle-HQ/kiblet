@@ -351,6 +351,24 @@ public final class OwnerDesk {
         return store.ask(owner, view -> sorted(view.approved(), version -> version.state() == State.IN_FORCE));
     }
 
+    /**
+     * What an agent of this project gets for these kinds of work and no files, with how many rules in force it does not
+     * get. The rules are picked as {@link ProjectDesk#rulesFor} says, after the store was asked once.
+     *
+     * @throws Refused {@code UnknownProject}
+     */
+    public AgentGets whatAgentsGet(ProjectId id, List<String> kinds) {
+        var work = new Work(kinds, List.of());
+        var seen = store.ask(id, view -> {
+            var project = view.project().orElseThrow(() -> new Refused(new Reason.UnknownProject(id)));
+            return Map.entry(project, new Sight(project, view.approved()));
+        });
+        var project = seen.getKey();
+        var given = seen.getValue().given();
+        var applying = Applying.of(work, project.kinds(), given);
+        return new AgentGets(applying, given.size() - applying.rules().size(), seen.getValue().notGiven());
+    }
+
     /** The rules with a version that waits for an answer. Each holds only one version: the waiting one. */
     public List<Rule> waitingProposals() {
         return waitingProposals(_ -> true, ORDER, Integer.MAX_VALUE);
