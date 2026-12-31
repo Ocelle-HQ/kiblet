@@ -151,7 +151,8 @@ public final class Follower<K> implements AutoCloseable {
                 try {
                     TimeUnit.NANOSECONDS.timedWait(lock, wait);
                 } catch (InterruptedException _) {
-                    // Closed, or something late from the work: the loop looks.
+                    // Closed, or something late from the work: the loop looks, and takes this back.
+                    Thread.currentThread().interrupt();
                 }
             }
             return null;

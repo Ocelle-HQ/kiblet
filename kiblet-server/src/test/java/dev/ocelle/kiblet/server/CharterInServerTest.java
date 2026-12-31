@@ -140,7 +140,8 @@ class CharterInServerTest extends RealPort {
     private String seen(String project) throws IOException {
         var content = ownerAsks("GET /owner/charters").content();
         var entry = content.substring(content.indexOf("{\"project\":\"" + project + "\""));
-        return entry.replaceAll("(?s).*?\"reason\":\"?([a-z-]*).*", "$1").replace("null", "") + "";
+        var reason = entry.substring(entry.indexOf("\"reason\":") + "\"reason\":".length());
+        return reason.startsWith("null") ? "" : reason.substring(1, reason.indexOf('"', 1));
     }
 
     private void waitUntilSeen(String project, String reason) throws Exception {

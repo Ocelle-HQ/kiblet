@@ -45,7 +45,11 @@ final class CharterClient {
     private final CharterLimits limits;
 
     CharterClient(URI address, Path tokenFile, CharterLimits limits) {
-        this.address = address.toString().replaceAll("/+$", "");
+        var end = address.toString();
+        while (end.endsWith("/")) {
+            end = end.substring(0, end.length() - 1);
+        }
+        this.address = end;
         this.tokenFile = tokenFile;
         this.limits = limits;
     }

@@ -19,6 +19,8 @@ Kiblet publishes to one charter service only.
 
 **An agent that runs under your computer account can read the files of the keys, and the folder of the charter service.** With them it can change what agents read. So keep Kiblet, the charter service and their keys under an account that no agent uses, or on another computer ([which case is yours](access.md#which-case-is-yours)). Only the agent's key goes to the account of the agent.
 
+**With `http`, another account on the same computer can get Kiblet's key.** While the charter service is stopped, any program there can take its port, and Kiblet sends it the key at the next attempt. An agent's key is lost in the same way. So use `https` where agents run on that computer: a program without the right certificate gets no key.
+
 ## Turn it on
 
 You need a charter service of the line 0.2 or 0.3 with registration switched on (`charter.registration.enabled=true`), a project that exists in Kiblet, and keys of the charter service: one for Kiblet and one for each agent. We tried it with 0.2.0 and 0.3.0 on the same computer, over `https` only with 0.3.0 and a certificate of our own, and not with the service in a container.

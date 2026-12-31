@@ -23,22 +23,19 @@ import org.springframework.core.env.Environment;
 public record CharterSettings(URI address, Path tokenFile, List<ProjectId> projects) {
 
     private static final String ALL = "kiblet.charter";
-    private static final String ADDRESS = ALL + ".address";
+    private static final String ADDRESS_NAME = ALL + ".address";
     private static final String TOKEN_FILE = ALL + ".token-file";
-    private static final String PROJECTS = ALL + ".projects";
+    private static final String PROJECTS_NAME = ALL + ".projects";
 
     /** Written without hyphens, dots and capital letters, as an environment variable can be. */
     private static final Map<String, String> NAMES =
-            Map.of("address", ADDRESS, "tokenfile", TOKEN_FILE, "projects", PROJECTS);
+            Map.of("address", ADDRESS_NAME, "tokenfile", TOKEN_FILE, "projects", PROJECTS_NAME);
     /** Spring gives {@code projects[0]} in this form. */
     private static final Pattern NUMBERED = Pattern.compile("projects\\.([0-9]+)");
-    /**
-     * What Kubernetes sets for a Service whose name begins like the settings, as name=value. A plain number for a port
-     * is a mistake of the operator, and is refused.
-     */
+    /** The ends of the names that Kubernetes sets for a Service, with a dot before them. */
     private static final Pattern OF_KUBERNETES = Pattern.compile(
-            "(.+\\.)?(service\\.(host|port(\\..+)?)|port\\.[0-9]+\\.(tcp|udp|sctp)(\\.(proto|port|addr))?)=.*"
-                    + "|(.+\\.)?port=(tcp|udp|sctp)://.*", Pattern.DOTALL);
+            "\\.(service\\.(host|port)|port\\.[0-9]++\\.(tcp|udp|sctp)(\\.(proto|port|addr))?)\\z");
+    private static final Pattern PORT_OF_KUBERNETES = Pattern.compile("(tcp|udp|sctp)://");
     /** This computer, in a form that needs no look-up. */
     private static final Pattern HERE = Pattern.compile(
             "localhost|\\[::1]|127(\\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}", Pattern.CASE_INSENSITIVE);
@@ -55,8 +52,8 @@ public record CharterSettings(URI address, Path tokenFile, List<ProjectId> proje
         if (values.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new CharterSettings(address(needed(values, ADDRESS)), tokenFile(needed(values, TOKEN_FILE)),
-                projects(values, binder)));
+        return Optional.of(new CharterSettings(address(needed(values, ADDRESS_NAME)),
+                tokenFile(needed(values, TOKEN_FILE)), projects(values, binder)));
     }
 
     private static <T> T bound(String name, Supplier<T> bind) {
@@ -70,7 +67,7 @@ public record CharterSettings(URI address, Path tokenFile, List<ProjectId> proje
     }
 
     private static String known() {
-        return "The settings are: " + String.join(", ", ADDRESS, TOKEN_FILE, PROJECTS) + ".";
+        return "The settings are: " + String.join(", ", ADDRESS_NAME, TOKEN_FILE, PROJECTS_NAME) + ".";
     }
 
     /** By their full names, a numbered project as {@code kiblet.charter.projects[0]}. */
@@ -78,11 +75,12 @@ public record CharterSettings(URI address, Path tokenFile, List<ProjectId> proje
         var values = new HashMap<String, String>();
         all.forEach((key, value) -> {
             var plain = key.replace("-", "").toLowerCase(Locale.ROOT);
-            if (OF_KUBERNETES.matcher(plain + '=' + value).matches()) {
+            if (isOfKubernetes("." + plain, value)) {
                 return;
             }
             var number = NUMBERED.matcher(plain);
-            var name = number.matches() ? PROJECTS + "[" + number.group(1) + "]" : NAMES.get(plain.replace(".", ""));
+            var name = number.matches() ? PROJECTS_NAME + "[" + number.group(1) + "]"
+                    : NAMES.get(plain.replace(".", ""));
             if (name == null) {
                 // The name is not shown: it can be a token that was written in the wrong place.
                 throw new BadSetting(ALL + " has a setting with a name that Kiblet does not know. " + known());
@@ -92,6 +90,15 @@ public record CharterSettings(URI address, Path tokenFile, List<ProjectId> proje
             }
         });
         return values;
+    }
+
+    /**
+     * For a Service whose name begins like the settings. A plain number for a port is a mistake of the operator, and
+     * is refused.
+     */
+    private static boolean isOfKubernetes(String name, String value) {
+        return OF_KUBERNETES.matcher(name).find() || name.contains(".service.port.")
+                || name.endsWith(".port") && PORT_OF_KUBERNETES.matcher(value).lookingAt();
     }
 
     private static String needed(Map<String, String> values, String name) {
@@ -124,8 +131,8 @@ public record CharterSettings(URI address, Path tokenFile, List<ProjectId> proje
     }
 
     private static BadSetting badAddress() {
-        return new BadSetting(ADDRESS + " must be an address with https://, or with http:// and localhost, 127.0.0.1 or"
-                + " [::1], without a user, query or fragment.");
+        return new BadSetting(ADDRESS_NAME + " must be an address with https://, or with http:// and localhost,"
+                + " 127.0.0.1 or [::1], without a user, query or fragment.");
     }
 
     private static Path tokenFile(String text) {
@@ -137,22 +144,24 @@ public record CharterSettings(URI address, Path tokenFile, List<ProjectId> proje
     }
 
     private static List<ProjectId> projects(Map<String, String> values, Binder binder) {
-        if (values.containsKey(PROJECTS) && values.keySet().stream().anyMatch(name -> name.startsWith(PROJECTS + "["))) {
+        if (values.containsKey(PROJECTS_NAME)
+                && values.keySet().stream().anyMatch(name -> name.startsWith(PROJECTS_NAME + "["))) {
             // Spring would pass over one of the two.
-            throw new BadSetting(PROJECTS + " is there as one list and with numbers. Use one of the two.");
+            throw new BadSetting(PROJECTS_NAME + " is there as one list and with numbers. Use one of the two.");
         }
-        var names = bound(PROJECTS, () -> binder.bind(PROJECTS, Bindable.listOf(String.class)).orElse(List.of()));
+        var names = bound(PROJECTS_NAME,
+                () -> binder.bind(PROJECTS_NAME, Bindable.listOf(String.class)).orElse(List.of()));
         if (names.isEmpty()) {
-            throw missing(PROJECTS);
+            throw missing(PROJECTS_NAME);
         }
         // Spring takes the numbers of one place only, and a project of the other would be missing without a word.
-        var numbered = values.keySet().stream().filter(name -> name.startsWith(PROJECTS + "[")).count();
+        var numbered = values.keySet().stream().filter(name -> name.startsWith(PROJECTS_NAME + "[")).count();
         if (numbered > 0 && numbered != names.size()) {
-            throw new BadSetting(PROJECTS + " has numbers in two places. Write all of them in one.");
+            throw new BadSetting(PROJECTS_NAME + " has numbers in two places. Write all of them in one.");
         }
         var projects = new ArrayList<ProjectId>();
         for (var name : names) {
-            var place = PROJECTS + ", entry " + (projects.size() + 1) + ", ";
+            var place = PROJECTS_NAME + ", entry " + (projects.size() + 1) + ", ";
             ProjectId project;
             try {
                 project = new ProjectId(name);

@@ -114,7 +114,8 @@ abstract class CharterServiceContract {
         if (accepted.status() != 202) {
             return JSON.createObjectNode().set("problem", accepted.body());
         }
-        var id = accepted.location().orElseThrow().replaceAll(".*/", "");
+        var location = accepted.location().orElseThrow();
+        var id = location.substring(location.lastIndexOf('/') + 1);
         assertTrue(id.matches("[0-9A-HJKMNP-TV-Z]{26}"), id);
         for (var asked = 0; asked < ENOUGH; asked++) {
             var now = ask("GET", "/api/v1/pack-registrations/" + id, "");

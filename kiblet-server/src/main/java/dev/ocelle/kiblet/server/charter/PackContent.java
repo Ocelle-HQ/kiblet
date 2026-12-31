@@ -32,7 +32,7 @@ record PackContent(String name, String version, SortedMap<String, byte[]> files)
     private static final int MOST_BYTES = 32 * 1024 * 1024;
     private static final int MOST_IN_NAME = 63;
     private static final int MOST_IN_TITLE = 80;
-    private static final Pattern NAME = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
+    private static final Pattern ACCEPTED_NAME = Pattern.compile("[a-z0-9]++(?:-[a-z0-9]++)*+");
     /** Of a ULID. */
     private static final String DIGITS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     private static final int BITS_OF_DIGIT = 5;
@@ -59,7 +59,7 @@ record PackContent(String name, String version, SortedMap<String, byte[]> files)
         var policy = object().put(FORM, 1);
         policy.putObject("kind_defaults").put("directive", "locked");
         files.put(POLICY_FILE, bytes(policy));
-        var declared = sorted(kinds).filter(kind -> NAME.matcher(kind).matches()).toList();
+        var declared = sorted(kinds).filter(kind -> ACCEPTED_NAME.matcher(kind).matches()).toList();
         if (!declared.isEmpty()) {
             files.put("facets.yaml", facetsFile(declared));
         }
@@ -81,7 +81,7 @@ record PackContent(String name, String version, SortedMap<String, byte[]> files)
 
     static String name(ProjectId project) {
         var name = "kiblet-" + project.value();
-        return name.length() <= MOST_IN_NAME && NAME.matcher(name).matches() ? name
+        return name.length() <= MOST_IN_NAME && ACCEPTED_NAME.matcher(name).matches() ? name
                 : "kiblet-" + HexFormat.of().formatHex(sha256(project.value()), 0, 16);
     }
 

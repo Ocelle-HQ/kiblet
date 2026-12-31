@@ -372,7 +372,7 @@ class ChartersTest {
             call.send(call.real());
         });
         service.fault(to("GET /api/v1/packs/"), call -> {
-            reads.add(call.request.path().replaceAll(".*-", ""));
+            reads.add(call.request.path().substring(call.request.path().lastIndexOf('-') + 1));
             call.send(call.real());
         });
         charters.start();

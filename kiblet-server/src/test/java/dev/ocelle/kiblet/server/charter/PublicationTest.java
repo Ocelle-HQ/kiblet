@@ -196,7 +196,7 @@ class PublicationTest {
         var texts = new TreeSet<String>();
         pack.files().forEach((path, content) -> {
             if (path.contains("/directives/")) {
-                texts.add(content.replaceAll("(?s).*\\\\nRule: (.*?)\\\\n.*", "$1"));
+                texts.add(between(content, "\\nRule: ", "\\n"));
             }
         });
         return texts;
@@ -389,8 +389,13 @@ class PublicationTest {
 
         assertEquals(Stream.of(0, 1, 10, 100, 1_000, 10_000).map(more -> "1." + (NOW + more)).toList(),
                 service.requests().stream().filter(is(PUT_PACK))
-                        .map(request -> PackArchiveTest.unpack(request.body()).get(NAME + "/pack.yaml")
-                                .replaceAll(".*\"pack_version\":\"([^+]*).*", "$1")).toList());
+                        .map(request -> between(PackArchiveTest.unpack(request.body()).get(NAME + "/pack.yaml"),
+                                "\"pack_version\":\"", "+")).toList());
+    }
+
+    private static String between(String content, String before, String after) {
+        var from = content.lastIndexOf(before) + before.length();
+        return content.substring(from, content.indexOf(after, from));
     }
 
     @Test
