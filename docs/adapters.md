@@ -251,7 +251,9 @@ What the port promises, and who checks it:
 | A call from inside another call on the same thread, and a call after closing, throw `IllegalStateException`. A call from another thread is not refused for that reason. | shared tests |
 | A view is what the entries so far give, as `OwnerView` describes it. The history holds every entry once, complete, in the order added. | shared tests |
 | Text comes back exactly as given, except an unpaired surrogate (a broken character), and times to the millisecond. The store returns what it has stored, even if Kiblet's rules for new text would refuse it today. | shared tests |
-| A project sees exactly the rules that have a version for it or for all projects, and of each only those versions. The three yes-or-no facts of a rule are about the whole rule, as `ProjectView` says. | shared tests |
+| A project gets only versions for it or for all projects. Each question about rules gives the part that its comment in `ProjectView` names, and no other version. The facts about a rule are about the whole rule, also about versions that are not given. | shared tests |
+| `settled` gives the proposals that were stored last, the last one first. `closedLike` gives a rejected proposal before one that has ended. | shared tests |
+| Each question of the owner about some of the rules gives the part that its comment in `OwnerView` names. | shared tests |
 | A project that becomes public starts afresh: what it proposed before does not count as its own while it is public. The order of the entries decides, not their time. | shared tests |
 | A reading sees and stores only what is kept about its own source. Sources whose keys differ in any part share nothing. | shared tests |
 | Of each record the owner and a reading see the last entry added, the last one with a report, every answer it ever got and the marks of that report; of each source the last state. | shared tests |
@@ -265,6 +267,8 @@ What the port promises, and who checks it:
 | Every entry about a record is kept, also an older one that no view gives any more. | **you** |
 | A question of a project does not read what cannot concern it, so the time that it takes does not grow with what other projects have. For requests and drift reports it reads only its own. Rows of all projects in one file can still cost a little: with SQLite we measured less than 1 ms, for a project with 1,000 requests of its own. | **you** |
 | A list of requests does not read their long texts, and a page of drift reports only what it gives. | **you** |
+| No question about some of the rules reads the text of a version that it does not give. `rule` and `version` take a project as long for a rule that is only for others as for one that does not exist. | **you** |
+| `OwnerView.waiting` hands over the waiting proposals one after the other and never holds them all. | **you** |
 | Entries about records, states, answers, marks, requests, withdrawals and drift reports are kept in the same storage as the history, the one that `kiblet.store` names. | **you** |
 | When `change` has returned, the change survives a killed process and a power cut. A store that cannot promise this says so. | **you** |
 | If storage fails, the caller gets `StoreFailed` and nothing was stored, even if the function caught the failure and went on; every later use of the view in that call throws `StoreFailed` too. Only if the store cannot tell, `outcomeUnknown()` is true; then it refuses every later call with `StoreFailed` until it is opened again. | **you** |
@@ -346,7 +350,20 @@ For requests for an exception and drift reports, the port has ten new methods. A
 - `OwnerChanges.answer` (a new one beside the answer to a question): the yes or no to a request
 - `OwnerChanges.withdraw`: takes a yes back
 
-Their comments say what they must do, and [`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) in the example shows one way. Then run [the shared tests](#the-shared-tests), with `ExceptionsContract` among them.
+For rules, a question no longer gives all of them but the part that is needed. The port has eleven new methods for that:
+
+- `ProjectView.approved`: the versions that ever had a yes; it takes the place of `rules`
+- `ProjectView.waiting`: the project's own proposals that wait
+- `ProjectView.settled`: its last proposals that no longer wait
+- `ProjectView.closedLike`: one closed proposal of its own with this content
+- `ProjectView.rule` and `ProjectView.version`: one rule or one version, by its identifier
+- `OwnerView.approved`: every rule that ever had a yes
+- `OwnerView.rule`, `OwnerView.now` and `OwnerView.version`: one rule whole, as it is now, or with one version
+- `OwnerView.waiting`: the proposals that wait, one after the other
+
+`VisibleRule` has `onlyForAsker` in place of `versionsLeftOut`, and `newestOfAsker` is new. `Content.digest()` gives the value for `closedLike`: store it with each proposal, and compute it for the proposals that are there already. An adapter that was built before this change starts, but its health is `DOWN`, and the calls of agents and most addresses of the owner fail. Build it again.
+
+The comments of all these methods say what they must do. In the example, [`ProjectSide`](../examples/memory-store/src/main/java/com/example/memorystore/ProjectSide.java) and [`OwnerSide`](../examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java) show one way for the rules, and [`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) for the exceptions. Then run [the shared tests](#the-shared-tests), with `ExceptionsContract` among them.
 
 ### What the setting covers
 

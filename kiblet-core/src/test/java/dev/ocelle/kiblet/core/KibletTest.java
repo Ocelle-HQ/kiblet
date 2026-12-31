@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -124,6 +125,31 @@ class KibletTest {
             @Override
             public List<Rule> rules() {
                 return read("rules");
+            }
+
+            @Override
+            public List<Rule> approved() {
+                return List.of();
+            }
+
+            @Override
+            public Optional<Rule> rule(RuleId rule) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Rule> now(RuleId rule) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Rule> version(VersionId version) {
+                return Optional.empty();
+            }
+
+            @Override
+            public void waiting(Consumer<Rule> each) {
+                // Nothing waits.
             }
 
             @Override

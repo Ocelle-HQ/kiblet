@@ -113,7 +113,7 @@ final class Sight {
     /** The rule that the project gets or proposed, with the same text for the same work. */
     Optional<OwnProposal> sameRule(Content content) {
         var wanted = plain(content);
-        return same(rules.stream(), other -> plain(other.text()).equals(wanted.text())
+        return same(rules.stream(), other -> Content.plain(other.text()).equals(wanted.text())
                 && other.reach().equals(wanted.reach()) && other.kinds().equals(wanted.kinds())
                 && other.paths().equals(wanted.paths()));
     }
@@ -170,12 +170,8 @@ final class Sight {
     }
 
     private static Content plain(Content content) {
-        return new Content(plain(content.text()), plain(content.reason()), content.priority(), content.reach(),
-                content.kinds(), content.paths(), content.links());
-    }
-
-    private static String plain(String text) {
-        return text.replace("\r\n", "\n").strip();
+        return new Content(Content.plain(content.text()), Content.plain(content.reason()), content.priority(),
+                content.reach(), content.kinds(), content.paths(), content.links());
     }
 
     /** What approved versions of the rule replaced as a whole, as far as the project may know of it. */

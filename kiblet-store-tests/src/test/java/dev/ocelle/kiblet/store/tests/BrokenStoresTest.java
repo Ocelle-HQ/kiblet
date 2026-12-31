@@ -51,8 +51,6 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatForgetsTheHistory() {
         assertFailures(BrokenStores::forgetsTheHistory, Map.ofEntries(
-                Map.entry("aChangeReadsWhatItHasAddedAndEachActBecomesOneEntry",
-                        "a change does not see the act it added"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
                         "history() has the wrong number"),
                 Map.entry("textThatTheCoreRefusesTodayComesBackAsGiven",
@@ -63,10 +61,32 @@ class BrokenStoresTest {
                         "history() has the wrong number"),
                 Map.entry("aProjectChangeThatThrowsStoresNothing",
                         "history() has the wrong number"),
+                Map.entry("aChangeReadsWhatItHasAddedAndEachActBecomesOneEntry",
+                        "a change does not see the act it added"),
                 Map.entry("twoChangesOfTheOwnerRunOneAfterTheOther",
                         "both changes must be stored"),
                 Map.entry("aChangeOfAProjectAndOneOfTheOwnerRunOneAfterTheOther",
-                        "both changes must be stored")));
+                        "both changes must be stored"),
+                Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
+                        "approved() of apple"),
+                Map.entry("aProposalOfAPrivateProjectIsItsOwn",
+                        "waiting() of apple"),
+                Map.entry("aProposalOfAPublicProjectIsItsOwn",
+                        "waiting() of apple"),
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "waiting() of apple"),
+                Map.entry("aProjectThatIsPrivateAgainHasAllItsProposals",
+                        "waiting() of apple"),
+                Map.entry("onlyTheNewestTimeInPublicCounts",
+                        "waiting() of apple"),
+                Map.entry("whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject",
+                        "waiting() of apple"),
+                Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
+                        "approved() of apple"),
+                Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
+                        "waiting() of apple"),
+                Map.entry("whatAnotherProjectProposedForAllIsNotGivenWithoutAYes",
+                        "approved() of banana")));
     }
 
     @Test
@@ -88,8 +108,30 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatMixesProjects() {
         assertFailures(BrokenStores::mixesProjects, Map.ofEntries(
+                Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
+                        "rule() of banana"),
                 Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
-                        "the view of project banana in a question has the wrong rules")));
+                        "rule() of banana"),
+                Map.entry("aProposalOfAPrivateProjectIsItsOwn",
+                        "rule() of banana"),
+                Map.entry("aProposalFromBeforeTheProjectBecamePublicIsNotItsOwn",
+                        "rule() of banana"),
+                Map.entry("aProposalOfAPublicProjectIsItsOwn",
+                        "rule() of banana"),
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "rule() of banana"),
+                Map.entry("aProjectThatIsPrivateAgainHasAllItsProposals",
+                        "rule() of banana"),
+                Map.entry("onlyTheNewestTimeInPublicCounts",
+                        "rule() of banana"),
+                Map.entry("whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject",
+                        "rule() of banana"),
+                Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
+                        "rule() of banana"),
+                Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
+                        "rule() of banana"),
+                Map.entry("whatAnotherProjectProposedForAllIsNotGivenWithoutAYes",
+                        "rule() of cherry")));
     }
 
     @Test
@@ -131,7 +173,9 @@ class BrokenStoresTest {
                 Map.entry("onlyTheNewestTimeInPublicCounts",
                         "the view of project apple in a question differs for rule"),
                 Map.entry("whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject",
-                        "the view of project apple in a question differs for rule")));
+                        "the view of project apple in a question differs for rule"),
+                Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
+                        "rule() of apple")));
     }
 
     @Test
@@ -139,6 +183,101 @@ class BrokenStoresTest {
         assertFailures(BrokenStores::startsAfreshAtEveryChange, Map.ofEntries(
                 Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
                         "the view of project apple in a question differs for rule")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesAVersionOfAnotherProject() {
+        assertFailures(BrokenStores::givesAVersionOfAnotherProject, Map.ofEntries(
+                Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
+                        "version() of apple"),
+                Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
+                        "version() of apple"),
+                Map.entry("aProposalOfAPrivateProjectIsItsOwn",
+                        "version() of banana"),
+                Map.entry("aProposalFromBeforeTheProjectBecamePublicIsNotItsOwn",
+                        "version() of banana"),
+                Map.entry("aProposalOfAPublicProjectIsItsOwn",
+                        "version() of banana"),
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "version() of banana"),
+                Map.entry("aProjectThatIsPrivateAgainHasAllItsProposals",
+                        "version() of banana"),
+                Map.entry("onlyTheNewestTimeInPublicCounts",
+                        "version() of banana"),
+                Map.entry("whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject",
+                        "version() of apple"),
+                Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
+                        "version() of banana"),
+                Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
+                        "version() of apple"),
+                Map.entry("whatAnotherProjectProposedForAllIsNotGivenWithoutAYes",
+                        "version 12 is not for apple")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheOldestSettledFirst() {
+        assertFailures(BrokenStores::givesTheOldestSettledFirst, Map.ofEntries(
+                Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
+                        "the last one stored is first"),
+                Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
+                        "settled(2) of apple")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesAnEndedProposalBeforeARejectedOne() {
+        assertFailures(BrokenStores::givesAnEndedProposalBeforeARejectedOne, Map.ofEntries(
+                Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
+                        "rejected, then the rule, then the number")));
+    }
+
+    @Test
+    void noticesAStoreThatStillWaitsForWhatWasBeforePublic() {
+        assertFailures(BrokenStores::stillWaitsForWhatWasBeforePublic, Map.ofEntries(
+                Map.entry("aProposalFromBeforeTheProjectBecamePublicIsNotItsOwn",
+                        "waiting() of apple"),
+                Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
+                        "waiting() of apple"),
+                Map.entry("onlyTheNewestTimeInPublicCounts",
+                        "waiting() of apple"),
+                Map.entry("whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject",
+                        "waiting() of apple")));
+    }
+
+    @Test
+    void noticesAStoreThatKnowsOnlyTheGivenVersions() {
+        assertFailures(BrokenStores::knowsOnlyTheGivenVersions, Map.ofEntries(
+                Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
+                        "waiting() of apple"),
+                Map.entry("whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject",
+                        "waiting() of apple"),
+                Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
+                        "waiting() of apple"),
+                Map.entry("whatAnotherProjectProposedForAllIsNotGivenWithoutAYes",
+                        "waiting() of banana")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheOwnerEveryVersionOfAnApprovedRule() {
+        assertFailures(BrokenStores::givesTheOwnerEveryVersionOfAnApprovedRule, Map.ofEntries(
+                Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
+                        "approved() of the owner"),
+                Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
+                        "approved() of the owner"),
+                Map.entry("whatAnotherProjectProposedForAllIsNotGivenWithoutAYes",
+                        "approved() of the owner")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheOwnerNothingOfAClosedRule() {
+        assertFailures(BrokenStores::givesTheOwnerNothingOfAClosedRule, Map.ofEntries(
+                Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
+                        "now() of the owner"),
+                Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
+                        "now() of the owner"),
+                Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
+                        "now() of the owner"),
+                Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
+                        "now() of the owner")));
     }
 
     @Test

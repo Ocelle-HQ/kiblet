@@ -93,13 +93,14 @@ public record Preview(Set<ProjectId> projects, GivenRule rule, List<LeftOut> lef
             }
             return new VisibleVersion(version.id(), version.number(), version.content(), state, false,
                     isThis || version.publicPermission().isPresent());
-        }).toList(), false, false, false)).toList();
+        }).toList(), false, false, false, Optional.empty())).toList();
     }
 
     /** @param project empty for a public project that is made later */
     private static Preview preview(List<VisibleRule> after, Version version, Optional<ProjectId> project) {
         var visible = after.stream().map(rule -> new VisibleRule(rule.id(), rule.versions().stream()
-                .filter(other -> applies(other.content().reach(), project)).toList(), false, false, false)).toList();
+                .filter(other -> applies(other.content().reach(), project)).toList(), false, false, false,
+                Optional.empty())).toList();
         var given = new Sight(PUBLIC, visible).given().stream()
                 .filter(rule -> rule.version().equals(version.id())).findFirst().orElseThrow();
         var leftOut = version.content().links().stream().filter(link -> !given.content().links().contains(link))

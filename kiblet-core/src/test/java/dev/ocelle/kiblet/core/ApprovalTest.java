@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -357,6 +358,31 @@ class ApprovalTest {
                 @Override
                 public List<Rule> rules() {
                     return changes.rules();
+                }
+
+                @Override
+                public List<Rule> approved() {
+                    return changes.approved();
+                }
+
+                @Override
+                public Optional<Rule> rule(RuleId rule) {
+                    return changes.rule(rule);
+                }
+
+                @Override
+                public Optional<Rule> now(RuleId rule) {
+                    return changes.now(rule);
+                }
+
+                @Override
+                public Optional<Rule> version(VersionId version) {
+                    return changes.version(version);
+                }
+
+                @Override
+                public void waiting(Consumer<Rule> each) {
+                    changes.waiting(each);
                 }
 
                 @Override

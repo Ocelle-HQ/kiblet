@@ -150,9 +150,7 @@ class RestoreTest {
     void aBackupFromBeforeThereWereSourcesHasTheTimeOfItsHistory() throws Exception {
         var older = temp.resolve("older.db");
         var layout = LayoutTest.withoutSources();
-        try (var store = new SqliteStore(Database.open(older, new Files(), layout, UnaryOperator.identity()))) {
-            HistoryGuardTest.addAll(store, HistoryGuardTest.ACTS);
-        }
+        LayoutTest.fillOlder(older, layout, store -> HistoryGuardTest.addAll(store, HistoryGuardTest.ACTS));
         Backup.make(older, temp.resolve("older.gz"), new Files(), layout, UnaryOperator.identity());
         assertEquals(Optional.of(Instant.EPOCH), Restore.from(temp.resolve("older.gz"), database));
         assertEquals("1", LayoutTest.layoutOf(database).getFirst());
@@ -162,13 +160,13 @@ class RestoreTest {
     void aBackupFromBeforeThereWereExceptionsHasTheTimeOfItsLastEntry() throws Exception {
         var older = temp.resolve("older.db");
         var layout = LayoutTest.withoutExceptions();
-        try (var store = new SqliteStore(Database.open(older, new Files(), layout, UnaryOperator.identity()))) {
+        LayoutTest.fillOlder(older, layout, store -> {
             SourceRecordsTest.CHANGES.forEach(change -> change.accept(store));
             store.change(ALICE, changes -> {
                 changes.add(at(7_001), HistoryGuardTest.proposed(8, 80, 1));
                 return null;
             });
-        }
+        });
         Backup.make(older, temp.resolve("older.gz"), new Files(), layout, UnaryOperator.identity());
         assertEquals(Optional.of(at(7_001)), Restore.from(temp.resolve("older.gz"), database));
         assertEquals("2", LayoutTest.layoutOf(database).getFirst());

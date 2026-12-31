@@ -42,12 +42,15 @@ class MemoryStoreTest extends StoreContract {
                 changes.add(Samples.at(3), Samples.proposed(1, 11, 1, content));
                 changes.add(Samples.at(4), Samples.proposed(1, 12, 2, content));
                 changes.add(Samples.at(5), Samples.proposed(2, 21, 1, content));
+                for (var version : List.of(11, 12, 21)) {
+                    changes.add(Samples.at(6), Samples.approved(version));
+                }
                 return null;
             });
 
             var projects = store.ask(owner, OwnerView::projects);
             var rules = store.ask(owner, OwnerView::rules);
-            var seen = store.ask(Samples.APPLE, ProjectView::rules);
+            var seen = store.ask(Samples.APPLE, ProjectView::approved);
 
             assertEquals(List.of(Samples.BANANA, Samples.APPLE), projects.stream().map(p -> p.id()).toList());
             assertEquals(List.of(Samples.rule(2), Samples.rule(1)), rules.stream().map(r -> r.id()).toList());

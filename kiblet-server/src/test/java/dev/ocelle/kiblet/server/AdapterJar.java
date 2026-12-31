@@ -51,6 +51,12 @@ final class AdapterJar {
                     return question.apply(new ProjectView() {
                         public Optional<Project> project() { return Optional.empty(); }
                         public List<VisibleRule> rules() { return List.of(); }
+                        public List<VisibleRule> approved() { return List.of(); }
+                        public List<VisibleRule> waiting() { return List.of(); }
+                        public List<VisibleRule> settled(int most) { return List.of(); }
+                        public Optional<VisibleRule> closedLike(String digest) { return Optional.empty(); }
+                        public Optional<VisibleRule> rule(RuleId rule) { return Optional.empty(); }
+                        public Optional<VisibleRule> version(VersionId version) { return Optional.empty(); }
                         public List<VisibleReport> reports() { return List.of(); }
                         public List<ExceptionRequest> exceptions() { return List.of(); }
                         public Optional<RequestTexts> texts(ExceptionId request) { return Optional.empty(); }
@@ -62,6 +68,11 @@ final class AdapterJar {
                     return question.apply(new OwnerView() {
                         public List<Project> projects() { return List.of(); }
                         public List<Rule> rules() { return List.of(); }
+                        public List<Rule> approved() { return List.of(); }
+                        public Optional<Rule> rule(RuleId rule) { return Optional.empty(); }
+                        public Optional<Rule> now(RuleId rule) { return Optional.empty(); }
+                        public Optional<Rule> version(VersionId version) { return Optional.empty(); }
+                        public void waiting(Consumer<Rule> each) { }
                         public List<Entry> history() { return List.of(); }
                         public List<KnownSource> sources() { return List.of(); }
                         public List<ExceptionRequest> exceptions() { return List.of(); }

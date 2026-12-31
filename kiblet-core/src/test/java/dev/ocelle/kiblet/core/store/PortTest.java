@@ -74,7 +74,7 @@ class PortTest {
         var replaced = new HashSet<VersionId>();
         var versions = new ArrayList<VisibleVersion>();
         var approved = new Act.Approved(ONE, replaced, replaced);
-        var rule = new VisibleRule(RULE, versions, false, false, false);
+        var rule = new VisibleRule(RULE, versions, false, false, false, Optional.empty());
 
         replaced.add(TWO);
         versions.add(new VisibleVersion(ONE, 1, CONTENT, WAITING, true, false));
@@ -102,8 +102,9 @@ class PortTest {
                 () -> new Act.Approved(ONE, Set.of(), null), () -> new Act.Rejected(null),
                 () -> new Act.Withdrawn(null, Optional.empty()), () -> new Act.Withdrawn(ONE, null),
                 () -> new Act.AllowedInPublic(null),
-                () -> new VisibleRule(null, List.of(), false, false, false),
-                () -> new VisibleRule(RULE, null, false, false, false),
+                () -> new VisibleRule(null, List.of(), false, false, false, Optional.empty()),
+                () -> new VisibleRule(RULE, null, false, false, false, Optional.empty()),
+                () -> new VisibleRule(RULE, List.of(), false, false, false, null),
                 () -> new VisibleVersion(null, 1, CONTENT, WAITING, false, false),
                 () -> new VisibleVersion(ONE, 1, null, WAITING, false, false),
                 () -> new VisibleVersion(ONE, 1, CONTENT, null, false, false));

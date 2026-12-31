@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package com.example.memorystore;
 
+import dev.ocelle.kiblet.core.Answer;
 import dev.ocelle.kiblet.core.DriftReport;
 import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.ExceptionRequest;
@@ -10,6 +11,8 @@ import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Rule;
+import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.source.EntryId;
@@ -22,10 +25,13 @@ import dev.ocelle.kiblet.core.store.VisibleReport;
 import dev.ocelle.kiblet.core.store.VisibleRule;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 
 /** What one project reads, proposes and marks, during one call. */
@@ -38,11 +44,72 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
 
     @Override
     public List<VisibleRule> rules() {
+        return rules((version, isOwn) -> true);
+    }
+
+    @Override
+    public List<VisibleRule> approved() {
+        return rules((version, isOwn) -> hadAYes(version));
+    }
+
+    @Override
+    public List<VisibleRule> waiting() {
+        return rules((version, isOwn) -> isOwn && version.state() == State.WAITING);
+    }
+
+    /** From the last entry to the first: what is stored last comes first. */
+    @Override
+    public List<VisibleRule> settled(int most) {
+        var own = Projects.proposalsOf(asker, data.entries());
+        var rules = new HashSet<RuleId>();
+        var newest = data.entries().reversed().stream().map(Entry::act).filter(Act.Proposed.class::isInstance)
+                .map(Act.Proposed.class::cast)
+                .filter(proposed -> own.contains(proposed.version()) && rules.add(proposed.rule())).toList();
+        return newest.stream().flatMap(proposed -> rules((version, isOwn) -> version.id().equals(proposed.version())
+                && version.state() != State.WAITING).stream()).limit(most).toList();
+    }
+
+    @Override
+    public Optional<VisibleRule> closedLike(String digest) {
+        return closedLike(digest, State.REJECTED).or(() -> closedLike(digest, State.OUTDATED));
+    }
+
+    private Optional<VisibleRule> closedLike(String digest, State state) {
+        return rules((version, isOwn) -> isOwn && version.state() == state
+                && version.content().digest().equals(digest)).stream()
+                .min(Comparator.comparing(rule -> rule.id().value().toString()))
+                .flatMap(rule -> version(rule.versions().getLast().id()));
+    }
+
+    @Override
+    public Optional<VisibleRule> rule(RuleId id) {
+        return rules(this::mayRead).stream().filter(rule -> rule.id().equals(id)).findFirst();
+    }
+
+    @Override
+    public Optional<VisibleRule> version(VersionId id) {
+        return rules((version, isOwn) -> version.id().equals(id) && mayRead(version, isOwn)).stream().findFirst();
+    }
+
+    private boolean mayRead(Version version, boolean isOwn) {
+        return isOwn || hadAYes(version) || version.content().reach().equals(new Reach.OneProject(asker));
+    }
+
+    private static boolean hadAYes(Version version) {
+        return version.answer().filter(Answer::yes).isPresent();
+    }
+
+    /**
+     * Each rule with those versions for the asker that are wanted. {@code wanted} is also told whether the asker
+     * proposed the version. This looks at every rule, which memory allows. A database looks only at what may be given,
+     * so that the time of a reply does not show how much others have.
+     */
+    private List<VisibleRule> rules(BiPredicate<Version, Boolean> wanted) {
         var book = new RuleBook(data.entries());
         var own = Projects.proposalsOf(asker, data.entries());
         return book.rules().stream()
-                .filter(rule -> rule.versions().stream().anyMatch(this::isForAsker))
-                .map(rule -> visible(rule, own, book.wasEverInForce(rule)))
+                .map(rule -> visible(rule, wanted, own, book.wasEverInForce(rule)))
+                .filter(rule -> !rule.versions().isEmpty())
                 .toList();
     }
 
@@ -82,14 +149,18 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
         return marks.containsKey(Optional.of(asker)) || marks.containsKey(Optional.empty());
     }
 
-    /** Only the versions for the asker are shown. The three facts are about the whole rule. */
-    private VisibleRule visible(Rule rule, Set<VersionId> own, boolean everInForce) {
+    /** Only versions for the asker are shown. The facts are about the whole rule. */
+    private VisibleRule visible(Rule rule, BiPredicate<Version, Boolean> wanted, Set<VersionId> own,
+            boolean everInForce) {
         var shown = rule.versions().stream().filter(this::isForAsker)
+                .filter(version -> wanted.test(version, own.contains(version.id())))
                 .map(version -> visible(version, own.contains(version.id()))).toList();
-        var leftOut = shown.size() < rule.versions().size();
-        var firstByAsker = rule.versions().stream()
-                .anyMatch(version -> version.number() == 1 && own.contains(version.id()));
-        return new VisibleRule(rule.id(), shown, leftOut, firstByAsker, everInForce);
+        var onlyForAsker = rule.versions().stream()
+                .allMatch(version -> version.content().reach().equals(new Reach.OneProject(asker)));
+        var numbersOfAsker = rule.versions().stream().filter(version -> own.contains(version.id()))
+                .map(Version::number).toList();
+        return new VisibleRule(rule.id(), shown, onlyForAsker, numbersOfAsker.contains(1), everInForce,
+                numbersOfAsker.stream().max(Integer::compare));
     }
 
     private VisibleVersion visible(Version version, boolean isByAsker) {

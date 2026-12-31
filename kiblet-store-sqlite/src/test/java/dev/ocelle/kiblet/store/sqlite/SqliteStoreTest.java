@@ -223,7 +223,7 @@ class SqliteStoreTest {
         assertTrue(raw.isClosed());
         statements.restart();
         for (var later : List.<Runnable>of(() -> addAll(store, List.of(NEXT)),
-                () -> store.ask(ALICE, OwnerView::history), () -> store.ask(APPLE, ProjectView::rules))) {
+                () -> store.ask(ALICE, OwnerView::history), () -> store.ask(APPLE, ProjectView::approved))) {
             var refused = assertThrows(StoreFailed.class, later::run);
             assertTrue(refused.getMessage().contains("Restart Kiblet"), refused.getMessage());
             assertFalse(refused.outcomeUnknown(), "a refused call stored nothing");

@@ -9,10 +9,14 @@ import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
+import dev.ocelle.kiblet.core.Version;
+import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -45,10 +49,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Stores with one mistake each: a memory store with as little changed as possible. */
 final class BrokenStores {
@@ -153,7 +159,7 @@ final class BrokenStores {
     }
 
     static Supplier<Store> givesTheRequestsOfAllProjects() {
-        return askedByProjects((all, view) -> new ProjectWrapper(view) {
+        return askedByProjects((all, _, view) -> new ProjectWrapper(view) {
             @Override
             public List<ExceptionRequest> exceptions() {
                 return all.requests();
@@ -162,10 +168,89 @@ final class BrokenStores {
     }
 
     static Supplier<Store> givesTheTextsOfAnyRequest() {
-        return askedByProjects((all, view) -> new ProjectWrapper(view) {
+        return askedByProjects((all, _, view) -> new ProjectWrapper(view) {
             @Override
             public Optional<RequestTexts> texts(ExceptionId request) {
                 return Optional.ofNullable(all.texts().get(request));
+            }
+        });
+    }
+
+    static Supplier<Store> givesAVersionOfAnotherProject() {
+        return askedByProjects((all, _, view) -> new ProjectWrapper(view) {
+            @Override
+            public Optional<VisibleRule> version(VersionId id) {
+                return view.version(id).or(() -> all.rules().stream().flatMap(rule -> rule.versions().stream()
+                        .filter(version -> version.id().equals(id))
+                        .map(version -> new VisibleRule(rule.id(), List.of(new VisibleVersion(id, version.number(),
+                                version.content(), version.state(), false, false)), false, false, false,
+                                Optional.empty()))).findFirst());
+            }
+        });
+    }
+
+    static Supplier<Store> givesTheOldestSettledFirst() {
+        return viewed(view -> new ProjectWrapper(view) {
+            @Override
+            public List<VisibleRule> settled(int most) {
+                return view.settled(most).reversed();
+            }
+        }, OwnerWrapper::new);
+    }
+
+    static Supplier<Store> givesAnEndedProposalBeforeARejectedOne() {
+        return askedByProjects((all, asker, view) -> new ProjectWrapper(view) {
+            @Override
+            public Optional<VisibleRule> closedLike(String digest) {
+                return all.versions().filter(version -> version.state() == State.OUTDATED
+                                && version.proposedFor().equals(Optional.of(asker))
+                                && version.content().digest().equals(digest))
+                        .flatMap(version -> view.version(version.id()).stream()).findFirst()
+                        .or(() -> view.closedLike(digest));
+            }
+        });
+    }
+
+    static Supplier<Store> stillWaitsForWhatWasBeforePublic() {
+        return askedByProjects((all, asker, view) -> new ProjectWrapper(view) {
+            @Override
+            public List<VisibleRule> waiting() {
+                return all.versions().filter(version -> version.state() == State.WAITING
+                                && version.proposedFor().equals(Optional.of(asker)))
+                        .flatMap(version -> view.version(version.id()).stream()).toList();
+            }
+        });
+    }
+
+    /** The facts about a rule are then only about the versions that this call gives. */
+    static Supplier<Store> knowsOnlyTheGivenVersions() {
+        return viewed(view -> new ProjectWrapper(view) {
+            @Override
+            public List<VisibleRule> waiting() {
+                return view.waiting().stream().map(rule -> new VisibleRule(rule.id(), rule.versions(),
+                        rule.versions().stream().noneMatch(
+                                version -> version.content().reach().equals(new Reach.AllProjects())),
+                        rule.firstProposedByAsker() && rule.versions().getFirst().number() == 1, false,
+                        Optional.of(rule.versions().getFirst().number()))).toList();
+            }
+        }, OwnerWrapper::new);
+    }
+
+    static Supplier<Store> givesTheOwnerEveryVersionOfAnApprovedRule() {
+        return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
+            @Override
+            public List<Rule> approved() {
+                return view.approved().stream().flatMap(rule -> view.rule(rule.id()).stream()).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> givesTheOwnerNothingOfAClosedRule() {
+        return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
+            @Override
+            public Optional<Rule> now(RuleId id) {
+                return view.now(id).filter(rule -> rule.versions().stream().anyMatch(version ->
+                        version.state() == State.WAITING || version.state() == State.IN_FORCE));
             }
         });
     }
@@ -227,7 +312,7 @@ final class BrokenStores {
         }, OwnerWrapper::new);
     }
 
-    /** Only these three questions of the owner; the rest of a view is from one moment. */
+    /** Also the questions about some of the rules, which no test about exceptions asks. The rest is from one moment. */
     static Supplier<Store> asksAnewForTheExceptionsOfTheOwner() {
         return wrapped(AsksAnewForTheExceptionsOfTheOwner::new);
     }
@@ -312,7 +397,7 @@ final class BrokenStores {
         return wrapped(store -> new Viewed(store, ofAProject, ofTheOwner));
     }
 
-    private static Supplier<Store> askedByProjects(BiFunction<All, ProjectView, ProjectView> mistake) {
+    private static Supplier<Store> askedByProjects(AskedMistake mistake) {
         return wrapped(store -> new AskedByProjects(store, mistake));
     }
 
@@ -440,6 +525,36 @@ final class BrokenStores {
         }
 
         @Override
+        public List<VisibleRule> approved() {
+            return view.approved();
+        }
+
+        @Override
+        public List<VisibleRule> waiting() {
+            return view.waiting();
+        }
+
+        @Override
+        public List<VisibleRule> settled(int most) {
+            return view.settled(most);
+        }
+
+        @Override
+        public Optional<VisibleRule> closedLike(String digest) {
+            return view.closedLike(digest);
+        }
+
+        @Override
+        public Optional<VisibleRule> rule(RuleId rule) {
+            return view.rule(rule);
+        }
+
+        @Override
+        public Optional<VisibleRule> version(VersionId version) {
+            return view.version(version);
+        }
+
+        @Override
         public List<VisibleReport> reports() {
             return view.reports();
         }
@@ -500,6 +615,31 @@ final class BrokenStores {
         @Override
         public List<Rule> rules() {
             return view.rules();
+        }
+
+        @Override
+        public List<Rule> approved() {
+            return view.approved();
+        }
+
+        @Override
+        public Optional<Rule> rule(RuleId rule) {
+            return view.rule(rule);
+        }
+
+        @Override
+        public Optional<Rule> now(RuleId rule) {
+            return view.now(rule);
+        }
+
+        @Override
+        public Optional<Rule> version(VersionId version) {
+            return view.version(version);
+        }
+
+        @Override
+        public void waiting(Consumer<Rule> each) {
+            view.waiting(each);
         }
 
         @Override
@@ -667,6 +807,12 @@ final class BrokenStores {
                     view.rules().forEach(rule -> shown.put(rule.id(), rule));
                     return List.copyOf(shown.values());
                 }
+
+                @Override
+                public Optional<VisibleRule> rule(RuleId id) {
+                    view.rule(id).ifPresent(rule -> shown.put(id, rule));
+                    return Optional.ofNullable(shown.get(id));
+                }
             }));
         }
     }
@@ -711,12 +857,46 @@ final class BrokenStores {
 
             @Override
             public List<VisibleRule> rules() {
-                return view.rules().stream().map(rule -> new VisibleRule(rule.id(), rule.versions().stream()
+                return view.rules().stream().map(this::mistaken).toList();
+            }
+
+            @Override
+            public List<VisibleRule> approved() {
+                return view.approved().stream().map(this::mistaken).toList();
+            }
+
+            @Override
+            public List<VisibleRule> waiting() {
+                return view.waiting().stream().map(this::mistaken).toList();
+            }
+
+            @Override
+            public List<VisibleRule> settled(int most) {
+                return view.settled(most).stream().map(this::mistaken).toList();
+            }
+
+            @Override
+            public Optional<VisibleRule> closedLike(String digest) {
+                return view.closedLike(digest).map(this::mistaken);
+            }
+
+            @Override
+            public Optional<VisibleRule> rule(RuleId rule) {
+                return view.rule(rule).map(this::mistaken);
+            }
+
+            @Override
+            public Optional<VisibleRule> version(VersionId version) {
+                return view.version(version).map(this::mistaken);
+            }
+
+            private VisibleRule mistaken(VisibleRule rule) {
+                return new VisibleRule(rule.id(), rule.versions().stream()
                         .map(version -> new VisibleVersion(version.id(), version.number(), version.content(),
                                 version.state(), isByAsker(rule.id(), version.number(), version.proposedByAsker()),
                                 version.publicPermission())).toList(),
-                        rule.versionsLeftOut(), isByAsker(rule.id(), 1, rule.firstProposedByAsker()),
-                        rule.everInForce())).toList();
+                        rule.onlyForAsker(), isByAsker(rule.id(), 1, rule.firstProposedByAsker()),
+                        rule.everInForce(), rule.newestOfAsker());
             }
 
             /** What this change has added itself is not in the history yet and keeps the right answer. */
@@ -761,6 +941,34 @@ final class BrokenStores {
                     @Override
                     public List<Rule> rules() {
                         return rules;
+                    }
+
+                    @Override
+                    public List<Rule> approved() {
+                        return store.ask(asker, OwnerView::approved);
+                    }
+
+                    @Override
+                    public Optional<Rule> rule(RuleId rule) {
+                        return store.ask(asker, later -> later.rule(rule));
+                    }
+
+                    @Override
+                    public Optional<Rule> now(RuleId rule) {
+                        return store.ask(asker, later -> later.now(rule));
+                    }
+
+                    @Override
+                    public Optional<Rule> version(VersionId version) {
+                        return store.ask(asker, later -> later.version(version));
+                    }
+
+                    @Override
+                    public void waiting(Consumer<Rule> each) {
+                        store.ask(asker, later -> {
+                            later.waiting(each);
+                            return null;
+                        });
                     }
 
                     @Override
@@ -818,6 +1026,36 @@ final class BrokenStores {
                 }
 
                 @Override
+                public List<VisibleRule> approved() {
+                    return store.ask(asker, ProjectView::approved);
+                }
+
+                @Override
+                public List<VisibleRule> waiting() {
+                    return store.ask(asker, ProjectView::waiting);
+                }
+
+                @Override
+                public List<VisibleRule> settled(int most) {
+                    return store.ask(asker, view -> view.settled(most));
+                }
+
+                @Override
+                public Optional<VisibleRule> closedLike(String digest) {
+                    return store.ask(asker, view -> view.closedLike(digest));
+                }
+
+                @Override
+                public Optional<VisibleRule> rule(RuleId rule) {
+                    return store.ask(asker, view -> view.rule(rule));
+                }
+
+                @Override
+                public Optional<VisibleRule> version(VersionId version) {
+                    return store.ask(asker, view -> view.version(version));
+                }
+
+                @Override
                 public List<VisibleReport> reports() {
                     return store.ask(asker, ProjectView::reports);
                 }
@@ -852,6 +1090,34 @@ final class BrokenStores {
                 @Override
                 public List<Rule> rules() {
                     return store.ask(asker, OwnerView::rules);
+                }
+
+                @Override
+                public List<Rule> approved() {
+                    return store.ask(asker, OwnerView::approved);
+                }
+
+                @Override
+                public Optional<Rule> rule(RuleId rule) {
+                    return store.ask(asker, view -> view.rule(rule));
+                }
+
+                @Override
+                public Optional<Rule> now(RuleId rule) {
+                    return store.ask(asker, view -> view.now(rule));
+                }
+
+                @Override
+                public Optional<Rule> version(VersionId version) {
+                    return store.ask(asker, view -> view.version(version));
+                }
+
+                @Override
+                public void waiting(Consumer<Rule> each) {
+                    store.ask(asker, view -> {
+                        view.waiting(each);
+                        return null;
+                    });
                 }
 
                 @Override
@@ -1172,14 +1438,23 @@ final class BrokenStores {
     }
 
     /** What the owner gets. */
-    private record All(List<ExceptionRequest> requests, Map<ExceptionId, RequestTexts> texts) {}
+    private record All(List<ExceptionRequest> requests, Map<ExceptionId, RequestTexts> texts, List<Rule> rules) {
+
+        Stream<Version> versions() {
+            return rules.stream().flatMap(rule -> rule.versions().stream());
+        }
+    }
+
+    private interface AskedMistake {
+        ProjectView apply(All all, ProjectId asker, ProjectView view);
+    }
 
     /** A question of a project can use what only the owner gets. */
     private static final class AskedByProjects extends Wrapper {
 
-        private final BiFunction<All, ProjectView, ProjectView> mistake;
+        private final AskedMistake mistake;
 
-        AskedByProjects(Store store, BiFunction<All, ProjectView, ProjectView> mistake) {
+        AskedByProjects(Store store, AskedMistake mistake) {
             super(store);
             this.mistake = mistake;
         }
@@ -1188,8 +1463,8 @@ final class BrokenStores {
         public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
             var all = store.ask(new Owner(Samples.ALICE), view -> new All(view.exceptions(), view.exceptions().stream()
                     .collect(Collectors.toMap(ExceptionRequest::id,
-                            request -> view.texts(request.id()).orElseThrow()))));
-            return store.ask(asker, view -> question.apply(mistake.apply(all, view)));
+                            request -> view.texts(request.id()).orElseThrow())), view.rules()));
+            return store.ask(asker, view -> question.apply(mistake.apply(all, asker, view)));
         }
     }
 

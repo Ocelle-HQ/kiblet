@@ -206,7 +206,7 @@ public final class ProjectDesk {
             return sight.sameVersion(rule, content).orElseGet(() -> {
                 var known = visible.stream().filter(other -> other.id().equals(rule)).filter(sight::mayName)
                         .findFirst().orElseThrow(() -> new Refused(new Reason.UnknownRule(rule)));
-                if (known.versionsLeftOut() || !known.versions().stream().allMatch(v -> isForAsker(v.content()))) {
+                if (!known.onlyForAsker()) {
                     throw new Refused(new Reason.NewVersionsFromOwner());
                 }
                 sight.checkLinks(content);

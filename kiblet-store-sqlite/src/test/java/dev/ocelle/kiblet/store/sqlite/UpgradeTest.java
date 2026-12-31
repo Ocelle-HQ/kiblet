@@ -6,20 +6,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.ocelle.kiblet.core.Answer;
 import dev.ocelle.kiblet.core.Case;
+import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.DriftReport;
 import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Link;
+import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.Rule;
+import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectView;
+import dev.ocelle.kiblet.core.store.VisibleVersion;
+import dev.ocelle.kiblet.store.tests.Parts;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -34,46 +39,89 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * A database that a Kiblet without exceptions made comes over whole. That Kiblet made {@code main.sqlite} once, and
- * {@code main.txt} is what its owner could read then.
+ * A database that an older Kiblet made comes over whole: {@code main.sqlite} from one without exceptions, and
+ * {@code layout-3.sqlite} from one without the tables about proposals. The text file beside each is what the owner
+ * could read then.
  */
 class UpgradeTest {
 
     private static final ProjectId SHOP = new ProjectId("example-shop");
+    private static final ProjectId DESK = new ProjectId("example-desk");
 
     @TempDir
     Path temp;
     private Path database;
 
-    @BeforeEach
-    void copyTheDatabase() throws IOException {
+    private void copy(String name) throws IOException {
         database = temp.resolve("kiblet.db");
-        try (var made = UpgradeTest.class.getResourceAsStream("/databases/main.sqlite")) {
+        try (var made = UpgradeTest.class.getResourceAsStream("/databases/" + name + ".sqlite")) {
             Files.copy(made, database);
         }
     }
 
-    @Test
-    void everythingTheOwnerCouldReadIsStillThere() throws Exception {
-        assertEquals("2", LayoutTest.layoutOf(database).getFirst());
+    @ParameterizedTest
+    @CsvSource({"main, 2, 0", "layout-3, 3, 1"})
+    void everythingTheOwnerCouldReadIsStillThere(String name, String layout, int drift) throws Exception {
+        copy(name);
+        assertEquals(layout, LayoutTest.layoutOf(database).getFirst());
         try (var store = SqliteStore.open(database)) {
-            assertEquals(expected(), store.ask(ALICE, UpgradeTest::whatTheOwnerReads));
-            assertEquals(List.of(), store.ask(ALICE, OwnerView::exceptions));
-            assertEquals(List.of(), store.ask(ALICE, view -> view.drift(Optional.empty(), Optional.empty(), 10)));
+            assertEquals(expected(name), store.ask(ALICE, UpgradeTest::whatTheOwnerReads));
+            assertEquals(drift,
+                    store.ask(ALICE, view -> view.drift(Optional.empty(), Optional.empty(), 10)).size());
         }
-        assertEquals("3", LayoutTest.layoutOf(database).getFirst());
+        assertEquals("4", LayoutTest.layoutOf(database).getFirst());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"main", "layout-3"})
+    void everyQuestionAboutSomeOfTheRulesGivesItsPart(String name) throws Exception {
+        copy(name);
+        try (var store = SqliteStore.open(database)) {
+            var parts = store.ask(ALICE, view -> new Parts(view.rules(), view.history()));
+            store.ask(ALICE, view -> {
+                parts.assertOwner(view);
+                return null;
+            });
+            for (var project : List.of(SHOP, DESK)) {
+                store.ask(project, view -> {
+                    parts.assertProject(project, view);
+                    return null;
+                });
+            }
+        }
+        ProposalsTest.assertFits(database);
+    }
+
+    /** With other white space than the proposal that the older Kiblet stored and its owner rejected. */
+    @Test
+    void aRepeatOfWhatWasRejectedThenIsFoundByItsDigest() throws Exception {
+        copy("layout-3");
+        try (var store = SqliteStore.open(database)) {
+            var rejected = store.ask(ALICE, OwnerView::rules).stream().flatMap(rule -> rule.versions().stream())
+                    .filter(version -> version.content().text().startsWith("Say \"no\"")).findFirst().orElseThrow();
+            assertEquals(State.REJECTED, rejected.state());
+            var old = rejected.content();
+            var again = new Content("\n" + old.text().replace("\n", "\r\n") + "  ", "another reason", Priority.P2,
+                    old.reach(), old.kinds(), old.paths(), List.of());
+            assertEquals(List.of(rejected.id()), store.ask(SHOP, view -> view.closedLike(again.digest())).stream()
+                    .flatMap(rule -> rule.versions().stream()).map(VisibleVersion::id).toList());
+        }
     }
 
     @Test
     void aRequestCanBeStoredAndAnswered() throws Exception {
+        copy("main");
         var id = ExceptionRecordsTest.id(1);
         try (var store = SqliteStore.open(database)) {
-            var rule = store.ask(SHOP, ProjectView::rules).getFirst().versions().getFirst().id();
+            assertEquals(List.of(), store.ask(ALICE, OwnerView::exceptions));
+            var rule = store.ask(SHOP, ProjectView::approved).getFirst().versions().getFirst().id();
             store.change(SHOP, changes -> {
                 changes.ask(Instant.ofEpochMilli(1), new Identity("Robot", Identity.Kind.AGENT), id,
                         new DriftReport(rule, new Case("#7", "docs"), "wrong"),
@@ -90,22 +138,25 @@ class UpgradeTest {
             assertEquals(List.of(id), requests.stream().map(ExceptionRequest::id).toList());
             assertEquals(Optional.of(new Answer(true, ALICE.person(), Instant.ofEpochMilli(2))),
                     requests.getFirst().answer());
-            assertEquals(expected(), store.ask(ALICE, UpgradeTest::whatTheOwnerReads));
+            assertEquals(expected("main"), store.ask(ALICE, UpgradeTest::whatTheOwnerReads).stream()
+                    .takeWhile(line -> !line.startsWith("exception ")).toList());
         }
     }
 
-    @Test
-    void aSecondStartChangesNothing() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"main", "layout-3"})
+    void aSecondStartChangesNothing(String name) throws Exception {
+        copy(name);
         SqliteStore.open(database).close();
         var upgraded = Files.readAllBytes(database);
         SqliteStore.open(database).close();
         assertEquals(-1, Arrays.mismatch(upgraded, Files.readAllBytes(database)));
     }
 
-    // The words of main.txt
+    // The words of the text files
 
-    private static List<String> expected() throws IOException {
-        try (var text = UpgradeTest.class.getResourceAsStream("/databases/main.txt")) {
+    private static List<String> expected(String name) throws IOException {
+        try (var text = UpgradeTest.class.getResourceAsStream("/databases/" + name + ".txt")) {
             return new String(text.readAllBytes(), StandardCharsets.UTF_8).lines().skip(1).toList();
         }
     }
@@ -117,6 +168,8 @@ class UpgradeTest {
         view.rules().stream().flatMap(rule -> rule.versions().stream().map(version -> lines(rule, version)))
                 .sorted(Comparator.comparing(List::getFirst)).forEach(lines::addAll);
         view.sources().stream().flatMap(UpgradeTest::reports).forEach(lines::add);
+        view.exceptions().stream().sorted(Comparator.comparing(request -> request.id().value())).flatMap(
+                request -> lines(request, view.texts(request.id()).orElseThrow()).stream()).forEach(lines::add);
         return lines;
     }
 
@@ -143,6 +196,17 @@ class UpgradeTest {
                         + answer.by().name() + " at " + answer.at()).orElse("none"),
                 "  for the public: " + version.publicPermission().map(given -> given.by().name() + " at " + given.at())
                         .orElse("none"));
+    }
+
+    private static List<String> lines(ExceptionRequest request, RequestTexts texts) {
+        return List.of("exception " + request.id().value() + " of project " + request.project().value()
+                        + " from version " + request.version().value(),
+                "  about: " + request.about().work() + ", " + request.about().place() + ", " + request.wrong(),
+                "  reason: " + shown(texts.reason()) + ", side effects: " + shown(texts.sideEffects())
+                        + ", refutation: " + texts.refutation().map(UpgradeTest::shown).orElse("none"),
+                "  asked by " + request.by().name() + " at " + request.at(),
+                "  answer: " + request.answer().map(answer -> (answer.yes() ? "yes" : "no") + " by "
+                        + answer.by().name() + " at " + answer.at()).orElse("none"));
     }
 
     private static Stream<String> reports(KnownSource source) {

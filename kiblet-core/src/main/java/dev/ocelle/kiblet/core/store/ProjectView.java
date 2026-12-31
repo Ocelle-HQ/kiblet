@@ -1,15 +1,27 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core.store;
 
+import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.RequestTexts;
+import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.State;
+import dev.ocelle.kiblet.core.VersionId;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * What a project can read.
+ *
+ * <p>Shared: of the rules it gets only versions for the asker's project or for all projects, in parts. Each question
+ * about rules gives some of them and never another. The core joins the parts, so a version may come in several. A
+ * version is <em>own</em> if {@link VisibleVersion#proposedByAsker()} is true.
+ * <p>Adapter: no question about rules reads the text of a version that it does not give. Facts about a rule are read
+ * without a text. No row is passed, not even to skip it, of a rule that the asker never proposed for, that never had a
+ * yes for it or for all projects, and that the call does not name. So the time of a reply does not show how much others
+ * have proposed.
  */
 public interface ProjectView {
 
@@ -20,13 +32,53 @@ public interface ProjectView {
 
     /**
      * Shared: exactly the rules that have a version for the asker's project or for all projects, and of each only
-     * those versions. The three yes-or-no facts of a {@link VisibleRule} are about the whole rule, also about
-     * versions left out.
+     * those versions. The facts of a {@link VisibleRule} are about the whole rule, also about versions left
+     * out.
      * <p>Shared: a project that becomes public starts afresh. What it proposed before is not proposed by the asker, as
      * {@link VisibleVersion} says; while it is private, all that it ever proposed is.
      * <p>Rules and versions come in no promised order; the core sorts.
      */
     List<VisibleRule> rules();
+
+    /**
+     * Shared: each rule with a version for the asker or for all projects that ever had a yes, with only those
+     * versions. In no promised order; the core sorts.
+     */
+    List<VisibleRule> approved();
+
+    /**
+     * Shared: the own versions that wait. In no promised order; the core sorts.
+     */
+    List<VisibleRule> waiting();
+
+    /**
+     * Shared: of each rule the newest own version, if it does not wait, each in a {@link VisibleRule} of its own. Of
+     * these the {@code most} that were stored last, the last one first. The order of storing decides, never a time. A
+     * version in force is among them.
+     */
+    List<VisibleRule> settled(int most);
+
+    /**
+     * Shared: at most one own version that is {@link State#REJECTED} or {@link State#OUTDATED} and whose content has
+     * this {@link Content#digest()}. Of several a rejected one before one that has ended, then the one with the
+     * smallest text of the rule's identifier, then the highest number.
+     */
+    Optional<VisibleRule> closedLike(String digest);
+
+    /**
+     * Shared: of this rule the versions for the asker or for all projects that ever had a yes, the own ones, and all
+     * that are for the asker's project alone; empty if there is none.
+     * <p>Adapter: for a rule that has no version for the asker or for all projects it does the same work as for an
+     * identifier that does not exist.
+     */
+    Optional<VisibleRule> rule(RuleId rule);
+
+    /**
+     * Shared: this version alone, if {@link #rule} of its rule gives it; else empty.
+     * <p>Adapter: for a version that is neither for the asker nor for all projects it does the same work as for an
+     * identifier that does not exist.
+     */
+    Optional<VisibleRule> version(VersionId version);
 
     /**
      * Shared: each record that has a report, only of sources with the asker's project or with none. In no promised
