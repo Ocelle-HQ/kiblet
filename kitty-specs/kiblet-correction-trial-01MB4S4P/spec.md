@@ -12,7 +12,7 @@ Kiblet is going to count corrections that come back. That works only if agents r
 
 - **In scope:** a throwaway server with one tool, part A with made-up conversations, a guide for part B with real work, and a report.
 - **Out of scope:** a tool in Kiblet, finding matches, counting, a way without reports, and scan findings. The tool accepts scan findings, but nothing here measures them.
-- **Not started:** part B. The owner answered the questions below; the set-up is shown to the owner before anything is switched on.
+- **Not started:** part B. The owner answered the questions below; the owner approved the set-up. The try-outs come first.
 
 **The result** is used by the owner to decide whether #29 is built as planned, changed or stopped. Part A alone can never be a "go", because made-up corrections are clearer than real ones.
 
@@ -59,3 +59,11 @@ Answered on 31 December 2026, before any session of part B. The orchestrator of 
 | Under 40% | Stop the counting and look for another way |
 
 Part B runs until there are about 30 real corrections.
+
+The owner saw [the set-up](part-b-guide.md) with its costs and answered on 31 December 2026, again through the orchestrator:
+
+| Id | Question | Answer |
+|---|---|---|
+| BD-5 | May the trial environment be made, for the two try-outs? | Yes. Nothing counts before both try-outs passed and the owner heard it. |
+| BD-6 | Who decides what is a correction? | The owner decides every turn that a reader marked or that has a report, and reads their own other messages once |
+| BD-7 | What if there are not about 30 corrections after four weeks? | The owner decides whether to go on |

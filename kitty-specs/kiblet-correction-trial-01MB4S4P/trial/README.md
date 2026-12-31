@@ -31,4 +31,5 @@ python3 score.py round --readers reader-1.json reader-2.json --about about.json
 | `score.py`, `readers.md` | counts, and what the two readers do |
 | `test_score.py` | planted cases that check both the choice of the correction and the counting |
 | `setup-script.sh` | the lines that switch on [part B](../part-b-guide.md) in an environment |
+| `part-b-tryout.md` | how the two try-outs are read |
 | `part_b.py`, `part-b-count.md`, `part-b-readers.md` | count part B |

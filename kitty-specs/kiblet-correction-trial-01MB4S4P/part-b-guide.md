@@ -1,6 +1,6 @@
 # Part B: count real corrections in the cloud
 
-**Nothing is switched on.** The owner sees this set-up first. The [decisions of the owner](spec.md#decisions-of-the-owner-for-part-b) are the basis. One reviewer attacked the design: [the findings](reviews/part-b.review.md).
+**Part B has not started.** The owner approved this set-up on 31 December 2026, and the trial environment exists. Two try-outs come first. The [decisions of the owner](spec.md#decisions-of-the-owner-for-part-b) are the basis. One reviewer attacked the design: [the findings](reviews/part-b.review.md).
 
 ## In short
 
@@ -40,16 +40,16 @@ The lines load two small files of this trial from a fixed commit, check their su
 
 **The try-out** has two new conversations in the trial environment, on several repositories without private content, in the mode "auto". The second one starts after the first, because only then does it start from the saved copy of the machine, like most later ones.
 
-1. In the first, the owner gives a small task and corrects it: in a normal message, while the agent works, as the reason for refusing a tool, and as an answer to a question form. Then the agent adds a repository, starts one helper and one other session that sends a message back. The owner types `/compact`, corrects once more, waits until the next day, and corrects a last time.
+1. In the first, the owner gives a small task and corrects it: in a normal message, while the agent works, and as an answer to a question form. Once the owner presses a button. Then the agent adds a repository, starts one helper and one other session that sends a message back. The owner types `/compact`, corrects once more, waits until the next day, and corrects a last time.
 2. In the second, one task and one correction.
 
-The owner writes down what they typed. A separate session, which is not used for the count, reads both and answers each line with yes or no, and then "passed" or "not passed":
+The owner writes down what they typed and pressed. A separate session, which is not used for the count, reads both by [these steps](trial/part-b-tryout.md), and says "passed" or "not passed":
 
 - the server was connected from the first turn to the last, in both,
 - the script found exactly the messages that the owner typed,
 - each report is there with its full text, and no question appeared.
 
-Not passed means that part B does not start. The set-up is changed and tried again, or the owner hears that it does not work. A pause of one day does not prove that a rebuilt machine keeps the server; the script therefore leaves out each turn without it.
+Not passed means that part B does not start. The set-up is changed and tried again, or the owner hears that it does not work. Refusing a tool is not tried, because the mode "auto" does not ask. A pause of one day does not prove that a rebuilt machine keeps the server; the script therefore leaves out each turn without it.
 
 ## What the owner does during part B
 
@@ -87,7 +87,7 @@ The session that counts starts **without a repository**, in the owner's normal e
 3. The owner also reads their own messages of all other turns, without the agent's answers. AI readers can miss the same soft corrections as the agent.
 4. If the words of a report do not clearly fit the message it came after, the owner says which message it is about, after all marks are fixed.
 
-**Points 2 and 3 are more than "the doubtful cases", so the owner still has to agree.** What it costs:
+Points 2 and 3 are more than "the doubtful cases". The owner agreed to them. What it costs:
 
 | Owner's messages for each correction | Messages for 30 corrections | Of these in the short list, only the owner's own words | Time for that at 5 to 10 seconds each |
 |---|---|---|---|
@@ -108,7 +108,7 @@ To this come the 30 to 50 turns with context, at perhaps half a minute each: 15 
 ## When it ends
 
 - Part B ends when a reading finds about 30 corrections. Before that, nobody looks at the reports or the share.
-- **Proposed:** if there are not enough after four weeks, the owner decides whether to go on. Keep the conversations until the count is done; some accounts keep them only 30 days.
+- If there are not enough after four weeks, the owner decides whether to go on. Keep the conversations until the count is done; some accounts keep them only 30 days.
 - The owner can stop at any time by choosing the normal environment again.
 
 **To remove it:**

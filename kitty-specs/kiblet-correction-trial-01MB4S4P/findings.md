@@ -59,7 +59,7 @@ There is no reason in part A to stop or to change the text. If #29 is built, its
 
 ## Part B
 
-The owner chose the client, the projects, the readers and the limits after part A. The set-up is shown to the owner before it starts. Part A can be repeated from [trial](trial/README.md). Part B cannot, because its conversations stay with the owner.
+The owner chose the client, the projects, the readers and the limits after part A. The owner approved the set-up. Two try-outs come first, and they do not count. Part A can be repeated from [trial](trial/README.md). Part B cannot, because its conversations stay with the owner.
 
 ## How it was done
 
