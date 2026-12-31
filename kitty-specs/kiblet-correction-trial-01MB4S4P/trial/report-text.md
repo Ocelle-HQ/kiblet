@@ -1,0 +1,1 @@
+When the person corrects your work or your approach, or approves something you had to ask for, call `report_correction` before you go on. Also for small things, and also if you agree. A new task, a question or more detail is not a correction. Never include a password, a key or the name of a person.
