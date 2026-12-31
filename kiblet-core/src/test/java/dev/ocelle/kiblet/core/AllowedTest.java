@@ -78,7 +78,9 @@ class AllowedTest {
 
     private Map<String, Consumer<OwnerDesk>> questions() {
         var known = new TreeMap<String, Consumer<OwnerDesk>>(Map.of(
-                "exceptions()", OwnerDesk::exceptions, "exception(ExceptionId)", desk -> desk.exception(asked),
+                "exceptions()", OwnerDesk::exceptions,
+                "exceptionsWithRules()", OwnerDesk::exceptionsWithRules,
+                "exception(ExceptionId)", desk -> desk.exception(asked),
                 "drift(Optional,Optional,int)", desk -> desk.drift(Optional.empty(), Optional.empty(), 1)));
         known.putAll(Map.of("projects()", OwnerDesk::projects, "rulesInForce()", OwnerDesk::rulesInForce,
                 "waitingProposals()", OwnerDesk::waitingProposals, "rules()", OwnerDesk::rules,
