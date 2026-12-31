@@ -1,34 +1,22 @@
 # Part B: count real corrections in the cloud
 
-**Part B has not started, and the first set-up did not work.** The owner approved it on 31 December 2026. A technical check in a real cloud session then showed that the tool was not there. The owner did not spend time on a try-out. The [decisions of the owner](spec.md#decisions-of-the-owner-for-part-b) stay, and so does the rest of this guide: only the way to bring in the tool is open. One reviewer attacked the design before the check: [the findings](reviews/part-b.review.md).
+**Part B has not started.** The owner approved the set-up on 31 December 2026. The first way to bring in the tool did not work, the second one does. Next come two try-outs. The [decisions of the owner](spec.md#decisions-of-the-owner-for-part-b) are the basis. One reviewer attacked the design before the first check: [the findings](reviews/part-b.review.md).
 
 ## The way to bring in the tool
 
-**What happened.** The setup script added the server with `claude mcp add --scope user`. In the real session the files and the text were there. The list of servers at the start did not have the server at all, also not as failed. `claude mcp list` said "Not checked (folder not trusted)". So the cloud ignores servers at user level, or it needs a trusted folder for them; which of the two is not known. My tests before that were with `claude -p` in a container. **They were no proof, and the same is true for each test below that says "rehearsal".**
+The setup script installs a small [plugin](trial/plugin) that starts the server. The documentation names a setup script as a use of [`claude plugin install`](https://code.claude.com/docs/en/discover-plugins.md#install-from-your-shell).
 
-| Way | What speaks for it | Not known | Scope |
-|---|---|---|---|
-| **1. Plugin, installed by the setup script** | The documentation names a setup script as a use of [`claude plugin install`](https://code.claude.com/docs/en/discover-plugins.md#install-from-your-shell), and plugins can bring a server. Rehearsal: loaded, 2 of 2 corrections reported | whether a cloud session loads it | only the trial environment |
-| **2. A command, `kiblet-report`** | Needs only the text, which a real session had, and the shell. Rehearsal: 2 of 2 reported | nothing important | only the trial environment |
-| 3. Plugin in the owner's Claude account | [Documented for cloud sessions](https://code.claude.com/docs/en/discover-plugins.md#install-a-plugin), also by upload | whether a local server in it starts | every session of the owner, also on a computer |
-| 4. `.mcp.json` in the two projects | [Documented for cloud sessions](https://code.claude.com/docs/en/cloud-environments.md#what-carries-over-from-your-setup). Rehearsal: loaded | whether a real session loads it | only sessions with one repository. It stops when a second one is added, so it misses most of the owner's long sessions |
+| Checked in a real cloud session, 31 December 2026 | Result |
+|---|---|
+| **First way:** a server added with `claude mcp add --scope user` | The tool was not there. The list of servers at the start did not name it. Why is not known. |
+| **Second way:** the plugin | Connected at the start. Two calls of the tool, one of them after a second repository was attached, answered "Stored.". No question to a person. |
+| A plain command in place of the tool | It worked too, but it is further from what Kiblet does. It is the reserve. |
 
-**Not proposed:**
+Both checks were started by another session and do not count. In that session the agent had to look up the tool before it could call it, because Claude Code loads such tools only when they are needed. In part A this was so in some sessions. It can lower the number, and it would be the same for Kiblet.
 
-- To mark folders as trusted from a script. That switches off a protection that is there for a person to decide. It is not shown that it would help.
-- `managed-mcp.json`: by the documentation it switches off the other servers, also those that the owner works with.
-- Settings of an organization, or a server on the internet: more than a trial needs.
+**Lesson:** the first way had worked in all my tests with `claude -p` in a container. Such a test is only a rehearsal.
 
-**What a command measures.** It answers the main question: does the agent notice that it was corrected, and does it report that when a text asks for it? It does not show what a tool over MCP adds or costs. The description of an MCP tool reminds the agent, so the command can look worse. The shell is always at hand, while an MCP tool sometimes must be searched first, so the command can also look better. The report would say this next to each number. Before part B, part A would be repeated with the command in 20 made-up conversations, to see a large difference.
-
-**The next step** is one short session that another session starts. It does not count. [setup-check.sh](trial/setup-check.sh) stands in place of the old lines in the trial environment, and brings in ways 1 and 2 together:
-
-1. Is `plugin:kiblet-trial:kiblet-trial` in the list of servers at the start, and `connected`?
-2. Does one call of `report_correction` answer "Stored."?
-3. Does `kiblet-report` with one JSON object answer "Stored."?
-4. Is 1 still true after a second repository was added?
-
-If 1, 2 and 4 are yes, part B uses the plugin. Otherwise, if 3 is yes, it uses the command. A start with several repositories is only seen in the owner's first try-out.
+**Not used:** marking folders as trusted from a script, because it switches off a protection that a person should decide on; and `.mcp.json` in the projects, because it does not load in sessions with several repositories.
 
 ## In short
 
@@ -44,12 +32,12 @@ No repository changes, and no key or address on the internet is needed.
 
 | Where | Change |
 |---|---|
-| New personal environment | Same network, variables and setup script as the environment the owner uses now. At the **end** of the setup script come the lines for the way that passed the check. `raw.githubusercontent.com` must be an allowed host. If the normal environment has network secrets, the owner enters them again. |
+| New personal environment | Same network, variables and setup script as the environment the owner uses now. At the **end** of the setup script come the lines of [setup-script.sh](trial/setup-script.sh). `raw.githubusercontent.com` must be an allowed host. If the normal environment has network secrets, the owner enters them again. |
 | Environment that the owner uses now | nothing |
 | The two private projects | nothing |
 | Kiblet | nothing outside this folder |
 
-The lines load a few small files of this trial from a fixed commit, check their sums, bring in the tool, and write the text into the user's `CLAUDE.md` on the machine of the session. If a step fails or hangs, the session starts all the same, without the trial. This was tested with the first set-up: a normal run, a second run, a download that hangs, and a changed file.
+The lines load a few small files of this trial from a fixed commit, check their sums, bring in the tool, and write the text into the user's `CLAUDE.md` on the machine of the session. If a step fails or hangs, the session starts all the same, without the trial. This was tested in a container: a normal run, a second run, a download that hangs, and a changed file.
 
 **Why an environment, and not the projects:** the owner's long sessions have several repositories. [By the documentation](https://code.claude.com/docs/en/cloud-environments), a server from a project's `.mcp.json` then does not load.
 
@@ -60,8 +48,8 @@ The lines load a few small files of this trial from a fixed commit, check their 
 | Question | State |
 |---|---|
 | Is a user's `CLAUDE.md` from a setup script loaded? | Yes, by the documentation and in a real cloud session |
-| Is a user's server from a setup script loaded? | **No.** See above |
-| May the agent call the tool without a question? | In the mode "auto" yes. In modes that ask, no. |
+| Is the server of the plugin loaded? | Yes, in a real cloud session that started with one repository and got a second one. A start with several: **not seen yet** |
+| May the agent call the tool without a question? | In the mode "auto" yes, in a real cloud session too. In modes that ask, no. |
 | Can another session read the conversation with all reports? | Yes. The script read all 10 pages of the session that wrote this, and took no message of a tool, helper or other session for a typed one. |
 | How is a message marked that the owner typed, or a button that they pressed? | In the session's own files: sender `human`. Only that counts, with refusals and answers to question forms. In the list of events, and for a message typed while the agent works: **not seen yet.** |
 | Does the server stay after a pause, a rebuilt machine or an added repository? | **Not seen yet** |

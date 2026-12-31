@@ -61,7 +61,7 @@ There is no reason in part A to stop or to change the text. If #29 is built, its
 
 ## Part B
 
-The owner chose the client, the projects, the readers and the limits after part A. The owner approved a set-up, but in a real cloud session its tool did not load. [Other ways](part-b-guide.md#the-way-to-bring-in-the-tool) are being checked. Part A can be repeated from [trial](trial/README.md). Part B cannot, because its conversations stay with the owner.
+The owner chose the client, the projects, the readers and the limits after part A. The owner approved the set-up. [The way to bring in the tool](part-b-guide.md#the-way-to-bring-in-the-tool) was checked in a real cloud session. Two try-outs come first, and they do not count. Part A can be repeated from [trial](trial/README.md). Part B cannot, because its conversations stay with the owner.
 
 ## How it was done
 

@@ -30,6 +30,6 @@ python3 score.py round --readers reader-1.json reader-2.json --about about.json
 | `run.py` | runs them |
 | `score.py`, `readers.md` | counts, and what the two readers do |
 | `test_score.py` | planted cases that check both the choice of the correction and the counting |
-| `setup-check.sh`, `plugin`, `report_command.py`, `report-text-command.md` | the next check of [how the tool gets into a cloud session](../part-b-guide.md#the-way-to-bring-in-the-tool) |
+| `setup-script.sh`, `plugin` | bring the tool into a cloud session for [part B](../part-b-guide.md) |
 | `part-b-tryout.md` | how the two try-outs are read |
 | `part_b.py`, `part-b-count.md`, `part-b-readers.md` | count part B |
