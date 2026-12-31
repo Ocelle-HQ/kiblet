@@ -95,7 +95,7 @@ The issue is the confirmed brief; there was no discovery interview.
 | FR-006 | Other answers | No other answer to an agent, and no charter, gives words that Kiblet read from a record. | High | Open |
 | FR-007 | Never refused | Every answer about a record that never got a no, and that quotes no refused record, is what `main` gives, also before an answer. | High | Open |
 | FR-008 | The owner | The owner's questions, reports and sources are what `main` gives. | High | Open |
-| FR-009 | Say why | A report with fewer words says in a few words that the other parts are left out because not every decision of the record counts, or nothing of it, and that an agent must not take them from the file as decided. It does not say who answered, when or how often. | Medium | Open |
+| FR-009 | Say why | A report with fewer words says in a few words that the other parts are not shown because not every decision of the record counts, or nothing of it, and that an agent must not take them from the file as decided. It does not say who answered, when or how often. | Medium | Open |
 | FR-010 | Guides | `docs/agents.md`, `docs/approving-app.md`, `docs/sources.md`, `docs/adapters.md` and `openapi/owner.yaml` say what is true after the change. | High | Open |
 
 ### Non-Functional Requirements

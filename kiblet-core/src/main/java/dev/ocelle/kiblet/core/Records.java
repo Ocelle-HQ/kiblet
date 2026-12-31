@@ -9,6 +9,7 @@ import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.Page;
 import dev.ocelle.kiblet.core.source.Point;
 import dev.ocelle.kiblet.core.source.QuestionId;
+import dev.ocelle.kiblet.core.source.RecordReader;
 import dev.ocelle.kiblet.core.source.Report;
 import dev.ocelle.kiblet.core.source.Report.Differs;
 import dev.ocelle.kiblet.core.source.Source;
@@ -240,8 +241,11 @@ final class Records {
     private WaitingReport toProject(VisibleReport report, Withheld withheld) {
         var last = Kept.of(report.reported());
         var now = Kept.of(report.newest());
-        return withheld.from(waiting(sources.get(report.source()), last, now, Optional.empty()), now.standings(),
-                sameWords(last, now));
+        boolean sameWords = sameWords(last, now);
+        var told = sameWords ? now : last;
+        var text = told.page().adr();
+        return withheld.from(waiting(last, shown(sources.get(report.source()), told, text, now), Optional.empty()),
+                text, now.standings(), sameWords);
     }
 
     /** Marks a report that the project can list, or could before it was dealt with. */
@@ -279,7 +283,7 @@ final class Records {
             newest.question().filter(question -> !record.answers().containsKey(question))
                     .ifPresent(question -> questions.add(question(source, question, record)));
             record.reported().filter(reported -> waitsForSomeone(source, record) && isOffered(reported, newest))
-                    .ifPresent(reported -> reports.add(waiting(source, Kept.of(reported), Kept.of(newest),
+                    .ifPresent(reported -> reports.add(toOwner(source, Kept.of(reported), Kept.of(newest),
                             record.reportedAt())));
         }
         var state = known.state();
@@ -306,19 +310,32 @@ final class Records {
         changes.dealtWith(at, report);
     }
 
-    /** With the words that were reported; as they are written now if only their form or place has changed. */
-    private static WaitingReport waiting(Source source, Kept last, Kept now, Optional<Instant> since) {
+    private static WaitingReport toOwner(Source source, Kept last, Kept now, Optional<Instant> since) {
+        return waiting(last, shown(source, sameWords(last, now) ? now : last, now), since);
+    }
+
+    /**
+     * @param shown the words that were reported; as they are written now if only their form or place has changed
+     */
+    private static WaitingReport waiting(Kept last, Shown shown, Optional<Instant> since) {
         return new WaitingReport(last.entry().id(),
-                new Report(last.entry().report().orElseThrow(), last.says().differs()),
-                shown(source, sameWords(last, now) ? now : last, now), since);
+                new Report(last.entry().report().orElseThrow(), last.says().differs()), shown, since);
     }
 
     private static boolean sameWords(Kept last, Kept now) {
         return Compare.pages(last.page(), now.page()).equals(NOTHING);
     }
 
-    /** All of {@code kept}, but why a decision is unclear is taken from {@code reasons}. */
     private static Shown shown(Source source, Kept kept, Kept reasons) {
+        return shown(source, kept, kept.page().adr(), reasons);
+    }
+
+    /**
+     * All of {@code kept}, but why a decision is unclear is taken from {@code reasons}.
+     *
+     * @param text that of {@code kept}; empty if today's rules cannot read it
+     */
+    private static Shown shown(Source source, Kept kept, Optional<RecordReader.Adr> text, Kept reasons) {
         var entry = kept.entry();
         var standings = kept.standings();
         var decisions = standings.stream().skip(standings.size() > 1 ? 1 : 0).map(standing -> {
@@ -332,7 +349,7 @@ final class Records {
             return new Decision(standing.point(), standing.how(), List.copyOf(replacedBy),
                     unclear(standing, reasons), Optional.empty());
         }).toList();
-        return new Shown(source.key().name(), entry.number(), Optional.of(kept.page().title(entry.number())), decisions,
+        return new Shown(source.key().name(), entry.number(), Optional.of(Page.title(text, entry.number())), decisions,
                 entry.revision(), entry.file(), Optional.of(entry.text()), source.link(entry.revision(), entry.file()));
     }
 
@@ -401,7 +418,7 @@ final class Records {
 
     /**
      * The last report, if there is no file, a yes gives it to agents again, and its words are not the newest ones.
-     * With the same words agents get the newest text, see {@link #waiting}.
+     * With the same words agents get the newest text, see {@link #toProject}.
      */
     private static Optional<Kept> otherWordsReported(KnownRecord record, Kept newest) {
         return record.reported().map(Kept::of)

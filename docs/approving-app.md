@@ -262,7 +262,7 @@ A **record** is a decision text from a git repository. Where Kiblet cannot tell 
      "hiddenCharacters":[]}
 ```
 
-Answer with `{"seen":"…"}`, the `seen` of the text on the screen, at `…/accepted` (treat it as decided; fresh proof) or `…/left-out`. Both answer 204. No rule is made. **Leaving out hides the text from agents:** those that had a report of this record before get one more, that it no longer counts, without its title and text. If other decisions of the record still count, they get the words of only those ([more](sources.md#after-a-no)). The link and the file stay in the report, and an agent that can read the repository can open them. Say so beside the button.
+Answer with `{"seen":"…"}`, the `seen` of the text on the screen, at `…/accepted` (treat it as decided; fresh proof) or `…/left-out`. Both answer 204. No rule is made. **Leaving out hides the text from agents:** those that had a report of this record before get one more, that it no longer counts, without its title and text. If other decisions of the record still count, they get the words of only those ([more](sources.md#after-a-no)). The link and the file stay in the report, and an agent that can read the repository can open them. An agent that read the text before your no still knows it. Say so beside the button.
 
 Before a yes:
 

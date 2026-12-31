@@ -365,7 +365,7 @@ For rules, a question no longer gives all of them but the part that is needed. T
 
 `VisibleRule` has `onlyForAsker` in place of `versionsLeftOut`, and `newestOfAsker` is new. `Content.digest()` gives the value for `closedLike`: store it with each proposal, and compute it for the proposals that are there already. An adapter that was built before this change starts, but its health is `DOWN`, and the calls of agents and most addresses of the owner fail. Build it again.
 
-So that agents get no text that the owner said no to, the port has one more method. An adapter without it does not build, and an old build of it starts, but `waiting_records` fails. Add it:
+So that agents get no text that the owner said no to, the port has one more method. An adapter without it does not build, and an old build of it starts, but `waiting_records` fails. The health address does not show that: the agent gets an error, and the log names the method. Add it:
 
 - `ProjectView.refusedRecords`: the records that ever got a no, by source
 

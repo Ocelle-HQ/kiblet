@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.ocelle.kiblet.core.WaitingReport.Decision;
 import dev.ocelle.kiblet.core.WaitingReport.Shown;
 import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.Page;
 import dev.ocelle.kiblet.core.source.Point;
 import dev.ocelle.kiblet.core.source.QuestionId;
 import dev.ocelle.kiblet.core.source.Report;
@@ -171,6 +172,25 @@ class RefusedTextTest {
         assertNarrow(source.apple.reports().getFirst());
         assertWhole(text("We do."), source.apple.reports().getLast().record());
         assertWhole(refused("The zebra may."), source.owner.sources().getFirst().reports().getFirst().record());
+    }
+
+    /** A record in part: only there does a no for the wrong source take words away. */
+    @Test
+    void aNoToOneDecisionLeavesTheSameRecordOfAnotherSourceWhole() {
+        var ofApple = key("apples", Optional.of(APPLE));
+        source.configure(new Source(ofApple, false, Optional.empty()), new Source(TEAM, false, Optional.empty()));
+        source.put(path(1), text(TWO)).put(2, REVERSES_2, "We do.").readOnce(TEAM);
+        source.readOnce(ofApple);
+        var question = source.owner.sources().getFirst().questions().getFirst();
+        source.owner.answer(question.id(), question.entry(), false);
+
+        var apples = of(1, source.apple.reports());
+        assertEquals("1 NEW: 1 COUNTS, 2 LEFT_OUT", says(apples));
+        assertNarrow(apples, "1: One.");
+        var ofTeam = of(1, source.banana.reports());
+        assertEquals("1 NEW: 1 COUNTS, 2 WAITS", says(ofTeam));
+        assertWhole(text(TWO), ofTeam.record());
+        assertTrue(source.apple.reports().contains(ofTeam));
     }
 
     // W3: a report from before the no
@@ -567,6 +587,60 @@ class RefusedTextTest {
         assertWhole(text("We may."), ofTheOwner(1).record());
     }
 
+    /** A known limit: the record that made it unclear no longer says so. */
+    @Test
+    void aRefusedTextCountsWhenTheOtherRecordNoLongerMakesItUnclear() {
+        source.put(2, "Accepted. Reverses ADR-0001 for now.", "We do.");
+        read(text("We may."));
+        answer(1, false);
+        assertEquals(List.of("2 NEW: whole COUNTS"), source.reports());
+
+        source.put(2, "Accepted.", "We do.").read();
+
+        assertEquals(List.of(), source.questions());
+        assertWhole(text("We may."), told(1).record());
+    }
+
+    /** A known limit: the no was to the missing file, also after a yes to it before. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aTextThatWasRefusedWhileItsFileWasMissingCountsWhenTheFileIsBack(boolean yesBefore) {
+        read(text("We do."));
+        if (yesBefore) {
+            source.remove(1).read();
+            answer(1, true);
+            read(text("We do."));
+        }
+        source.remove(1).read();
+        answer(1, false);
+        assertNarrow(told(1));
+
+        read(text("We do."));
+
+        assertEquals(List.of(), source.questions());
+        assertWhole(text("We do."), told(1).record());
+    }
+
+    /** What the guide says makes a no last: also a changed source, which has no answers, gives no text then. */
+    @Test
+    void aRecordThatSaysItIsWithdrawnStaysWithoutTextAlsoInAChangedSource() {
+        read(text("We do."));
+        read(refused("The zebra may."));
+        answer(1, false);
+        read(refused("The zebra may.").replace("doc_status: draft", "doc_status: deprecated")
+                .replace("Accepted.", "Withdrawn."));
+
+        assertEquals(List.of(), source.questions());
+        assertNarrow(told(1));
+        assertNoZebra();
+
+        var changed = key("moved", Optional.empty());
+        source.configure(new Source(changed, false, Optional.empty()));
+        source.readOnce(changed);
+        assertEquals(List.of(), source.questions());
+        assertEquals(List.of(), source.reports());
+    }
+
     /**
      * The desk holds a report back while the newest entry has less that counts. Should it once not do so, the form
      * still follows both entries. A decision that the newest entry does not have stands there as the whole record.
@@ -575,13 +649,16 @@ class RefusedTextTest {
     void aDecisionCountsOnlyIfItDoesSoInTheNewestEntryToo() {
         read(text("1. One.\n2. The zebra may."));
         var report = told(1);
+        var record = report.record();
+        var text = new Page(record.file(), record.revision(), record.text().orElseThrow()).adr();
         var whole = new Standing(Point.WHOLE, How.COUNTS, List.of(), false);
         var left = new Standing(Point.of(2), How.LEFT_OUT, List.of(), false);
         var withheld = new Withheld(Set.of(1));
 
-        assertNarrow(withheld.from(report, List.of(whole, left), false), "1: One.");
-        assertNarrow(withheld.from(report, List.of(new Standing(Point.WHOLE, How.LEFT_OUT, List.of(), false)), false));
-        assertEquals(report, withheld.from(report, List.of(whole), false));
+        assertNarrow(withheld.from(report, text, List.of(whole, left), false), "1: One.");
+        var none = new Standing(Point.WHOLE, How.LEFT_OUT, List.of(), false);
+        assertNarrow(withheld.from(report, text, List.of(none), false));
+        assertEquals(report, withheld.from(report, text, List.of(whole), false));
     }
 
     @Test

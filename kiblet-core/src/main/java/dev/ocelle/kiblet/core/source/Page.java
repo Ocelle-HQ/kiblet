@@ -18,8 +18,8 @@ public record Page(String file, String revision, String text) {
         return RecordReader.read(text) instanceof RecordReader.Adr adr ? Optional.of(adr) : Optional.empty();
     }
 
-    /** A text that cannot be read has its number as title. */
-    public String title(int number) {
-        return adr().map(RecordReader.Adr::title).orElseGet(() -> String.valueOf(number));
+    /** The title of what {@link #adr} gave. A text that cannot be read has its number as title. */
+    public static String title(Optional<RecordReader.Adr> adr, int number) {
+        return adr.map(RecordReader.Adr::title).orElseGet(() -> String.valueOf(number));
     }
 }

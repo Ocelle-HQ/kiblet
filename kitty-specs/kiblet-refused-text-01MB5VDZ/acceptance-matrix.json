@@ -158,7 +158,7 @@
       "criterion_id": "SC-004",
       "description": "verify and weekly",
       "proof_type": "automated_test",
-      "evidence": "./gradlew verify green on the last code: 3,942 tests, 0 failed, 1 skipped. ./gradlew weekly green once: 7 tests, 0 failed, 47:47 beside other work. After its start only a comment, a constant that is now shared, three lines of tests and a guide changed",
+      "evidence": "./gradlew verify green on the last code: 3,947 tests, 0 failed, 1 skipped. ./gradlew weekly green once: 7 tests, 0 failed, 47:47 beside other work. It ran before the repairs of the landing review; after those, 5,000 random histories of RandomReadingsTest were green",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
       "verified_at": "2026-12-31T13:01:50.688751+00:00",

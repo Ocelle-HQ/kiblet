@@ -6,7 +6,6 @@ import static dev.ocelle.kiblet.core.Records.NOTHING;
 import dev.ocelle.kiblet.core.WaitingReport.Decision;
 import dev.ocelle.kiblet.core.WaitingReport.Shown;
 import dev.ocelle.kiblet.core.WaitingReport.Why;
-import dev.ocelle.kiblet.core.source.Page;
 import dev.ocelle.kiblet.core.source.Point;
 import dev.ocelle.kiblet.core.source.RecordReader;
 import dev.ocelle.kiblet.core.source.Report;
@@ -32,11 +31,13 @@ import java.util.stream.Collectors;
 record Withheld(Set<Integer> refused) {
 
     /**
+     * @param text that of the report; empty if today's rules cannot read it
      * @param newest how the record stands in its newest entry
      * @param sameWords whether the report shows the words of that entry. Its reasons are always from there, so if not,
      *     a sentence of the record itself can be from a refused text
      */
-    WaitingReport from(WaitingReport report, List<Standing> newest, boolean sameWords) {
+    WaitingReport from(WaitingReport report, Optional<RecordReader.Adr> text, List<Standing> newest,
+            boolean sameWords) {
         var record = report.record();
         if (!refused.contains(record.number())) {
             return with(report, record.title(), record.text(), report.report().differs(), decisions(record, true));
@@ -46,7 +47,6 @@ record Withheld(Set<Integer> refused) {
             return with(report, Optional.empty(), Optional.empty(), NOTHING, record.decisions().stream()
                     .map(d -> new Decision(d.point(), d.how(), d.replacedBy(), List.of(), Optional.empty())).toList());
         }
-        var text = new Page(record.file(), record.revision(), record.text().orElseThrow()).adr();
         // The line of the whole record beside a list is not asked: each decision also has the reasons of the whole
         // record, so if each one counts, the record does too. A yes to a missing file lets it count if any does.
         if (counting.size() == record.decisions().size()) {

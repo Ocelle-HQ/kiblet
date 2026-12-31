@@ -267,8 +267,8 @@ class RecordToolsTest {
                 The record was left out.
                 Source:
                 > shop-records
-                Its title and text are left out, because nothing in it counts. Do not take what the file says as \
-                decided.
+                Nothing in this record counts, so its title and text are not shown. The file can still have them: do \
+                not take anything in it as decided.
                 Revision:
                 > r2
                 File:
@@ -306,8 +306,10 @@ class RecordToolsTest {
                 Decision 2 no longer counts, replaced by record 5.
                 Source:
                 > shop-records
-                Its title and the rest of its text are left out, because not every decision of this record counts. \
-                Do not take from the file as decided what is not given here.
+                Not every decision of this record counts. Only decisions that count are given here with their words; \
+                the title and the rest of the text are not shown. The file can still have them: do not take anything \
+                else in it as decided. The words are given without the marks of lists and tables. If their meaning is \
+                not clear, ask a person before you propose a rule.
                 Revision:
                 > r3
                 File:
@@ -319,7 +321,7 @@ class RecordToolsTest {
                 How these decisions stand: 2.
                 A person said that decision 1 counts, although this was not clear:
                 A sentence of another record is not clear.
-                It comes from ADR-4. Its sentence is left out.
+                It comes from ADR-4. Its sentence is not shown.
                 Decision 1 says:
                 > We use euros.
                 Look whether a part is replaced before you propose a rule.""".formatted(idOf(3), Quoted.FROM_A_RECORD),
@@ -353,7 +355,7 @@ class RecordToolsTest {
                 > https://git.example/r2/adr/0003-r.md
                 A person said that this record counts, although this was not clear:
                 A sentence of another record is not clear.
-                It comes from ADR-4. Its sentence is left out.
+                It comes from ADR-4. Its sentence is not shown.
                 Text:
                 > ---
                 > title: "ADR-0003: Money"

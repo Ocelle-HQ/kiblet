@@ -30,11 +30,13 @@ final class RecordTools {
     private static final String WHICH = "report";
     private static final int LONGEST_TITLE = 200;
     /** In place of the title and the text of a record that the owner once refused, if some of its decisions count. */
-    private static final String PART = "Its title and the rest of its text are left out, because not every decision of "
-            + "this record counts. Do not take from the file as decided what is not given here.";
+    private static final String PART = "Not every decision of this record counts. Only decisions that count are "
+            + "given here with their words; the title and the rest of the text are not shown. The file can still have "
+            + "them: do not take anything else in it as decided. The words are given without the marks of lists and "
+            + "tables. If their meaning is not clear, ask a person before you propose a rule.";
     /** The same if none counts. */
-    private static final String NONE = "Its title and text are left out, because nothing in it counts. Do not take "
-            + "what the file says as decided.";
+    private static final String NONE = "Nothing in this record counts, so its title and text are not shown. The file "
+            + "can still have them: do not take anything in it as decided.";
 
     static final Tool WAITING_RECORDS = new Tool(LIST_TOOL,
             "List what is new in this project's decision records and may need a rule. With `report` you get one of "
@@ -164,7 +166,7 @@ final class RecordTools {
                 why.number().ifPresent(number -> lines.add("ADR-" + number + " says:"));
                 lines.addAll(Quoted.lines(sentence));
             }, () -> why.number().ifPresent(number ->
-                    lines.add("It comes from ADR-" + number + ". Its sentence is left out.")));
+                    lines.add("It comes from ADR-" + number + ". Its sentence is not shown.")));
         }
     }
 
