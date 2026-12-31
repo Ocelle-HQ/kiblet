@@ -4,8 +4,8 @@ This guide is for the owner. You need no programming. You copy lines into a term
 
 **Do not start yet.** First answer three questions in the pull request. The recommendations come from the issue; nothing is decided.
 
-1. **Which clients?** Recommended: Claude Code on a computer and in the cloud. This guide covers only the computer. The cloud also needs an address on the internet, and that is not made yet.
-2. **Which projects, and who may read the conversations?** Recommended: one or two private projects of yours. Two readers are needed, and both see everything that was said, by you and by the agent.
+1. **Which clients?** Recommended: Claude Code on a computer and in the cloud. This guide covers only the computer. For the cloud there is [a proposal](part-b-proposals.md) that needs no address on the internet.
+2. **Which projects, and who may read the conversations?** Recommended: one or two private projects of yours. Two readers are needed, and both see everything that was said, by you and by the agent. [A proposal](part-b-proposals.md) lets two AI readers do most of it.
 3. **Which limits for go, change and stop?** They must be in the pull request before the first session. See [the specification](spec.md#open-decisions-of-the-owner).
 
 ## What is stored, and where
