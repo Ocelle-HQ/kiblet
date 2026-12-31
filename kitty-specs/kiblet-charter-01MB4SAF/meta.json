@@ -1,0 +1,33 @@
+{
+  "accept_commit": "905acf772487b420f3c0a2f1e21ce3e21c568260",
+  "acceptance_history": [
+    {
+      "accept_commit": "905acf772487b420f3c0a2f1e21ce3e21c568260",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-31T08:26:05.148197+00:00",
+      "accepted_by": "orchestrator",
+      "accepted_from_commit": "5c71e3bf8a4ac03c487c7238ee0bb2d6c4c6b7e4"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-31T08:26:05.148197+00:00",
+  "accepted_by": "orchestrator",
+  "accepted_from_commit": "5c71e3bf8a4ac03c487c7238ee0bb2d6c4c6b7e4",
+  "coordination_branch": "kitty/mission-kiblet-charter-01MB4SAF",
+  "created_at": "2026-12-31T00:52:11.931729+00:00",
+  "flattened": false,
+  "friendly_name": "Kiblet charter: publish approved rules for Spec Kitty",
+  "mission_id": "01MB4SAFZR2GTZY9CTFZV8PHZ3",
+  "mission_number": null,
+  "mission_slug": "kiblet-charter-01MB4SAF",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Some people already use the charter service. This add-on copies the rules that an agent of a project gets into a charter of that project, and follows every approval, change and withdrawal. Kiblet stays the place where rules are approved. It is off until somebody turns it on.",
+  "purpose_tldr": "Approved rules are copied into a charter of Open Kitty's charter service, and the copy stays right by itself.",
+  "slug": "kiblet-charter-01MB4SAF",
+  "status_phase": "1",
+  "target_branch": "feat/kiblet-charter",
+  "topology": "coord",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-31T02:25:05.645559+00:00"
+}
