@@ -33,6 +33,7 @@ tasks.named('jar') { enabled = false }
 
 // One test starts the packaged jar as its own process.
 tasks.named('test') {
+    useJUnitPlatform { excludeTags 'charter' }
     def jar = tasks.named('bootJar').flatMap { it.archiveFile }
     dependsOn 'bootJar'
     inputs.file(jar)
@@ -41,11 +42,30 @@ tasks.named('test') {
     // The tests also open the database in their own process.
     // Many short starts: the second compiler of Java costs more than it saves.
     jvmArgs '--enable-native-access=ALL-UNNAMED', '-XX:TieredStopAtLevel=1'
-    // Only a class that asks for it runs its tests side by side: those of the packaged jar, which start servers.
+    // Only a class that asks for it runs its tests side by side: one that shares nothing with others.
     systemProperty 'junit.jupiter.execution.parallel.enabled', 'true'
     systemProperty 'junit.jupiter.execution.parallel.config.strategy', 'fixed'
     systemProperty 'junit.jupiter.execution.parallel.config.fixed.parallelism', '4'
     systemProperty 'kiblet.server.jar', jar.get().asFile.absolutePath
     // Folders of servers that outlive their test class stay behind, so not in the one of the computer.
     systemProperty 'java.io.tmpdir', temporaryDir
+}
+
+tasks.register('charterTest', Test) {
+    group = 'verification'
+    description = 'Runs the tests tagged charter against the charter service at -Pcharter=<address>, ' +
+            'with the token in the file -PcharterToken=<path>.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'charter' }
+    outputs.upToDateWhen { false }
+    def given = [charter: '<address of a charter service>', charterToken: '<path of the file with its token>']
+    def missing = given.findAll { name, _ -> !providers.gradleProperty(name).present }
+    (given.keySet() - missing.keySet()).each { systemProperty it, providers.gradleProperty(it).get() }
+    doFirst {
+        if (missing) {
+            throw new GradleException('charterTest needs ' +
+                    missing.collect { "-P${it.key}=${it.value}" }.join(' and '))
+        }
+    }
 }
