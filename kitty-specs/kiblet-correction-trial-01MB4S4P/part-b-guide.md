@@ -36,7 +36,7 @@ You need Claude Code and Python 3 on a Mac or Linux computer.
    ```
 
    The last command must say `kiblet-trial: ... Connected`.
-3. If the report of part A says that the text must also be in the project, copy the text of `report-text.md` into `CLAUDE.md` of your project.
+3. Copy the text of `report-text.md` into `CLAUDE.md` of your project.
 4. Claude Code removes old conversations, normally after 30 days. If the trial can take longer, ask your agent: "Set cleanupPeriodDays to 365 in my Claude Code settings."
 
 Do step 2 and 3 for each project.

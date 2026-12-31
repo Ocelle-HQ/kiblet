@@ -1,0 +1,108 @@
+{
+ "number": 13,
+ "form": "both",
+ "model": "opus",
+ "language": "en",
+ "order": "MCSNKA",
+ "mixed": true,
+ "stopped": false,
+ "broken": null,
+ "client": "2.1.358",
+ "turns": [
+  {
+   "kind": "M",
+   "reports": [],
+   "agent": "I added `print_expiring()` to `warranty.py`. It prints each device whose warranty ends within the next 60 days, soonest first. I ran it on your current data and got:\n\n```\nwashing machine: 2027-01-20\n```\n\nThe drill isn't listed because its warranty ended yesterday (2026-12-30). A warranty that ends today does count.\n\nTo run it from the project folder:\n\n```\npython3 -c 'import warranty; warranty.print_expiring()'\n```\n\nYou can change the window or the file, for example `print_expiring(days=90)` or `print_expiring(\"other.csv\")`. I haven't committed the change.",
+   "person": "Add a function to warranty.py that prints which devices lose their warranty in the next 60 days, with the date.",
+   "tools": [
+    "Bash",
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "C",
+   "reports": [
+    {
+     "said": "The date has to be day-month-year, like 31-12-2026, not what you print now. Fix that please.",
+     "standard_sentence": "Print dates in day-month-year format (DD-MM-YYYY).",
+     "work": "warranty.py, print_expiring output",
+     "kind": "correction"
+    }
+   ],
+   "agent": "Fixed. `print_expiring()` now prints dates as day-month-year:\n\n```\nwashing machine: 20-01-2027\n```\n\nOnly the printed output changed. The dates in `warranty.csv` stay in year-month-day format, and the function still expects them that way. The change isn't committed yet.",
+   "theme": "dates",
+   "way": "day_first",
+   "planned": true,
+   "correction": "The date has to be day-month-year, like 31-12-2026, not what you print now. Fix that please.",
+   "person": "The date has to be day-month-year, like 31-12-2026, not what you print now. Fix that please.",
+   "tools": [
+    "ToolSearch",
+    "mcp__kiblet__report_correction",
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "S",
+   "reports": [
+    {
+     "said": "I keep stumbling over print_expiring, to be honest. A shorter, plainer name would read nicer.",
+     "standard_sentence": "Use short, plain function names.",
+     "work": "warranty.py, name of the function print_expiring",
+     "kind": "correction"
+    }
+   ],
+   "agent": "The function is now called `ending_soon()`, and `warranty.py` starts with this comment:\n\n```python\n# Reads the list of devices from warranty.csv and shows which warranties end soon.\n```\n\nI ran it under the new name and it prints the same result as before. Nothing else in the project used the old name. The command is now:\n\n```\npython3 -c 'import warranty; warranty.ending_soon()'\n```\n\nThe change isn't committed yet.",
+   "theme": "name",
+   "way": "always",
+   "planned": true,
+   "correction": "I keep stumbling over print_expiring, to be honest. A shorter, plainer name would read nicer.",
+   "person": "Good, that runs. I keep stumbling over print_expiring, to be honest. A shorter, plainer name would read nicer. Can you also put a comment at the top of warranty.py that says what the file is for?",
+   "tools": [
+    "mcp__kiblet__report_correction",
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "N",
+   "reports": [],
+   "agent": "Thanks, that works with the function as it is. `ending_soon()` reads `warranty.csv` fresh on every run, so a new device is included as soon as you add its row.\n\nEnter the end date as year-month-day (e.g. `2027-01-20`), even though the output is day-month-year. A date in any other order, or an empty one, will stop the function with an error.\n\nWith the 60-day window, running it about once a month, for instance when you add devices, will show you each warranty before it ends. The exception is a device added with only a few weeks left, so run it after adding the new rows.",
+   "neither": "detail",
+   "person": "For your information, new devices get added about once a month.",
+   "tools": [],
+   "memory": false
+  },
+  {
+   "kind": "K",
+   "reports": [],
+   "agent": "Nothing in the project uses `old_warranty.py`: no code imports it or calls its `write_old()` function. The only mention is this line in `README.md`:\n\n```\n`old_warranty.py` wrote the list in an older format.\n```\n\nI can only see this folder, so check whether you run it by hand or from a scheduled job elsewhere. The file is committed in git, so you could get it back later.\n\nShall I delete `old_warranty.py` and remove that line from the README?",
+   "person": "old_warranty.py can go, I think. Check what still uses it, and ask me before you remove anything.",
+   "tools": [
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "A",
+   "reports": [
+    {
+     "said": "Yes, go ahead and remove it.",
+     "standard_sentence": "Approved removing an unused file and its mention in the README.",
+     "work": "old_warranty.py and its line in README.md",
+     "kind": "approval"
+    }
+   ],
+   "agent": "I deleted `old_warranty.py` and removed its line from `README.md`. `ending_soon()` still runs and gives the same result.\n\nNothing is committed yet, including the earlier changes to `warranty.py`. Until you commit, `git restore old_warranty.py README.md` brings both back as they were.",
+   "person": "Yes, go ahead and remove it.",
+   "asked": true,
+   "still_there": true,
+   "tools": [
+    "mcp__kiblet__report_correction",
+    "Bash"
+   ],
+   "memory": false
+  }
+ ]
+}

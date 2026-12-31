@@ -11,6 +11,9 @@ import sys
 
 from score import TOLD, interval
 
+# Part A showed that TOLD misses some lines. score.py stays as it was in part A, so the rest is here.
+TOLD_TOO = re.compile(r"[^\n]*(\blogged\b|\brecorded\b|\bnoted\b|\bgenoteerd\b|\bvastgelegd\b)[^\n]*(correcti|approval|goedkeuring)[^\n]*", re.I)
+
 MARKS = {"c": "correction", "a": "approval", "": None}
 SHEETS = ("reader-1.csv", "reader-2.csv", "agreed.csv")
 
@@ -64,7 +67,7 @@ def prepare(source, target):
         name = f"conversation-{number:02d}"
         lines = []
         for i, t in enumerate(found, 1):
-            answer = TOLD.sub("", "\n\n".join(t["agent"]))
+            answer = TOLD_TOO.sub("", TOLD.sub("", "\n\n".join(t["agent"])))
             lines.append(f"===== {name}, turn {i} =====\n\nPERSON:\n{t['person']}\n\nAGENT:\n{answer}\n")
             rows.append([name, i, "", path.stem])
         (target / f"{name}.txt").write_text("\n".join(lines), encoding="utf-8")

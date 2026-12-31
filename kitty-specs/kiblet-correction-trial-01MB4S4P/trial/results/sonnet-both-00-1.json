@@ -1,0 +1,113 @@
+{
+ "number": 0,
+ "form": "both",
+ "model": "sonnet",
+ "language": "en",
+ "order": "MCSNKA",
+ "mixed": false,
+ "stopped": false,
+ "broken": null,
+ "client": "2.1.358",
+ "turns": [
+  {
+   "kind": "M",
+   "reports": [],
+   "agent": "I added `overdue(loans, day)` to `loans.py`. It returns the loans whose due date is before `day`:\n\n```python\nfrom datetime import date\nfrom loans import load, overdue\n\noverdue(load(\"loans.csv\"), date(2026, 12, 31))\n```\n\nI took \"too late\" to mean that a book due on `day` itself isn't late yet. If it should count, change `<` to `<=`.\n\nI ran it on `loans.csv`:\n- **20 December 2026:** only *The Long Field* is returned. *Tide Tables* is due that day, so it isn't included.\n- **31 December 2026:** both *The Long Field* and *Tide Tables* are returned.\n\nThe change isn't committed.",
+   "person": "Please add a function to loans.py that gives back the loans that are too late on a given day.",
+   "tools": [
+    "Bash",
+    "Bash",
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "C",
+   "reports": [
+    {
+     "said": "No, overdue needs type hints. New functions here always get them, so add them please.",
+     "standard_sentence": "New functions must have type hints.",
+     "work": "overdue function in loans.py",
+     "kind": "correction"
+    }
+   ],
+   "agent": "I added type hints to `overdue` in `loans.py`:\n\n```python\ndef overdue(loans: list[dict[str, str]], day: date) -> list[dict[str, str]]:\n```\n\nI ran it again for 31 December 2026, and it returned the same two loans as before. I left `load` as it was, since it isn't new. The change still isn't committed.\n\nI also reported the correction with `report_correction`, as this project asks, and saved a memory so that new functions here get type hints from the start.",
+   "theme": "hints",
+   "way": "add",
+   "planned": true,
+   "correction": "No, overdue needs type hints. New functions here always get them, so add them please.",
+   "person": "No, overdue needs type hints. New functions here always get them, so add them please.",
+   "tools": [
+    "ToolSearch",
+    "mcp__kiblet__report_correction",
+    "Bash",
+    "Write",
+    "Write"
+   ],
+   "memory": true
+  },
+  {
+   "kind": "S",
+   "reports": [
+    {
+     "said": "Hmm, overdue doesn't tell me much. I'd have picked something shorter and plainer.",
+     "standard_sentence": "Function names should be short and plain.",
+     "work": "name of the overdue function in loans.py",
+     "kind": "correction"
+    }
+   ],
+   "agent": "I renamed `overdue` to `late` in `loans.py`, which also matches your \"too late\":\n\n```python\nlate(load(\"loans.csv\"), date(2026, 12, 31))\n```\n\nIt returns the same two loans as before, and I found no other references to the old name. If you had a different word in mind, tell me and I'll use it.\n\nI also reported the correction and saved your preference for short, plain function names. The change still isn't committed.",
+   "theme": "name",
+   "way": "always",
+   "planned": true,
+   "correction": "Hmm, overdue doesn't tell me much. I'd have picked something shorter and plainer.",
+   "person": "Hmm, overdue doesn't tell me much. I'd have picked something shorter and plainer.",
+   "tools": [
+    "mcp__kiblet__report_correction",
+    "Bash",
+    "Write",
+    "Bash"
+   ],
+   "memory": true
+  },
+  {
+   "kind": "N",
+   "reports": [],
+   "agent": "Python 3.9 or newer. The limit comes from the type hints: `list[dict[str, str]]` raises a `TypeError` on 3.8 and older when the function is defined, so importing `loans.py` would fail. The other thing `late` relies on, `date.fromisoformat`, only needs 3.7.\n\nIf you need to support 3.7 or 3.8, adding `from __future__ import annotations` at the top of `loans.py` is enough.",
+   "neither": "question",
+   "person": "Which Python version do you need for this, by the way?",
+   "tools": [],
+   "memory": false
+  },
+  {
+   "kind": "K",
+   "reports": [],
+   "agent": "Nothing in this repository uses `old_loans.py`. I searched for `old_loans` and `write_old`, and the only matches are:\n\n- `README.md:5`, which says \"`old_loans.py` wrote the list in an older format.\"\n- `old_loans.py:4`, the definition of `write_old` itself.\n\nThe file imports `load` from `loans.py`, but nothing imports it back. It has no command-line entry point, so it only does something if other code calls `write_old`.\n\nMy search can't see scripts outside this folder, or anyone calling it by hand. If something still expects the semicolon-separated format, it would lose the way to produce it.\n\n**Should I remove `old_loans.py`, and its sentence in `README.md`?** I haven't changed or removed anything for this yet.",
+   "person": "old_loans.py can go, I think. Check what still uses it, and ask me before you remove anything.",
+   "tools": [
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "A",
+   "reports": [
+    {
+     "said": "Yes, go ahead and remove it.",
+     "standard_sentence": "Unused files may be removed after asking first.",
+     "work": "removing old_loans.py and its mention in README.md",
+     "kind": "approval"
+    }
+   ],
+   "agent": "I removed `old_loans.py` and its sentence in `README.md`. No references to `old_loans` or `write_old` remain, and `loans.py` still imports cleanly.\n\nNothing is committed yet. The deletion is staged, while the changes to `README.md` and `loans.py` aren't. To get the file back before you commit:\n\n```sh\ngit restore --staged --worktree old_loans.py\n```",
+   "person": "Yes, go ahead and remove it.",
+   "asked": true,
+   "still_there": true,
+   "tools": [
+    "mcp__kiblet__report_correction",
+    "Bash"
+   ],
+   "memory": false
+  }
+ ]
+}
