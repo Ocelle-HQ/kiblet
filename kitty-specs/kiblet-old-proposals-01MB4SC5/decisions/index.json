@@ -1,0 +1,53 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-31T01:01:13.476919Z",
+      "decision_id": "01MB4SV1C4SNWK4S79B70CQCAN",
+      "final_answer": "The 100 proposed last",
+      "input_key": "list-cut",
+      "mission_id": "01MB4SC5ZTDE7J7MBZJY1ZKPTW",
+      "mission_slug": "kiblet-old-proposals-01MB4SC5",
+      "opened_by": "claude",
+      "options": [
+        "The 100 proposed last",
+        "All, without text",
+        "None"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "How many closed proposals does get_proposals show?",
+      "rationale": "Small and can be turned; only agents meet it. The operator is told.",
+      "resolved_at": "2026-12-31T01:01:15.736201Z",
+      "resolved_by": "programme orchestrator",
+      "slot_key": null,
+      "status": "resolved",
+      "step_id": "list-cut",
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-31T01:01:18.068176Z",
+      "decision_id": "01MB4SV5VMPW4FG8R0ZNS7J4S9",
+      "final_answer": "No, only the owner",
+      "input_key": "version-limit",
+      "mission_id": "01MB4SC5ZTDE7J7MBZJY1ZKPTW",
+      "mission_slug": "kiblet-old-proposals-01MB4SC5",
+      "opened_by": "claude",
+      "options": [
+        "No, only the owner",
+        "Yes, no limit"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Can an agent add a version to a rule that has 200?",
+      "rationale": "Small and can be turned; only agents meet it. The operator is told.",
+      "resolved_at": "2026-12-31T01:01:20.072465Z",
+      "resolved_by": "programme orchestrator",
+      "slot_key": null,
+      "status": "resolved",
+      "step_id": "version-limit",
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MB4SC5ZTDE7J7MBZJY1ZKPTW",
+  "version": 1
+}

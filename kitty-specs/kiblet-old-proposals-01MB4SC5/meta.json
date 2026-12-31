@@ -1,0 +1,33 @@
+{
+  "accept_commit": "6ccc191952a68f314e23334a5700834fe9c42966",
+  "acceptance_history": [
+    {
+      "accept_commit": "6ccc191952a68f314e23334a5700834fe9c42966",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-31T05:14:50.786178+00:00",
+      "accepted_by": "orchestrator",
+      "accepted_from_commit": "3499b5a2b90003e7c3331a10b77e33f1491e1007"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-31T05:14:50.786178+00:00",
+  "accepted_by": "orchestrator",
+  "accepted_from_commit": "3499b5a2b90003e7c3331a10b77e33f1491e1007",
+  "coordination_branch": "kitty/mission-kiblet-old-proposals-01MB4SC5",
+  "created_at": "2026-12-31T00:53:07.315120+00:00",
+  "flattened": false,
+  "friendly_name": "Kiblet old proposals: what nobody needs any more costs nothing",
+  "mission_id": "01MB4SC5ZTDE7J7MBZJY1ZKPTW",
+  "mission_number": null,
+  "mission_slug": "kiblet-old-proposals-01MB4SC5",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Kiblet keeps every proposal, also one that was rejected or has ended, and reads it at each call. From now on such a proposal stays in the history for the owner, but no call reads it or counts it unless its answer needs it. A repeated proposal still gets the same answer.",
+  "purpose_tldr": "Rejected and ended proposals no longer slow Kiblet down or fill a project.",
+  "slug": "kiblet-old-proposals-01MB4SC5",
+  "status_phase": "1",
+  "target_branch": "feat/kiblet-old-proposals",
+  "topology": "coord",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-31T01:23:16.913277+00:00"
+}
