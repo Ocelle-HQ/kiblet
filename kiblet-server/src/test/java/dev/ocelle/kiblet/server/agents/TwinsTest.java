@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Identity;
+import dev.ocelle.kiblet.core.Limit;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.OwnProposal;
 import dev.ocelle.kiblet.core.OwnProposals;
@@ -31,6 +32,7 @@ import dev.ocelle.kiblet.core.RequestState;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.SourceView;
 import dev.ocelle.kiblet.core.State;
+import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.source.EntryId;
@@ -44,8 +46,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -94,6 +99,140 @@ class TwinsTest {
 
     static Stream<Pair> pairs() {
         return Stream.concat(Stream.of(false, true).flatMap(TwinsTest::alwaysHidden), hiddenInPublic());
+    }
+
+    // issue 28, criteria 4 and 5: what is hidden has the words of the question
+
+    private static final List<String> WORDS_OF_OTHERS = List.of("walnoot", "vlinder", "trompet", "kapstok");
+
+    /** One that has more of the words than all others, and enough to make a rare word a common one. */
+    private static List<String> better(String name) {
+        return Stream.concat(Stream.of("vlinder trompet kapstok zeilboot walnoot " + name),
+                IntStream.range(0, 11).mapToObj(number -> Twins.FILLER + "walnoot vlinder " + name + number)).toList();
+    }
+
+    /**
+     * Several hidden things in one story, as each story takes long.
+     *
+     * @param names a word in the text of each, so that a leak of that one alone can be planted
+     * @param ofShop how many of them are a hidden yes to a proposal of the shop
+     */
+    record Alike(Pair pair, List<String> names, int ofShop) {
+
+        @Override
+        public String toString() {
+            return pair.toString();
+        }
+    }
+
+    static Stream<Alike> alike() {
+        var withoutPermission = new Pair("without permission, with the same words", true,
+                amongRules(s -> withoutPermission(s, true)), amongRules(s -> withoutPermission(s, false)), STORED);
+        return Stream.of(ofOthers(false), ofOthers(true), new Alike(withoutPermission,
+                List.of("before", "never", "gone", "yes", "withdrawn", "newer", "older"), 4));
+    }
+
+    /** Between rules that the shop gets, so that the order of storing counts too. */
+    private static Consumer<Server> amongRules(Consumer<Server> story) {
+        return server -> {
+            Twins.ALIKE_ONE.forEach(text -> server.release(rule(text, FOR_ALL)));
+            story.accept(server);
+            Twins.ALIKE_TWO.forEach(text -> server.release(rule(text, FOR_ALL)));
+        };
+    }
+
+    private static Alike ofOthers(boolean isPublic) {
+        return new Alike(new Pair("of another project, with the same words", isPublic, amongRules(s -> {
+            better("theirs").forEach(text ->
+                    s.secretly.yes(s.secretly.proposeRule(rule(text, FOR_OTHER)).version()));
+            better("proposed").forEach(text ->
+                    s.other.proposeRule(rule(text, FOR_ALL), WORDS_OF_OTHERS, NO_LIMIT));
+            givenByOthers(s, WORDS_OF_OTHERS);
+        }), amongRules(s -> givenByOthers(s, List.of())), WAITS), List.of("theirs", "proposed", "given"), 0);
+    }
+
+    private static final Limit NO_LIMIT = (_, _) -> { };
+
+    /** The shop gets this rule, but not its search words. */
+    private static void givenByOthers(Server server, List<String> searchWords) {
+        var own = server.otherSeen.proposeRule(rule("perzik lantaarn given", FOR_ALL), searchWords, NO_LIMIT).own();
+        server.release(new Proposal(own.rule(), own.version(), own.number()));
+    }
+
+    /** @param isHere otherwise the same without what is hidden */
+    private static void withoutPermission(Server server, boolean isHere) {
+        server.owner.setPublic(SHOP, false);
+        if (isHere) {
+            better("before").forEach(text ->
+                    server.shopBefore.proposeRule(rule(text, FOR_SHOP), WORDS_OF_OTHERS, NO_LIMIT));
+        }
+        server.owner.setPublic(SHOP, true);
+
+        if (isHere) {
+            better("never").forEach(text ->
+                    server.secretly.yes(server.secretly.proposeRule(rule(text, FOR_ALL)).version()));
+        }
+        // The shop knows that there was a rule, so only its words are hidden.
+        server.owner.withdraw(server.release(rule(isHere ? better("gone").getFirst() : "Nothing of that.", FOR_ALL))
+                .version());
+
+        var yes = ofShop(server, "yes");
+        var withdrawn = ofShop(server, "withdrawn");
+        var newer = ofShop(server, "newer");
+        var older = ofShop(server, "older");
+        if (isHere) {
+            Stream.of(yes, withdrawn, newer, older).forEach(own -> server.secretly.yes(own.version()));
+            server.secretly.withdraw(withdrawn.version());
+            server.secretly.yes(server.secretly.proposeVersion(newer.rule(),
+                    rule(better("newest").getFirst(), FOR_SHOP)).version());
+        }
+        // The first has the words, and the newest has not.
+        var second = server.release(server.owner.proposeVersion(older.rule(), rule("In force.", FOR_SHOP)));
+        server.shop.proposeVersion(older.rule(), rule("Nothing of that.", FOR_SHOP));
+        server.owner.withdraw(second.version());
+    }
+
+    private static Proposal ofShop(Server server, String name) {
+        return server.shop.proposeRule(rule("kapstok zeilboot " + name, FOR_SHOP));
+    }
+
+    @ParameterizedTest
+    @MethodSource("alike")
+    void whatLooksAlikeTellsNothingHidden(Alike alike) {
+        var leaking = new AtomicReference<>("");
+        var twins = alike.pair().twins((server, tool, sent, told) -> leaking.get().isEmpty()
+                || !tool.equals("propose_rule") ? told : told + foundByTheOwner(server, sent, leaking.get()));
+
+        assertTheSameInBothLists(twins, alike.ofShop());
+        twins.lookAlike("at first");
+        twins.assertTheSame(alike.pair().ownAgain());
+
+        for (var name : alike.names()) {
+            leaking.set(name);
+            // The name itself would find the rule on both.
+            var look = "again " + alike.names().indexOf(name);
+            assertThrows(Twins.Difference.class, () -> twins.lookAlike(look), name);
+        }
+    }
+
+    /** What the owner finds by the text of a proposal, with the state of each version. Only rules with this name. */
+    private static String foundByTheOwner(Server server, Map<String, Object> sent, String name) {
+        return "\n" + server.owner.search((String) sent.get("text"), 0, 100).stream()
+                .map(rule -> server.owner.rule(rule.id()).versions())
+                .filter(versions -> versions.stream().anyMatch(one -> one.content().text().endsWith(" " + name)))
+                .map(versions -> versions.stream().map(Version::state).toList()).toList();
+    }
+
+    private static final Pattern LINE = Pattern.compile("(?m)^Rule (\\S+) version \\d+ .*$");
+
+    /** A line shows what the list of proposals shows for the rule. */
+    private static void assertTheSameInBothLists(Twins twins, int ofShop) {
+        var alike = twins.same(Twins.ALIKE, "propose_rule", Map.of("text", "kapstok zeilboot", "reason", "Because."));
+        var list = twins.lookAtProposals();
+        var own = LINE.matcher(alike).results().map(MatchResult::group).filter(line -> !line.contains("approved"))
+                .toList();
+        assertEquals(ofShop, own.size(), alike);
+        own.forEach(line -> assertTrue(list.contains(line), line + "\n" + list));
     }
 
     private static Stream<Pair> alwaysHidden(boolean isPublic) {

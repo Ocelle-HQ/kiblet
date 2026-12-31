@@ -43,7 +43,7 @@ GET /owner/versions/c7617e4e-4d44-4125-947b-fac227988181
        "source":"docs/style.md, line 12","links":[],
        "proposedBy":{"name":"Example agent (8ca9bec5-9b11-4693-922b-39a481a55167)","agent":true},
        "proposedAt":"2026-12-30T06:55:02.015Z","answer":null,"publicApproval":null,
-       "hiddenCharacters":[]},
+       "hiddenCharacters":[],"searchWords":[],"searchWordsHiddenCharacters":false},
      "inForce":null,"differs":[],"ends":[],"others":[]}
 ```
 
@@ -90,7 +90,8 @@ A no is `PUT /owner/versions/{version}/rejection`; it needs no proof and cannot 
    - a single unusual space, and a line end in `source` or in a path: agents see these fields as they are, so what follows a line end there can look like a rule of its own
    - right-to-left letters, which can change the order of what stands beside them: also keep the text direction of each field apart from the others
    - words that mix scripts, such as an English word with a Cyrillic letter, and private-use or unassigned characters
-6. **That the project is public** (`project.public`, `appliesToPublicProject`), or, before a yes for public projects, the preview (below).
+6. **`searchWords`**, all of them, and apart from the rule. An agent sent these words so that you find the rule by them. They are no part of the rule, and no agent gets them. But an agent can write anything there. `searchWordsHiddenCharacters` is `true` if one has characters that a screen normally does not show: warn, as at 5.
+7. **That the project is public** (`project.public`, `appliesToPublicProject`), or, before a yes for public projects, the preview (below).
 
 ## Show text as text
 
@@ -116,6 +117,21 @@ Here an agent had proposed version 2 while the owner wrote. It did not stop the 
 ```
 
 One version, all its texts together, has at most 40,000 characters (UTF-16 units). More is 422 `proposal-too-long` with `limit`. In a text of a rule Kiblet refuses (`bad-character`) control characters but tab and line end, U+2028, U+2029, U+FFF9 to U+FFFB, half of a surrogate pair, the hieroglyph controls and the noncharacters named above, and default ignorable characters but U+200C, U+200D, U+FE0E and U+FE0F. It also refuses more than two of these four in a row, also with white space or blank signs between them. An unknown field in this request or in a yes to a version is 400, and nothing is stored. A yes does not check the kinds again.
+
+A version that the owner writes has no search words. Those of older versions still find the rule.
+
+## Find a rule
+
+`GET /owner/search?words=…` finds rules by words, in every state: by the text, the reason and the search words of every version that a rule ever had. One word is enough, and the best hit comes first. `lijst` also finds `lijsten`, and `geimporteerde` finds `geïmporteerde`. A word of three letters or less finds only itself, except in scripts without spaces. Send at most 500 characters. In `words`, send a `+` as `%2B`, because a bare one is a space: `C%2B%2B` asks for `C++`.
+
+```text
+GET /owner/search?words=zone
+
+200 {"items":[{"rule":"c3036c00-93e3-4436-be0f-7a213970ce96",
+     "versions":[{"id":"457fbc97-c393-4cb4-9a8f-17a5244f0a75","number":3,"state":"in-force",…}]}],"next":null}
+```
+
+Each hit is one rule with the versions that wait or are in force, or else the newest one. **Show the `state` of each**: a rejected or withdrawn rule is found too. The word can stand in an older version, so it need not be in what you show. If rules change while the owner goes from page to page, a rule can come twice or be missing: then start again.
 
 ## Overtaken, and other refusals
 

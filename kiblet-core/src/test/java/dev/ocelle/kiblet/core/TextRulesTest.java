@@ -9,6 +9,7 @@ import static dev.ocelle.kiblet.core.Reason.Field.PATHS;
 import static dev.ocelle.kiblet.core.Reason.Field.PLACE;
 import static dev.ocelle.kiblet.core.Reason.Field.PROJECT_NAME;
 import static dev.ocelle.kiblet.core.Reason.Field.REASON;
+import static dev.ocelle.kiblet.core.Reason.Field.SEARCH_WORDS;
 import static dev.ocelle.kiblet.core.Reason.Field.REFUTATION;
 import static dev.ocelle.kiblet.core.Reason.Field.SIDE_EFFECTS;
 import static dev.ocelle.kiblet.core.Reason.Field.SOURCE;
@@ -28,6 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -362,6 +364,48 @@ class TextRulesTest {
         assertEquals(new Reason.BadPath("/"), refusal(content("a", "b", kinds(51), Set.of("/"), replacing(51))));
         assertEquals(new Reason.TooMany(KINDS, 50),
                 refusal(content("a", "b", kinds(51), Set.of(), replacing(51))));
+    }
+
+    @Test
+    void cutsSearchWordsAndCountsEachOnce() {
+        assertEquals(List.of("kaas", "Kaas", "kaas en melk"), searchWords("a", " kaas\t", "Kaas", "kaas",
+                "\nkaas en melk", "kaas "));
+        assertEquals(List.of(), searchWords("a"));
+        var fortyTwice = Stream.of(names(40), names(40)).flatMap(List::stream).toArray(String[]::new);
+        assertEquals(names(40), searchWords("a", fortyTwice));
+        assertEquals(new Reason.TooMany(SEARCH_WORDS, 40), wordsRefusal(names(41).toArray(String[]::new)));
+    }
+
+    @Test
+    void aSearchWordHasAtMostSixtyCodePointsAndOnlyWhatARuleMayHave() {
+        var longest = "\uD83D\uDE00".repeat(60);
+        assertEquals(List.of(longest), searchWords("a", " " + longest + " "));
+        assertEquals(new Reason.TooLong(SEARCH_WORDS, 60), wordsRefusal("a", longest + "b"));
+        assertEquals(new Reason.BadCharacter(SEARCH_WORDS, 2, 0x200B), wordsRefusal("a", "b\u200B"));
+        assertEquals(new Reason.BadCharacter(SEARCH_WORDS, 1, 0xD83D), wordsRefusal("\uD83D"));
+        for (var blank : List.of("", " \n", "\u00A0", "\u200D")) {
+            assertEquals(new Reason.Blank(SEARCH_WORDS), wordsRefusal("a", blank));
+        }
+    }
+
+    /** They come after the links, and count for none of the characters of a proposal. */
+    @Test
+    void checksSearchWordsAfterTheLinksAndBeforeTheSize() {
+        assertEquals(new Reason.TooMany(LINKS, 50), refusal(() ->
+                TextRules.check(content("a", "b", Set.of(), Set.of(), replacing(51)), List.of(" "))));
+        var full = sized(9_990, 9_990, 9_990, 9_980, 40, 10);
+        assertDoesNotThrow(() -> TextRules.check(full, names(40)));
+        var tooLong = sized(9_990, 9_990, 9_990, 9_980, 40, 11);
+        assertEquals(new Reason.ProposalTooLong(40_000), refusal(() -> TextRules.check(tooLong, names(40))));
+        assertEquals(new Reason.Blank(SEARCH_WORDS), refusal(() -> TextRules.check(tooLong, List.of(" "))));
+    }
+
+    private static List<String> searchWords(String text, String... words) {
+        return TextRules.check(content(text), List.of(words));
+    }
+
+    private static Reason wordsRefusal(String... words) {
+        return refusal(() -> TextRules.check(content("a"), List.of(words)));
     }
 
     @Test

@@ -130,6 +130,16 @@ This list shows only the beginning of each proposal, in lines with `> `, also of
 
 If an agent sends the same proposal again, Kiblet stores nothing and tells it the state of the first, also when the list no longer shows it.
 
+**Search words** (`search_words`) help the owner find a rule by words that are not in its text. The agent sends them beside a proposal, about ten in Dutch and ten in English. They are no part of the rule: no agent ever gets them, and the same proposal with other search words is still the same proposal, so nothing is stored. They cannot be added later: only a new version with other content brings new ones. They also help where Kiblet does not find a plural by itself: `lijst` and `lijsten` find each other, but `boom` and `bomen` do not, because the word changes inside.
+
+**After a proposal, the answer can name rules that may look alike**, at most ten. They are rules that the project gets and proposals of its own, in every state, that share words with the new one.
+
+- It is only advice. The proposal is stored all the same, and nothing changes in what `get_rules` gives.
+- Kiblet compares words, not what they mean. So a rule in the list can also say the opposite. The agent has to read both.
+- Kiblet asks with the text of the new proposal and its search words, not with its reason. For a proposal that is sent again it asks with the text alone.
+- It looks in the text and the reason of those rules and proposals, and in the search words that this project sent itself. The search words of other projects do not count.
+- Kiblet names nothing that this project may not see. If nothing looks alike, the answer has no such list.
+
 **A proposal can still hide something.** Kiblet refuses more than two invisible characters in a row, so a long hidden message in one place does not get through. But up to two can stay behind each visible character, and many of them together can carry a message that you do not see and an agent can read. Kiblet tells the app of the owner which parts of a proposal have such characters, so that it can warn you. Take care with a proposal that comes from a source you do not trust.
 
 ## Exceptions
@@ -158,6 +168,7 @@ Know this:
 - The work has at most 200 characters, the place and what is wrong at most 500 each, the reason, the side effects and the refutation at most 2,000 each.
 - One key can store 200 proposals in 24 hours, and 5 new versions of one rule. A restart of Kiblet forgets the count. [Running Kiblet](operating.md#many-agents-at-once) says what a wrong clock does.
 - A proposal has at most 40,000 characters in all, and its text and its reason at most 10,000 each.
+- A proposal has at most 40 search words, each with at most 60 characters. They do not count in the 40,000, nor in the room of the project.
 - The proposals of one project that wait have at most 5,000,000 characters together. That is 125 of the longest, or many thousand short ones. Then Kiblet stores no more for this project, and trying again does not help. An answer makes room, a yes or a no, and so does the end of a proposal. Approved, rejected and ended ones do not count. A newer version of a rule ends the one that waits, but there must be room for both. The owner has no such limit.
 - One exception: in a public project, a yes that does not allow the rule in public makes no room while the proposal still looks waiting.
 - An agent cannot add a version to a rule that has 200. All versions count, whoever wrote them and whatever became of them. Only the owner can add one. Kiblet does not tell the owner about this: you see it at the number of the newest version in the list of the versions of the rule (`GET /owner/rules/{rule}/versions`).

@@ -243,7 +243,12 @@ class KibletTest {
                     row(field, "new version by the owner",
                             (desks, rule) -> desks.owner.proposeVersion(rule, content)));
         });
+        var sent = List.of("a", hidden);
         return Stream.concat(calls, Stream.of(
+                row(Field.SEARCH_WORDS, "new rule by the project", (desks, rule) ->
+                        desks.apple.proposeRule(content("a", IN_APPLE), sent, (_, _) -> { })),
+                row(Field.SEARCH_WORDS, "new version by the project", (desks, rule) ->
+                        desks.apple.proposeVersion(rule, content("a", IN_APPLE), sent, (_, _) -> { })),
                 row(Field.PROJECT_NAME, "project made",
                         (desks, rule) -> desks.owner.makeProject(new ProjectId("cherry"), hidden, Set.of())),
                 row(Field.PROJECT_NAME, "project changed",

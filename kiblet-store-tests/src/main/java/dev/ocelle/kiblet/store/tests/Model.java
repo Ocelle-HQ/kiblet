@@ -55,16 +55,18 @@ final class Model {
         final int number;
         final Content content;
         final Entry proposed;
+        final List<String> searchWords;
         State state = State.WAITING;
         Answer answer;
         PublicPermission permission;
 
-        Known(RuleId rule, VersionId id, int number, Content content, Entry proposed) {
+        Known(RuleId rule, VersionId id, int number, Content content, Entry proposed, List<String> searchWords) {
             this.rule = rule;
             this.id = id;
             this.number = number;
             this.content = content;
             this.proposed = proposed;
+            this.searchWords = searchWords;
         }
 
         boolean inForce() {
@@ -93,7 +95,7 @@ final class Model {
 
         Version version() {
             return new Version(id, number, content, proposed.by(), proposed.at(), proposed.project(), state,
-                    Optional.ofNullable(answer), Optional.ofNullable(permission));
+                    Optional.ofNullable(answer), Optional.ofNullable(permission), searchWords);
         }
     }
 
@@ -311,7 +313,7 @@ final class Model {
         var content = step.content();
         if (step.asker().isPresent()) {
             var asker = step.asker().get();
-            asker(asker, step.by(), content);
+            asker(asker, step.by(), content, step.searchWords());
             refuseIf(!content.reach().equals(new Reach.AllProjects()) && !isFor(asker, content),
                     new Reason.ReachNotAllowed());
             var repeated = repeated(asker, Optional.empty(), content);
@@ -324,7 +326,7 @@ final class Model {
             TextRules.check(content);
         }
         checkForEveryone(content, _ -> false);
-        return add(new RuleId(ids.get()), step.by(), step.asker(), content, clock, ids);
+        return add(new RuleId(ids.get()), step.by(), step.asker(), content, step.searchWords(), clock, ids);
     }
 
     private Object proposeVersion(Step.ProposeVersion step, InstantSource clock, Supplier<UUID> ids) {
@@ -332,7 +334,7 @@ final class Model {
         var rule = step.rule();
         if (step.asker().isPresent()) {
             var asker = step.asker().get();
-            asker(asker, step.by(), content);
+            asker(asker, step.by(), content, step.searchWords());
             refuseIf(!isFor(asker, content), new Reason.ReachNotAllowed());
             var repeated = repeated(asker, Optional.of(rule), content);
             if (repeated.isPresent()) {
@@ -352,24 +354,26 @@ final class Model {
         }
         refuseIf(content.links().stream().anyMatch(link -> names(link, rule)), new Reason.OwnRule());
         checkForEveryone(content, replaces -> isKept(step.asker(), rule, replaces.version()));
-        return add(rule, step.by(), step.asker(), content, clock, ids);
+        return add(rule, step.by(), step.asker(), content, step.searchWords(), clock, ids);
     }
 
     private Object add(RuleId rule, Identity by, Optional<ProjectId> asker, Content content,
-            InstantSource clock, Supplier<UUID> ids) {
+            List<String> sent, InstantSource clock, Supplier<UUID> ids) {
         var id = new VersionId(ids.get());
         var number = of(rule).size() + 1;
         var outdated = outdate(rule);
-        var entry = new Entry(now(clock), by, asker, new Act.Proposed(rule, id, number, content, outdated));
+        var words = sent.stream().map(String::strip).distinct().toList();
+        var entry = new Entry(now(clock), by, asker, new Act.Proposed(rule, id, number, content, outdated, words));
         history.add(entry);
-        var added = new Known(rule, id, number, content, entry);
+        var added = new Known(rule, id, number, content, entry, words);
         versions.add(added);
         return asker.isPresent() ? asSeen(asker.get(), added, true) : new Proposal(rule, id, number);
     }
 
-    private void asker(ProjectId asker, Identity by, Content content) {
+    private void asker(ProjectId asker, Identity by, Content content, List<String> searchWords) {
         TextRules.check(by);
         TextRules.check(content);
+        refuseIf(searchWords.stream().anyMatch(String::isBlank), new Reason.Blank(Reason.Field.SEARCH_WORDS));
         refuseUnknown(asker);
     }
 
@@ -585,7 +589,7 @@ final class Model {
                 new Reason.NeedsSeparateYes());
 
         var written = add(step.rule().orElseGet(() -> new RuleId(ids.get())), step.by(), Optional.empty(), content,
-                clock, () -> step.id().value());
+                List.of(), clock, () -> step.id().value());
         answer(new Step.AnswerVersion(step.by(), step.id(), true), clock);
         if (step.shownPublic()) {
             allowInPublic(new Step.AllowInPublic(step.by(), step.id()), clock);

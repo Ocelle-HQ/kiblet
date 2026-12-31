@@ -45,17 +45,23 @@ class OldProposalsTest {
     // What a call reads
 
     private static final Set<String> ABOUT_RULES =
-            Set.of("rules", "approved", "waiting", "settled", "closedLike", "rule", "version");
+            Set.of("rules", "approved", "waiting", "settled", "closedLike", "rule", "version", "alike");
 
     /** What the desk of the project asks about rules, whether the call is refused or not. */
     private List<String> asked(Consumer<ProjectDesk> call) {
+        return asked(call, new RuleId(UUID.randomUUID()));
+    }
+
+    /** @param next what a rule gets that the call makes */
+    private List<String> asked(Consumer<ProjectDesk> call, RuleId next) {
         var asked = new ArrayList<String>();
         var watched = WatchedStore.of(store, (question, arguments) -> {
             if (ABOUT_RULES.contains(question)) {
                 asked.add(question + Arrays.toString(arguments));
             }
         });
-        var desk = desk(watched);
+        var ids = Stream.concat(Stream.of(next.value()), Stream.generate(UUID::randomUUID)).iterator();
+        var desk = new Kiblet(watched, () -> NOW, ids::next).forProject(APPLE, ROBOT);
         try {
             call.accept(desk);
         } catch (Refused refused) {
@@ -93,16 +99,24 @@ class OldProposalsTest {
         assertAsks(Set.of(approved, waiting, "settled[102]"), asked(ProjectDesk::proposals));
 
         var like = "closedLike[" + X.digest() + "]";
-        assertAsks(Set.of(approved, waiting, like), asked(desk -> desk.proposeRule(X)));
+        // Only a proposal that is not refused asks what may look alike, a repeat too.
+        var rule = new RuleId(new UUID(0, 77));
+        assertAsks(Set.of(approved, waiting, like, alike("x", rule)), asked(desk -> desk.proposeRule(X), rule));
+        assertAsks(Set.of(approved, waiting, like, alike("x", rule)), asked(desk -> desk.proposeRule(X)));
         var linked = content("linked", IN_APPLE, against(given), new Link.Contradicts(NO_RULE), whole(own),
                 part(given));
         assertAsks(Set.of(approved, waiting, "closedLike[" + linked.digest() + "]", "rule[" + NO_RULE + "]",
                 "version[" + own.version() + "]", "version[" + given.version() + "]", "UnknownRule"),
                 asked(desk -> desk.proposeRule(linked)));
-        assertAsks(Set.of(approved, waiting, "rule[" + given.rule() + "]", "version[" + own.version() + "]"),
+        assertAsks(Set.of(approved, waiting, "rule[" + given.rule() + "]", "version[" + own.version() + "]",
+                alike("next", given.rule())),
                 asked(desk -> desk.proposeVersion(given.rule(), content("next", IN_APPLE, whole(own)))));
         assertAsks(Set.of(approved, waiting, "rule[" + theirs.rule() + "]", "UnknownRule"),
                 asked(desk -> desk.proposeVersion(theirs.rule(), X)));
+    }
+
+    private static String alike(String question, RuleId without) {
+        return "alike[" + question + ", " + without + ", 10]";
     }
 
     /** In any order, and each question once. */
@@ -123,7 +137,7 @@ class OldProposalsTest {
         }));
 
         assertEquals(closed.version(), confused.proposeRule(Y).version());
-        assertTrue(confused.proposeRule(X, (_, _) -> { }).stored());
+        assertTrue(confused.proposeRule(X, List.of(), (_, _) -> { }).own().stored());
     }
 
     // Repeats of what is not loaded for any other call
@@ -131,7 +145,7 @@ class OldProposalsTest {
     /** issue 18, criterion 2: one that waits, else one that was rejected, else one that has ended. */
     @Test
     void aRepeatOfAClosedProposalNamesTheSameOneAsBefore() {
-        var ended = apple.proposeRule(X, (_, _) -> { });
+        var ended = apple.proposeRule(X, List.of(), (_, _) -> { }).own();
         apple.proposeVersion(ended.rule(), Y);
         assertRepeat(ended, ProposalState.ENDED);
 
@@ -145,12 +159,13 @@ class OldProposalsTest {
     }
 
     private OwnProposal secondVersion(String first, Content second) {
-        return apple.proposeVersion(apple.proposeRule(content(first, IN_APPLE)).rule(), second, (_, _) -> { });
+        return apple.proposeVersion(apple.proposeRule(content(first, IN_APPLE)).rule(), second, List.of(),
+                (_, _) -> { }).own();
     }
 
     private void assertRepeat(OwnProposal first, ProposalState state) {
         var before = owner.history();
-        var again = apple.proposeRule(content(" x\r\n", IN_APPLE), (_, _) -> { });
+        var again = apple.proposeRule(content(" x\r\n", IN_APPLE), List.of(), (_, _) -> { }).own();
         assertEquals(new OwnProposal(first.rule(), first.version(), first.number(), X, state, false), again);
         assertEquals(before, owner.history());
     }
@@ -237,7 +252,7 @@ class OldProposalsTest {
 
     private List<OwnProposal> rejected(int count) {
         var all = IntStream.range(lastText, lastText += count).mapToObj(number ->
-                apple.proposeRule(content("rejected " + number, IN_APPLE), (_, _) -> { })).toList();
+                apple.proposeRule(content("rejected " + number, IN_APPLE), List.of(), (_, _) -> { }).own()).toList();
         owner.no(all.stream().map(OwnProposal::version).toList());
         return all;
     }
@@ -282,9 +297,10 @@ class OldProposalsTest {
     void waitingAndApprovedOnesAreAlwaysListedAndDoNotCount() {
         var kept = new ArrayList<OwnProposal>();
         for (var time = 0; time < 2; time++) {
-            kept.add(apple.proposeRule(content("waits " + time, IN_APPLE), (_, _) -> { }));
+            kept.add(apple.proposeRule(content("waits " + time, IN_APPLE), List.of(), (_, _) -> { }).own());
             for (var number = 0; number < 3; number++) {
-                kept.add(apple.proposeRule(content("approved " + time + number, IN_APPLE), (_, _) -> { }));
+                kept.add(apple.proposeRule(content("approved " + time + number, IN_APPLE), List.of(),
+                        (_, _) -> { }).own());
                 owner.yes(kept.getLast().version());
             }
             if (time == 0) {

@@ -75,7 +75,7 @@ class ApprovingAppTest extends WithRecords {
     }
 
     /** What a tool says to an agent of this project, over MCP. */
-    private String asAgent(String project, String tool, Map<String, String> arguments) throws IOException {
+    private String asAgent(String project, String tool, Map<String, ?> arguments) throws IOException {
         var request = Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/call",
                 "params", Map.of("name", tool, "arguments", arguments));
         var answer = sendWith(JsonMapper.shared().writeValueAsString(request), "POST /agents/" + project + "/mcp", JSON,
@@ -144,6 +144,57 @@ class ApprovingAppTest extends WithRecords {
         var rejected = done("rejectVersions", "", Map.of("versions",
                 List.of(id(proposed(project, "No tabs.")), id(proposed(project, "No semicolons.")), saved)));
         assertEquals(List.of("true", "true", "false"), each(rejected, "rejected"));
+    }
+
+    private List<String> found(String words) throws IOException {
+        return done("searchRules", "?words=" + encoded(words), null).get("items").valueStream()
+                .map(hit -> hit.get("rule").asString()).toList();
+    }
+
+    /** issue 28, criteria 1 and 2. */
+    @Test
+    void itFindsARuleByWordsThatAreNotInItsText() throws Exception {
+        signsIn();
+        var project = newProject();
+        asAgent(project, "propose_rule", Map.of("text", "Houd de melk koud.", "reason", "Anders bederft zij.",
+                "search_words", List.of("botervloot", "butterdish")));
+        asAgent(project, "propose_rule", Map.of("text", "Veeg de schuurdeuren.", "reason", "Zij zijn stoffig."));
+        var proposed = done("listProposals", "?project=" + project, null);
+        var first = items(proposed).stream().filter(item -> !item.get("searchWords").isEmpty()).findFirst()
+                .orElseThrow();
+        assertEquals("[\"botervloot\",\"butterdish\"]", first.get("searchWords").toString());
+        var second = items(proposed).stream().filter(item -> item.get("searchWords").isEmpty()).findFirst()
+                .orElseThrow();
+
+        for (var words : List.of("botervloot", "Butterdish")) {
+            assertEquals(List.of(first.get("rule").asString()), found(words), words);
+        }
+        assertEquals(List.of(second.get("rule").asString()), found("schuurdeur"));
+    }
+
+    /** issue 28, criterion 7: each goes in by the tool and by the address, as a text and as search words. */
+    @Test
+    void anyTextCanBeSearchedFor() throws Exception {
+        signsIn();
+        var project = newProject();
+        for (var text : List.of("C++", "don't", "foo:bar", "-x", "\"", "\"open", "*", "^a", "NEAR(", "AND", "a OR",
+                "(a", "{a} : b", "not", "no niet geen", "de het een", "%", "'; DROP TABLE version; --", "o_kaas",
+                "\u6f22\u5b57\u691c\u7d22", "\u043a\u043b\u044e\u0447", "\u00e9\u00e9n", "e\u0301\u0301",
+                "\ud83e\uddc0", "!?", "x".repeat(60))) {
+            var said = asAgent(project, "propose_rule", Map.of("text", text, "reason", "Because.", "search_words",
+                    List.of(text)));
+            assertTrue(said.startsWith("Proposed as rule "), text + " " + said);
+            var hits = found(text);
+            var hasAWord = !List.of("\"", "*", "%", "!?", "\ud83e\uddc0").contains(text);
+            assertEquals(hasAWord, !hits.isEmpty(), text);
+        }
+        var longest = "kaasmarkt \"* ".repeat(800).strip();
+        assertTrue(asAgent(project, "propose_rule", Map.of("text", longest.substring(0, 9_999), "reason", "Because."))
+                .startsWith("Proposed as rule "));
+        assertEquals(1, found("kaasmarkt").size());
+        for (var empty : List.of("", "   ", "\u0000", "\ud83e\uddc0")) {
+            assertEquals(List.of(), found(empty));
+        }
     }
 
     @Test

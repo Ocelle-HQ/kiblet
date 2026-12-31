@@ -19,7 +19,10 @@ sealed interface Step {
     /** The reply of a change that returns nothing. */
     String DONE = "done";
 
-    /** A project's proposal is made with a limit, because only that reply says whether it was stored. */
+    /**
+     * A project's proposal is made with a limit, because only that reply says whether it was stored and what may look
+     * alike.
+     */
     Limit NO_LIMIT = (_, _) -> { };
 
     /** Makes the call. A refusal is thrown. */
@@ -49,20 +52,24 @@ sealed interface Step {
         }
     }
 
-    record ProposeRule(Identity by, Optional<ProjectId> asker, Content content) implements Step {
+    /** Only a project sends search words. */
+    record ProposeRule(Identity by, Optional<ProjectId> asker, Content content, List<String> searchWords)
+            implements Step {
         @Override
         public Object perform(Kiblet kiblet) {
             return asker.isPresent()
-                    ? kiblet.forProject(asker.get(), by).proposeRule(content, NO_LIMIT)
+                    ? kiblet.forProject(asker.get(), by).proposeRule(content, searchWords, NO_LIMIT)
                     : kiblet.forOwner(by).proposeRule(content);
         }
     }
 
-    record ProposeVersion(Identity by, Optional<ProjectId> asker, RuleId rule, Content content) implements Step {
+    /** As {@link ProposeRule}. */
+    record ProposeVersion(Identity by, Optional<ProjectId> asker, RuleId rule, Content content,
+            List<String> searchWords) implements Step {
         @Override
         public Object perform(Kiblet kiblet) {
             return asker.isPresent()
-                    ? kiblet.forProject(asker.get(), by).proposeVersion(rule, content, NO_LIMIT)
+                    ? kiblet.forProject(asker.get(), by).proposeVersion(rule, content, searchWords, NO_LIMIT)
                     : kiblet.forOwner(by).proposeVersion(rule, content);
         }
     }

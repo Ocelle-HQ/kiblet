@@ -55,7 +55,8 @@ class ProposalAddressesTest extends WithRules {
                 "links":[{"kind":"replaces","rule":null,"version":"%s","part":"the order"},
                 {"kind":"contradicts","rule":"%s","version":null,"part":null}],
                 "proposedBy":{"name":"Example agent","agent":true},"proposedAt":"%s",
-                "answer":null,"publicApproval":null,"hiddenCharacters":[]}
+                "answer":null,"publicApproval":null,"hiddenCharacters":[],
+                "searchWords":[],"searchWordsHiddenCharacters":false}
                 """.formatted(proposal.version().value(), proposal.rule().value(), project.value(),
                 old.version().value(), other.rule().value(),
                 desk().look(proposal.version()).version().at())), item);

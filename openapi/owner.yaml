@@ -78,7 +78,8 @@ info:
     that Unicode gives no meaning, unusual spaces in a row, and more than two spaces or tabs at the end of a line or of
     the text. Show this before a yes. Some scripts, such as Persian, need such characters and are named too. An emoji does
     not count, except the flags of England, Scotland and Wales. Ordinary spaces and tabs inside a line do not count
-    either, so an app should make long rows of them visible.
+    either, so an app should make long rows of them visible. For the search words of a version,
+    `searchWordsHiddenCharacters` says whether there are any.
 
     **shownPublic.** `true` says: the owner was shown that this rule is for one project and that this project is
     public. Send it only if that was on the screen; Kiblet cannot check it. Then the yes also approves the version
@@ -710,6 +711,36 @@ paths:
               examples:
                 unknown-rule:
                   value: {"type": "about:blank", "title": "Not Found", "status": 404, "code": "unknown-rule"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/search:
+    get:
+      operationId: searchRules
+      summary: Find rules by words
+      description: |
+        Finds rules in every state by the words of their text and reason and by their search words, those of older
+        versions too. One word is enough. Capitals and accents play no part. A word of four letters or more also finds
+        longer ones that begin with it. A shorter one finds only itself, except in scripts without spaces. No sign has a
+        meaning. The best hit comes first: more of the words, and words that fewer rules have. Needs a sign-in.
+
+        The pages follow each other by the place in this order. If rules change between two pages, a rule can come twice
+        or not at all: begin again with the first page to be sure.
+      parameters:
+        - name: words
+          in: query
+          description: "At most 500 characters (code points), else it is 400. Left out or without a word: an empty page."
+          schema: {type: string}
+          example: "melk koud"
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of rules.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FoundPage"}
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
         "500": {$ref: "#/components/responses/Failed"}
         "503": {$ref: "#/components/responses/StorageFailed"}
   /owner/versions/{version}:
@@ -1698,8 +1729,20 @@ components:
         and can come back in another order than they were sent; `links` keep theirs.
       type: object
       required: [id, rule, number, state, text, reason, priority, allProjects, project, appliesToPublicProject, kinds,
-        paths, source, links, proposedBy, proposedAt, answer, publicApproval, hiddenCharacters]
+        paths, source, links, proposedBy, proposedAt, answer, publicApproval, hiddenCharacters, searchWords,
+        searchWordsHiddenCharacters]
       properties:
+        searchWords:
+          type: array
+          items: {type: string}
+          description: |
+            Words that the agent sent, so that the rule is found by them. They are no part of the rule, and no agent gets
+            them. Show them before a yes.
+          example: [toetsen, testing]
+        searchWordsHiddenCharacters:
+          type: boolean
+          description: Whether a search word has characters that a screen normally does not show. Show this before a yes.
+          example: false
         hiddenCharacters:
           type: array
           items: {type: string, enum: [text, reason, source, part, paths]}
@@ -1905,6 +1948,22 @@ components:
       required: [items, next]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/Version"}}
+        next: {type: [string, "null"], description: "For `after`; `null` on the last page.", example: null}
+    Found:
+      description: A rule that a search found.
+      type: object
+      required: [rule, versions]
+      properties:
+        rule: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000001}
+        versions:
+          type: array
+          items: {$ref: "#/components/schemas/Version"}
+          description: The versions that wait or are in force, newest first. If there is none, the newest one alone.
+    FoundPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Found"}}
         next: {type: [string, "null"], description: "For `after`; `null` on the last page.", example: null}
     AgentRule:
       description: |

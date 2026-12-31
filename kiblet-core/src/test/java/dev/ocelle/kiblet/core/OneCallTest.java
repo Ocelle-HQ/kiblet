@@ -152,8 +152,8 @@ class OneCallTest {
         assertCalls("0 asks, 1 changes", () -> apple.proposeVersion(own, content("h", IN_APPLE)));
         Limit none = (_, _) -> { };
         for (var again = 0; again < 2; again++) {
-            assertCalls("0 asks, 1 changes", () -> apple.proposeRule(content("i", IN_APPLE), none));
-            assertCalls("0 asks, 1 changes", () -> apple.proposeVersion(own, content("j", IN_APPLE), none));
+            assertCalls("0 asks, 1 changes", () -> apple.proposeRule(content("i", IN_APPLE), List.of(), none));
+            assertCalls("0 asks, 1 changes", () -> apple.proposeVersion(own, content("j", IN_APPLE), List.of(), none));
         }
     }
 

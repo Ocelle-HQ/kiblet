@@ -109,6 +109,11 @@
           "type": "array",
           "items": {"type": "string"},
           "description": "Identifiers of rules that it contradicts."
+        },
+        "search_words": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "About ten words in Dutch and ten in English by which people may look for it, also ones not in the text."
         }
       },
       "additionalProperties": false,

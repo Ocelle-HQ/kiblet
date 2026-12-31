@@ -18,11 +18,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,9 @@ class OtherProjectTest extends RealPort {
     /** Those that store something last, so that the lists do not change meanwhile. */
     private static final List<Tools.Tool> TOOLS = Tools.all(Instant::now).stream()
             .sorted(Comparator.comparing(Tools.Tool::changes)).toList();
+    private static final Pattern RULE = Pattern.compile("Rule ([0-9a-f-]{36}) version");
+    /** Also as it stands in JSON. */
+    private static final Pattern MORE = Pattern.compile("and more=\\\\?\"([^\"\\\\]*)");
     private static final String MADE_UP = "11111111-2222-4333-8444-555555555555";
 
     private final JsonMapper json = new JsonMapper();
@@ -130,7 +135,7 @@ class OtherProjectTest extends RealPort {
                 }
             }
         }
-        assertEquals(identifiers.size() * 28, asked);
+        assertEquals(identifiers.size() * 29, asked);
     }
 
     /** The answer without the value that was sent, and without the names of what was stored now. */
@@ -141,8 +146,35 @@ class OtherProjectTest extends RealPort {
         if (sent.containsKey("text") && !argument.name().equals("text")) {
             sent.put("text", argument.name() + " " + identifier);
         }
-        return agent.ask(tool.name(), sent).replace(identifier, "SENT")
+        return withoutOwnAlike(agent, agent.ask(tool.name(), sent)).replace(identifier, "SENT")
                 .replaceFirst("Proposed as rule [0-9a-f-]{36} version 1 \\([0-9a-f-]{36}\\)", "Proposed as NEW");
+    }
+
+    /**
+     * What may look alike grows with each proposal of this test. So it is left out, after a look that each rule in it
+     * is one that the project proposed itself.
+     */
+    private static String withoutOwnAlike(Agent agent, String answer) throws Exception {
+        var parts = answer.split("(\\\\n|\n){2}" + Twins.ALIKE, 2);
+        if (parts.length == 1) {
+            return answer;
+        }
+        var own = new HashSet<String>();
+        for (Map<String, Object> next = Map.of(); next != null; ) {
+            var part = agent.ask("get_proposals", next);
+            own.addAll(rulesIn(part));
+            var more = MORE.matcher(part);
+            next = more.find() ? Map.of("more", more.group(1)) : null;
+        }
+        assertTrue(own.containsAll(rulesIn(parts[1])), () -> "a rule that this project did not propose: " + answer);
+        // The end of the JSON, if it is one.
+        var end = parts[1].lastIndexOf("\"}]");
+        return end < 0 ? parts[0] : parts[0] + parts[1].substring(end);
+    }
+
+    /** Those of the lines of Kiblet, not those that a text names: this test sends identifiers as texts. */
+    private static List<String> rulesIn(String answer) {
+        return RULE.matcher(answer).results().map(found -> found.group(1)).toList();
     }
 
     private static Stream<String> identifiersOf(Proposal proposal) {
