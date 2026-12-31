@@ -13,7 +13,7 @@ import java.util.Set;
 public sealed interface Reason {
 
     enum Field {
-        TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, PROJECT_NAME, IDENTITY_NAME,
+        TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, SEARCH_WORDS, PROJECT_NAME, IDENTITY_NAME,
         WORK, PLACE, WRONG, SIDE_EFFECTS, REFUTATION
     }
 
