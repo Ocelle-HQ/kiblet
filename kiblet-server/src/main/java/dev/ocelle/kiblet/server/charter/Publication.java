@@ -95,7 +95,17 @@ final class Publication {
         }
     }
 
-    private record Packed(String version, byte[] archive) {}
+    /** No record, because nobody compares archives. */
+    private static final class Packed {
+
+        private final String version;
+        private final byte[] archive;
+
+        Packed(String version, byte[] archive) {
+            this.version = version;
+            this.archive = archive;
+        }
+    }
 
     /** @param answer to an upload of this version */
     private record Sent(String version, Answer answer) {}
@@ -273,7 +283,7 @@ final class Publication {
             // Until its end is seen. An older mark stays: it fits this pack, or a 404 hides the pack that it names.
             mark = mark.or(() -> Optional.of(new Mark(old)));
             hasWritten = true;
-            return new Sent(packed.version(), calls.put(PACKS + name, "application/gzip", packed.archive(), old));
+            return new Sent(packed.version, calls.put(PACKS + name, "application/gzip", packed.archive, old));
         }
 
         /** @return the version that is stored now, or empty if the number was used before */
