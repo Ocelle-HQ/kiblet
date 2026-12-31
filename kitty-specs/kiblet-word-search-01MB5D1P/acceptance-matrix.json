@@ -1,0 +1,239 @@
+{
+  "mission_slug": "kiblet-word-search-01MB5D1P",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pending",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Send search words",
+      "proof_type": "automated_test",
+      "evidence": "TextRulesTest.cutsSearchWordsAndCountsEachOnce; ProposalToolsTest.searchWordsThatAreRefusedAreNamed; ToolListTest.theToolsAreThoseOfTheReviewedList",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "No part of the rule",
+      "proof_type": "automated_test",
+      "evidence": "OwnProposalsTest.searchWordsAreNoPartOfTheRuleSoOtherOnesStoreNothing, searchWordsTakeNoRoom; ProposalToolsTest.otherSearchWordsMakeNoOtherProposal, theSearchWordsStandInNoAnswer",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Shown to the owner",
+      "proof_type": "automated_test",
+      "evidence": "VersionAddressesTest.theSearchWordsAreThereWithTheirHiddenCharacters; StoreContract.searchWordsComeBackAsGivenWithEveryVersion",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Owner's search",
+      "proof_type": "automated_test",
+      "evidence": "SearchAddressesTest; SearchTest.aRuleInEachStateIsFoundAndSaysItsState; ApprovingAppTest.itFindsARuleByWordsThatAreNotInItsText",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "May look alike",
+      "proof_type": "automated_test",
+      "evidence": "AlikeTest; RankingTest.alikeNeedsTwoWords, alikeNeedsAThirdOfTheBestScore",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "What makes a hit for a project",
+      "proof_type": "automated_test",
+      "evidence": "StoreContract.whatOnlyASourceOrALinkSaysFindsNothing, whatIsHiddenChangesNothingInTheList",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Follows each change",
+      "proof_type": "automated_test",
+      "evidence": "StoreContract.whatIsFoundFollowsEachAct, eachTimeInPublicStartsAfreshAlsoForTheSearch",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Words",
+      "proof_type": "automated_test",
+      "evidence": "QuestionTest.findsAnotherFormOfAWord, doesNotFindWhatItDoesNotPromise; WordsTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Any question",
+      "proof_type": "automated_test",
+      "evidence": "QuestionTest; ApprovingAppTest.anyTextCanBeSearchedFor; AlikeTest for the search words before the text",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "A copy",
+      "proof_type": "automated_test",
+      "evidence": "SearchIndexTest; SearchIndexCrashTest; ProposalsCrashTest.aKillLeavesTheOldStateOrTheNewOneAndTheSameActCanBeDoneAgain",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Upgrade",
+      "proof_type": "automated_test",
+      "evidence": "UpgradeTest.theRulesAreFoundByTheirWords, aBackupOfAnUpgradedDatabaseCanBeRestoredAndSearched; SearchIndexCrashTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Storage port",
+      "proof_type": "automated_test",
+      "evidence": "StoreContract; BrokenStoresTest; MemoryStoreTest of the example",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Guides",
+      "proof_type": "manual",
+      "evidence": "Read against the code in the review before the pull request; checkOpenApiChanges",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-001",
+      "description": "Speed of agents",
+      "proof_type": "manual",
+      "evidence": "kitty-specs/kiblet-word-search-01MB5D1P/tasks/WP04-numbers.md",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-002",
+      "description": "Speed of the owner",
+      "proof_type": "manual",
+      "evidence": "kitty-specs/kiblet-word-search-01MB5D1P/tasks/WP04-numbers.md",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-003",
+      "description": "Upgrade",
+      "proof_type": "manual",
+      "evidence": "kitty-specs/kiblet-word-search-01MB5D1P/tasks/WP04-numbers.md",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-004",
+      "description": "Short tools",
+      "proof_type": "automated_test",
+      "evidence": "ToolListTest.theToolsAndTheTextAtConnectingAreShort; tools.json grew by 178 characters",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-005",
+      "description": "CI",
+      "proof_type": "manual",
+      "evidence": "Measured when the pull request runs in CI",
+      "pass_fail": "pending",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "C-001",
+      "description": "Projects apart",
+      "proof_type": "automated_test",
+      "evidence": "TwinsTest.whatLooksAlikeTellsNothingHidden; AlikeTest.nothingHiddenChangesTheListOrItsOrder; ProjectQuestionTest.theRulesOfOthersAreNotReadForWhatMayLookAlike; SearchIndexTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "C-002",
+      "description": "Only what a person approved counts",
+      "proof_type": "automated_test",
+      "evidence": "AlikeTest.whatTheProjectGetsAndWhatItProposedIsListed",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "C-003",
+      "description": "The history stays",
+      "proof_type": "automated_test",
+      "evidence": "HistoryGuardTest.aNormalTableUnderANameOfTheIndexIsNoticed",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "C-004",
+      "description": "Existing users",
+      "proof_type": "automated_test",
+      "evidence": "checkOpenApiChanges; ProposalToolsTest (calls without search_words); UpgradeTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "C-005",
+      "description": "Small",
+      "proof_type": "manual",
+      "evidence": "Reading of the whole diff",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}
