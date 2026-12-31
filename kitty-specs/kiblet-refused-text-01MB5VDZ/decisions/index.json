@@ -1,0 +1,53 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-31T10:48:51.062259Z",
+      "decision_id": "01MB5VF0KP4QXP837AHHAGXTDB",
+      "final_answer": "The words of only the decisions that count, and a few words on why the other parts are missing. Decided by the orchestrator of the programme, as the consequence of BD-1; the operator is told and may turn it.",
+      "input_key": "one-refused-decision",
+      "mission_id": "01MB5VDZX2DMGWWJZ5MM8ZT9N0",
+      "mission_slug": "kiblet-refused-text-01MB5VDZ",
+      "opened_by": "cli",
+      "options": [
+        "the words of only the decisions that count (recommended)",
+        "the whole file without the words of the refused decision",
+        "no words, only which decisions count"
+      ],
+      "origin_flow": "specify",
+      "other_answer": true,
+      "question": "What do agents get of a record when the owner said no to one decision of it and others still count?",
+      "rationale": null,
+      "resolved_at": "2026-12-31T10:51:02.493089Z",
+      "resolved_by": null,
+      "slot_key": "specify.one-decision",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-31T10:55:11.239192Z",
+      "decision_id": "01MB5VTKW76KHY6VEC4TRFV12W",
+      "final_answer": "The whole text, as for every record that counts. When Kiblet asks does not change in this mission. The guide and the pull request name it as a known limit. Decided by the orchestrator of the programme, who takes the other answer to the operator as an issue of its own.",
+      "input_key": "refused-text-counts-again",
+      "mission_id": "01MB5VDZX2DMGWWJZ5MM8ZT9N0",
+      "mission_slug": "kiblet-refused-text-01MB5VDZ",
+      "opened_by": "cli",
+      "options": [
+        "the whole text, as for every record that counts; a known limit, named in the guide (recommended)",
+        "Kiblet asks again whenever a refused record would count"
+      ],
+      "origin_flow": "specify",
+      "other_answer": true,
+      "question": "What do agents get when a refused text counts again by the files alone, because what was unclear was repaired?",
+      "rationale": null,
+      "resolved_at": "2026-12-31T10:55:12.921972Z",
+      "resolved_by": null,
+      "slot_key": "specify.counts-again",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MB5VDZX2DMGWWJZ5MM8ZT9N0",
+  "version": 1
+}
