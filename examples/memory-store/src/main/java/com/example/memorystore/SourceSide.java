@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: EUPL-1.2
 package com.example.memorystore;
 
+import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.Noticed;
+import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.SourceChanges;
 import dev.ocelle.kiblet.core.store.SourceState;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * What one reading of a source sees and adds, during one call.
@@ -22,8 +28,28 @@ record SourceSide(Memory.Data data, SourceKey reader) implements SourceChanges {
     }
 
     @Override
+    public Map<Integer, EntryId> leftOutRecords() {
+        var newest = new HashMap<Integer, EntryId>();
+        var refused = new HashSet<Integer>();
+        data.siblings(reader).forEach(line -> {
+            var number = line.entry().number();
+            newest.put(number, line.entry().id());
+            if (line.answer().filter(yes -> !yes).isPresent()) {
+                refused.add(number);
+            }
+        });
+        newest.keySet().retainAll(refused);
+        return newest;
+    }
+
+    @Override
+    public void past(int number, Consumer<Past> each) {
+        data.siblings(reader).filter(line -> line.entry().number() == number).forEach(each);
+    }
+
+    @Override
     public void noticed(Instant at, Noticed entry) {
-        data.sources().put(reader, data.records(reader).with(at, entry, Optional.empty()));
+        data.add(reader, at, entry, Optional.empty());
     }
 
     @Override

@@ -135,7 +135,7 @@ For a package of your own, change the folders, the `package` line of every copie
 
 ### The store
 
-`Store` is Kiblet's storage port: the interface between Kiblet and whatever keeps the data. Its history is a list of entries. A call to `ask` reads through a view, and a call to `change` reads and adds entries. Beside the history it keeps what Kiblet has noticed in the records of its sources ([`Records`](../examples/memory-store/src/main/java/com/example/memorystore/Records.java) in the example): a `change` with the key of a source reads and adds only that, and the owner and the projects add answers and marks. It also keeps the requests for an exception with their answers and withdrawals, and the drift reports ([`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) in the example). A view for the owner shows everything, a view for a project only what that project may see. The store does not check who may do what; Kiblet does that.
+`Store` is Kiblet's storage port: the interface between Kiblet and whatever keeps the data. Its history is a list of entries. A call to `ask` reads through a view, and a call to `change` reads and adds entries. Beside the history it keeps what Kiblet has noticed in the records of its sources ([`Records`](../examples/memory-store/src/main/java/com/example/memorystore/Records.java) in the example): a `change` with the key of a source adds only that. It reads that source, and of the past of records also the sources with the same project setting. The owner and the projects add answers and marks. It also keeps the requests for an exception with their answers and withdrawals, and the drift reports ([`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) in the example). A view for the owner shows everything, a view for a project only what that project may see. The store does not check who may do what; Kiblet does that.
 
 The comments of `Store` and of the views and records that it names are the contract. An editor that loads your build shows them, from the source jars in the kit. Without one:
 
@@ -255,7 +255,11 @@ What the port promises, and who checks it:
 | `settled` gives the proposals that were stored last, the last one first. `closedLike` gives a rejected proposal before one that has ended. | shared tests |
 | Each question of the owner about some of the rules gives the part that its comment in `OwnerView` names. | shared tests |
 | A project that becomes public starts afresh: what it proposed before does not count as its own while it is public. The order of the entries decides, not their time. | shared tests |
-| A reading sees and stores only what is kept about its own source. Sources whose keys differ in any part share nothing. | shared tests |
+| A reading stores only what is kept about its own source, and `known()` gives only that. Sources whose keys differ in any part share nothing there. | shared tests |
+| `leftOutRecords` gives the numbers that ever got a no in the sources with the same project setting as the reader, also after a later yes, each with the identifier of the last entry added for it there. | shared tests |
+| `past` gives every entry of these sources about one number, one after the other in the order added, each with its source and its answer. | shared tests |
+| Neither gives anything of a source with another project setting. A source for all projects and a source of a project never see each other's. Both see what this call has added. | shared tests |
+| `leftOutRecords` reads no text of an entry, `past` does not hold all entries at once, and neither passes a row of a source with another project setting. | **you** |
 | Of each record the owner and a reading see the last entry added, the last one with a report, every answer it ever got and the marks of that report; of each source the last state. | shared tests |
 | They also see the time of the entry with the report, and the time at which the question of the last entry was first asked. | shared tests |
 | A project sees the last report of each record of its own sources and of those for all projects. A report is dealt with if this project or the owner marked it; no other project's mark shows. | shared tests |
@@ -368,6 +372,13 @@ For rules, a question no longer gives all of them but the part that is needed. T
 So that agents get no text that the owner said no to, the port has one more method. An adapter without it does not build, and an old build of it starts, but `waiting_records` fails. The health address does not show that: the agent gets an error, and the log names the method. Add it:
 
 - `ProjectView.refusedRecords`: the records that ever got a no, by source
+
+So that Kiblet can ask again about a text that the owner said no to, a reading asks about the past, and the port has two more methods. An adapter without them does not build. An old build of it starts, but every reading of a source fails. Add them:
+
+- `SourceChanges.leftOutRecords`: the records that ever got a no, in the sources with the same project setting
+- `SourceChanges.past`: every entry of these sources about one record, in the order added
+
+The record `Past` is new. A store needs the order of the entries over all sources. The example keeps one list of them for that ([`Memory`](../examples/memory-store/src/main/java/com/example/memorystore/Memory.java)), and [`SourceSide`](../examples/memory-store/src/main/java/com/example/memorystore/SourceSide.java) shows the two methods.
 
 The comments of all these methods say what they must do. In the example, [`ProjectSide`](../examples/memory-store/src/main/java/com/example/memorystore/ProjectSide.java) and [`OwnerSide`](../examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java) show one way for the rules, and [`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) for the exceptions. Then run [the shared tests](#the-shared-tests), with `ExceptionsContract` among them.
 

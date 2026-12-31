@@ -26,6 +26,7 @@ import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
 import dev.ocelle.kiblet.core.store.OwnerView;
+import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.SourceChanges;
@@ -45,6 +46,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
@@ -55,6 +58,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /** Stores with one mistake each: a memory store with as little changed as possible. */
@@ -94,6 +98,148 @@ final class BrokenStores {
 
     static Supplier<Store> mixesTwoSources() {
         return wrapped(MixesTwoSources::new);
+    }
+
+    static Supplier<Store> givesOnlyTheOwnPast() {
+        return reading((reader, changes) -> new SourceWrapper(changes) {
+            @Override
+            public Map<Integer, EntryId> leftOutRecords() {
+                return leftOut(changes, number -> own(reader, pastOf(changes, number)), BrokenStores::hasNo);
+            }
+
+            @Override
+            public void past(int number, Consumer<Past> each) {
+                own(reader, pastOf(changes, number)).forEach(each);
+            }
+        });
+    }
+
+    static Supplier<Store> forgetsALeftOutRecordAfterAYes() {
+        return leftingOut(past -> hasNo(past) && past.stream().noneMatch(one -> one.answer().orElse(false)));
+    }
+
+    static Supplier<Store> leavesARecordOutAfterAYes() {
+        return leftingOut(past -> past.stream().anyMatch(one -> one.answer().isPresent()));
+    }
+
+    static Supplier<Store> leavesARecordOutForAQuestion() {
+        return leftingOut(past -> past.stream().anyMatch(one -> one.entry().question().isPresent()));
+    }
+
+    static Supplier<Store> givesTheFirstEntryAsTheValue() {
+        return valuing((reader, past) -> past.getFirst().entry().id());
+    }
+
+    static Supplier<Store> givesTheNoAsTheValue() {
+        return valuing((reader, past) -> past.reversed().stream()
+                .filter(one -> one.answer().filter(yes -> !yes).isPresent()).findFirst().orElseThrow().entry().id());
+    }
+
+    static Supplier<Store> givesTheLastOfItsOwnSourceAsTheValue() {
+        return valuing((reader, past) -> own(reader, past).reversed().stream().findFirst()
+                .orElse(past.getLast()).entry().id());
+    }
+
+    static Supplier<Store> givesANewValueAtEveryCall() {
+        return valuing((reader, past) -> new EntryId(UUID.randomUUID()));
+    }
+
+    static Supplier<Store> givesOnlyTheLastOfEachSource() {
+        return pasting((reader, past) -> past.stream()
+                .filter(one -> past.reversed().stream().filter(other -> other.source().equals(one.source()))
+                        .findFirst().orElseThrow().equals(one))
+                .toList());
+    }
+
+    static Supplier<Store> givesThePastSourceBySource() {
+        return pasting((reader, past) -> past.stream()
+                .sorted(Comparator.comparing(one -> one.source().name())).toList());
+    }
+
+    static Supplier<Store> ordersThePastByIdentifier() {
+        return pasting((reader, past) -> past.stream()
+                .sorted(Comparator.comparing(one -> one.entry().id().value())).toList());
+    }
+
+    static Supplier<Store> givesThePastWithoutTheAnswers() {
+        return pasting((reader, past) -> past.stream()
+                .map(one -> new Past(one.source(), one.entry(), Optional.empty())).toList());
+    }
+
+    static Supplier<Store> givesThePastAsThatOfTheReader() {
+        return pasting((reader, past) -> past.stream()
+                .map(one -> new Past(reader, one.entry(), one.answer())).toList());
+    }
+
+    static Supplier<Store> givesThePastOfAllNumbers() {
+        return reading((reader, changes) -> new SourceWrapper(changes) {
+            @Override
+            public void past(int number, Consumer<Past> each) {
+                NUMBERS.forEach(any -> changes.past(any, each));
+            }
+        });
+    }
+
+    static Supplier<Store> givesAPastToANumberWithoutOne() {
+        return pasting((reader, past) -> past.isEmpty()
+                ? List.of(new Past(reader, new Noticed(new EntryId(new UUID(5, 1)), 1, "docs/none.md", "rev", "", "",
+                        Optional.empty(), Optional.empty()), Optional.empty())) : past);
+    }
+
+    /** What the reading added is not there: both answers are taken before the function runs. */
+    static Supplier<Store> hidesFromAReadingWhatItAddedToThePast() {
+        return reading((reader, changes) -> {
+            var leftOut = changes.leftOutRecords();
+            var past = NUMBERS.stream().collect(Collectors.toMap(Function.identity(),
+                    number -> pastOf(changes, number)));
+            return new SourceWrapper(changes) {
+                @Override
+                public Map<Integer, EntryId> leftOutRecords() {
+                    return leftOut;
+                }
+
+                @Override
+                public void past(int number, Consumer<Past> each) {
+                    past.get(number).forEach(each);
+                }
+            };
+        });
+    }
+
+    static Supplier<Store> wrapsWhatTheConsumerOfThePastThrows() {
+        return reading((reader, changes) -> new SourceWrapper(changes) {
+            @Override
+            public void past(int number, Consumer<Past> each) {
+                try {
+                    changes.past(number, each);
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalStateException("the database failed", e);
+                }
+            }
+        });
+    }
+
+    static Supplier<Store> givesTheLeftOutRecordsOfAllProjects() {
+        return wrapped(store -> new LeaksTheOtherSettings(store, reader -> true, true, false));
+    }
+
+    static Supplier<Store> givesThePastOfAllProjects() {
+        return wrapped(store -> new LeaksTheOtherSettings(store, reader -> true, false, true));
+    }
+
+    /** An empty project is "for all projects", and not the same as every project. */
+    static Supplier<Store> takesASourceForAllForASiblingOfEveryProject() {
+        return wrapped(store -> new LeaksTheOtherSettings(store, Optional::isEmpty, true, true));
+    }
+
+    /** The records are right; the value of one that a source for all has too is taken from there. */
+    static Supplier<Store> takesTheValueFromASourceForAll() {
+        return wrapped(store -> new LeaksTheOtherSettings(store, Optional::isEmpty, false, false) {
+            @Override
+            EntryId value(EntryId right, List<Past> other) {
+                return other.isEmpty() ? right : other.getLast().entry().id();
+            }
+        });
     }
 
     static Supplier<Store> forgetsAMark() {
@@ -581,6 +727,172 @@ final class BrokenStores {
         @Override
         public void close() {
             store.close();
+        }
+    }
+
+    /** The numbers of records that the shared tests use. */
+    private static final List<Integer> NUMBERS = IntStream.rangeClosed(1, 9).boxed().toList();
+
+    private interface ReadingMistake {
+        SourceChanges apply(SourceKey reader, SourceChanges changes);
+    }
+
+    private static Supplier<Store> reading(ReadingMistake mistake) {
+        return wrapped(store -> new Wrapper(store) {
+            @Override
+            public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+                return store.change(reader, changes -> change.apply(mistake.apply(reader, changes)));
+            }
+        });
+    }
+
+    /** {@code mistake} gets the reader and the right past of a record. */
+    private static Supplier<Store> pasting(BiFunction<SourceKey, List<Past>, List<Past>> mistake) {
+        return reading((reader, changes) -> new SourceWrapper(changes) {
+            @Override
+            public void past(int number, Consumer<Past> each) {
+                mistake.apply(reader, pastOf(changes, number)).forEach(each);
+            }
+        });
+    }
+
+    /** Leaves out the records whose past {@code wanted} takes. */
+    private static Supplier<Store> leftingOut(Predicate<List<Past>> wanted) {
+        return reading((reader, changes) -> new SourceWrapper(changes) {
+            @Override
+            public Map<Integer, EntryId> leftOutRecords() {
+                return leftOut(changes, number -> pastOf(changes, number), wanted);
+            }
+        });
+    }
+
+    /** The right records, each with the value that {@code mistake} takes from its past. */
+    private static Supplier<Store> valuing(BiFunction<SourceKey, List<Past>, EntryId> mistake) {
+        return reading((reader, changes) -> new SourceWrapper(changes) {
+            @Override
+            public Map<Integer, EntryId> leftOutRecords() {
+                return changes.leftOutRecords().keySet().stream().collect(Collectors.toMap(Function.identity(),
+                        number -> mistake.apply(reader, pastOf(changes, number))));
+            }
+        });
+    }
+
+    private static Map<Integer, EntryId> leftOut(SourceChanges changes, Function<Integer, List<Past>> past,
+            Predicate<List<Past>> wanted) {
+        var left = new HashMap<Integer, EntryId>();
+        NUMBERS.forEach(number -> {
+            var ofRecord = past.apply(number);
+            if (!ofRecord.isEmpty() && wanted.test(ofRecord)) {
+                left.put(number, ofRecord.getLast().entry().id());
+            }
+        });
+        return left;
+    }
+
+    private static List<Past> pastOf(SourceChanges changes, int number) {
+        var past = new ArrayList<Past>();
+        changes.past(number, past::add);
+        return past;
+    }
+
+    private static List<Past> own(SourceKey reader, List<Past> past) {
+        return past.stream().filter(one -> one.source().equals(reader)).toList();
+    }
+
+    private static boolean hasNo(List<Past> past) {
+        return past.stream().anyMatch(one -> one.answer().filter(yes -> !yes).isPresent());
+    }
+
+    /** Adds to a reading what a source of another project setting has, as far as it has read before. */
+    private static class LeaksTheOtherSettings extends Wrapper {
+
+        private final Map<Optional<ProjectId>, SourceKey> seen = new ConcurrentHashMap<>();
+        private final Predicate<Optional<ProjectId>> other;
+        private final boolean leftOut;
+        private final boolean past;
+
+        /** {@code other} says of which settings something is added to a reader of another one. */
+        LeaksTheOtherSettings(Store store, Predicate<Optional<ProjectId>> other, boolean leftOut, boolean past) {
+            super(store);
+            this.other = other;
+            this.leftOut = leftOut;
+            this.past = past;
+        }
+
+        /** The value that a left out record gets, from its right one and what the others have about it. */
+        EntryId value(EntryId right, List<Past> other) {
+            return right;
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            seen.putIfAbsent(reader.project(), reader);
+            var moreLeftOut = new HashMap<Integer, EntryId>();
+            var morePast = new HashMap<Integer, List<Past>>();
+            seen.forEach((project, key) -> {
+                if (!project.equals(reader.project()) && other.test(project)) {
+                    store.change(key, changes -> {
+                        moreLeftOut.putAll(changes.leftOutRecords());
+                        NUMBERS.forEach(number -> morePast.computeIfAbsent(number, any -> new ArrayList<>())
+                                .addAll(pastOf(changes, number)));
+                        return null;
+                    });
+                }
+            });
+            return store.change(reader, changes -> change.apply(new SourceWrapper(changes) {
+                @Override
+                public Map<Integer, EntryId> leftOutRecords() {
+                    var all = new HashMap<>(changes.leftOutRecords());
+                    if (leftOut) {
+                        moreLeftOut.forEach(all::putIfAbsent);
+                    }
+                    all.replaceAll((number, right) -> value(right, morePast.getOrDefault(number, List.of())));
+                    return all;
+                }
+
+                @Override
+                public void past(int number, Consumer<Past> each) {
+                    changes.past(number, each);
+                    if (past) {
+                        morePast.getOrDefault(number, List.of()).forEach(each);
+                    }
+                }
+            }));
+        }
+    }
+
+    /** What a reading sees and adds, passed on. */
+    private static class SourceWrapper implements SourceChanges {
+
+        final SourceChanges changes;
+
+        SourceWrapper(SourceChanges changes) {
+            this.changes = changes;
+        }
+
+        @Override
+        public KnownSource known() {
+            return changes.known();
+        }
+
+        @Override
+        public Map<Integer, EntryId> leftOutRecords() {
+            return changes.leftOutRecords();
+        }
+
+        @Override
+        public void past(int number, Consumer<Past> each) {
+            changes.past(number, each);
+        }
+
+        @Override
+        public void noticed(Instant at, Noticed entry) {
+            changes.noticed(at, entry);
+        }
+
+        @Override
+        public void state(Instant at, SourceState state) {
+            changes.state(at, state);
         }
     }
 
@@ -1262,23 +1574,13 @@ final class BrokenStores {
 
         @Override
         public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
-            return store.change(reader, changes -> change.apply(new SourceChanges() {
+            return store.change(reader, changes -> change.apply(new SourceWrapper(changes) {
                 @Override
                 public KnownSource known() {
                     var known = changes.known();
                     known.records().forEach(
                             record -> shown.put(Map.entry(reader, record.newest().number()), record));
                     return new KnownSource(known.key(), known.state(), List.copyOf(shown.values()));
-                }
-
-                @Override
-                public void noticed(Instant at, Noticed entry) {
-                    changes.noticed(at, entry);
-                }
-
-                @Override
-                public void state(Instant at, SourceState state) {
-                    changes.state(at, state);
                 }
             }));
         }
@@ -1295,7 +1597,7 @@ final class BrokenStores {
 
         @Override
         public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
-            return store.change(reader, changes -> change.apply(new SourceChanges() {
+            return store.change(reader, changes -> change.apply(new SourceWrapper(changes) {
                 @Override
                 public KnownSource known() {
                     var known = changes.known();
@@ -1311,11 +1613,6 @@ final class BrokenStores {
                 public void noticed(Instant at, Noticed entry) {
                     times.put(entry.id(), at);
                     changes.noticed(at, entry);
-                }
-
-                @Override
-                public void state(Instant at, SourceState state) {
-                    changes.state(at, state);
                 }
             }));
         }
@@ -1358,20 +1655,10 @@ final class BrokenStores {
 
         @Override
         public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
-            return store.change(reader, changes -> change.apply(new SourceChanges() {
+            return store.change(reader, changes -> change.apply(new SourceWrapper(changes) {
                 @Override
                 public KnownSource known() {
                     return withoutAnswers(changes.known());
-                }
-
-                @Override
-                public void noticed(Instant at, Noticed entry) {
-                    changes.noticed(at, entry);
-                }
-
-                @Override
-                public void state(Instant at, SourceState state) {
-                    changes.state(at, state);
                 }
             }));
         }
@@ -1480,12 +1767,7 @@ final class BrokenStores {
 
         @Override
         public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
-            return store.change(reader, changes -> change.apply(new SourceChanges() {
-                @Override
-                public KnownSource known() {
-                    return changes.known();
-                }
-
+            return store.change(reader, changes -> change.apply(new SourceWrapper(changes) {
                 @Override
                 public void noticed(Instant at, Noticed entry) {
                     changes.noticed(at, new Noticed(entry.id(), entry.number(), entry.file(), entry.revision(),

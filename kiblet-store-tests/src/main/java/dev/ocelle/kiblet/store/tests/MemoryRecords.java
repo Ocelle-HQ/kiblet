@@ -10,6 +10,7 @@ import dev.ocelle.kiblet.core.store.KnownRecord;
 import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
+import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.SourceState;
 import dev.ocelle.kiblet.core.store.VisibleReport;
 import java.time.Instant;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** What {@link MemoryStore} keeps about sources, in the order stored, and the views of it. */
 final class MemoryRecords {
@@ -107,6 +109,35 @@ final class MemoryRecords {
             }
         }
         return refused;
+    }
+
+    static Map<Integer, EntryId> leftOut(List<Kept> kept, SourceKey reader) {
+        var newest = new HashMap<Integer, EntryId>();
+        var refused = new HashSet<Integer>();
+        for (var entered : siblings(kept, reader)) {
+            var entry = entered.entry();
+            newest.put(entry.number(), entry.id());
+            if (entered.answer().filter(answer -> !answer.yes()).isPresent()) {
+                refused.add(entry.number());
+            }
+        }
+        newest.keySet().retainAll(refused);
+        return newest;
+    }
+
+    static Stream<Past> past(List<Kept> kept, SourceKey reader, int number) {
+        return siblings(kept, reader).stream()
+                .filter(entered -> entered.entry().number() == number)
+                .map(entered -> new Past(entered.source(), entered.entry(), entered.answer().map(Answer::yes)));
+    }
+
+    /** The entries of the sources with the same project setting as the reader. */
+    private static List<Entered> siblings(List<Kept> kept, SourceKey reader) {
+        return kept.stream()
+                .filter(Entered.class::isInstance)
+                .map(Entered.class::cast)
+                .filter(entered -> entered.source().project().equals(reader.project()))
+                .toList();
     }
 
     /** A second mark of the same asker changes nothing. */

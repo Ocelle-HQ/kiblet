@@ -28,6 +28,7 @@ import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
 import dev.ocelle.kiblet.core.store.OwnerView;
+import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.ReportKind;
@@ -37,7 +38,9 @@ import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.core.store.VisibleReport;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -257,6 +260,207 @@ public abstract class SourceRecordsContract {
                         return new VisibleReport(source.key(), entry, entry, false);
                     }).toArray(VisibleReport[]::new));
         }
+    }
+
+    @Test
+    void aLeftOutRecordIsOneThatEverGotANo() {
+        read(FOR_ALL, at(1), asking(1, 1, 1, Optional.of(ReportKind.NEW)));
+        read(FOR_ALL, at(1), asking(2, 2, 2, Optional.empty()));
+        read(FOR_ALL, at(1), asking(3, 3, 3, Optional.empty()));
+        read(FOR_ALL, at(1), asking(4, 4, 4, Optional.empty()));
+        read(FOR_ALL, at(1), entry(5, 5, Optional.of(ReportKind.NEW)));
+        assertEquals(Map.of(), leftOut(FOR_ALL), "an open question leaves no record out");
+
+        answer(FOR_ALL, asking(6, 1, 1, Optional.of(ReportKind.CHANGED)), false);
+        answer(FOR_ALL, asking(7, 2, 2, Optional.empty()), false);
+        answer(FOR_ALL, asking(8, 3, 3, Optional.empty()), true);
+        read(FOR_ALL, at(3), asking(9, 2, 5, Optional.empty()));
+        answer(FOR_ALL, asking(10, 2, 5, Optional.of(ReportKind.CHANGED)), true);
+        read(FOR_ALL, at(5), entry(11, 1, Optional.empty()));
+        reopen();
+
+        assertEquals(Set.of(1, 2), leftOut(FOR_ALL).keySet(),
+                "the left out records are those that ever got a no, also after a later yes");
+    }
+
+    @Test
+    void theValueOfALeftOutRecordIsItsLastEntryInAllSiblings() {
+        var sibling = source("sibling", Optional.empty());
+        read(FOR_ALL, at(9), asking(9, 1, 1, Optional.empty()));
+        answer(FOR_ALL, asking(8, 1, 1, Optional.empty()), false);
+        assertValue(id(8), "the no");
+
+        read(sibling, at(2), entry(7, 1, Optional.empty()));
+        assertValue(id(7), "a later entry of a sibling");
+        read(sibling, at(2), asking(6, 1, 2, Optional.empty()));
+        answer(sibling, asking(5, 1, 2, Optional.empty()), true);
+        assertValue(id(5), "a later yes of a sibling");
+        read(FOR_ALL, at(1), entry(4, 1, Optional.of(ReportKind.CHANGED)));
+        assertValue(id(4), "a later entry of the reader");
+
+        read(FOR_ALL, at(1), entry(3, 2, Optional.of(ReportKind.NEW)));
+        read(OF_APPLE, at(1), entry(2, 1, Optional.of(ReportKind.NEW)));
+        store.change(sibling, changes -> {
+            changes.state(at(10), state("rev 1"));
+            return null;
+        });
+        byOwner(changes -> changes.dealtWith(at(11), id(4)));
+        reopen();
+
+        assertValue(id(4), "what is no entry of a sibling about this record must not change it");
+    }
+
+    private void assertValue(EntryId expected, String message) {
+        assertEquals(Map.of(1, expected), leftOut(FOR_ALL), message);
+    }
+
+    @Test
+    void thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded() {
+        var other = source("sibling", Optional.empty());
+        // A, B, A, B, with times and identifiers that run backwards.
+        var first = asking(9, 1, 1, Optional.of(ReportKind.NEW));
+        var second = asking(8, 1, 2, Optional.empty());
+        var yes = asking(7, 1, 1, Optional.of(ReportKind.CHANGED));
+        var no = asking(6, 1, 2, Optional.empty());
+        var last = entry(5, 1, Optional.empty());
+        read(FOR_ALL, at(9), first);
+        read(other, at(8), second);
+        read(other, at(7), entry(4, 2, Optional.of(ReportKind.NEW)));
+        store.change(new Owner(ALICE), changes -> {
+            changes.answer(at(6), FOR_ALL, yes, true);
+            changes.answer(at(5), other, no, false);
+            return null;
+        });
+        read(FOR_ALL, at(4), last);
+        reopen();
+
+        var expected = List.of(new Past(FOR_ALL, first, Optional.empty()), new Past(other, second, Optional.empty()),
+                new Past(FOR_ALL, yes, Optional.of(true)), new Past(other, no, Optional.of(false)),
+                new Past(FOR_ALL, last, Optional.empty()));
+        for (var reader : List.of(FOR_ALL, other)) {
+            assertEquals(expected, past(reader, 1), "past() of the record differs from what was added");
+            assertEquals(List.of(), past(reader, 3), "a number without entries has no past");
+        }
+    }
+
+    @Test
+    void sourcesOfOneProjectSettingAreSiblings() {
+        var ids = new AtomicInteger();
+        var number = 0;
+        for (var project : List.of(Optional.<ProjectId>empty(), Optional.of(APPLE))) {
+            var siblings = List.of(new SourceKey("n", "a", "b", "f", project),
+                    new SourceKey("other", "a", "b", "f", project), new SourceKey("n", "other", "b", "f", project),
+                    new SourceKey("n", "a", "other", "f", project), new SourceKey("n", "a", "b", "other", project));
+            // A record of its own for each setting, with a no from another source than the reader.
+            var record = ++number;
+            var expected = new ArrayList<Past>();
+            for (var sibling : siblings) {
+                var entry = asking(ids.incrementAndGet(), record, record, Optional.empty());
+                read(sibling, at(1), entry);
+                expected.add(new Past(sibling, entry, Optional.empty()));
+            }
+            var no = asking(ids.incrementAndGet(), record, record, Optional.empty());
+            answer(siblings.getLast(), no, false);
+            expected.add(new Past(siblings.getLast(), no, Optional.of(false)));
+
+            for (var reader : siblings) {
+                assertEquals(Map.of(record, no.id()), leftOut(reader), "a sibling does not see the no");
+                assertEquals(expected, past(reader, record), "a sibling does not see the whole past");
+                assertEquals(1, known(reader).records().size(), "known() is only about the reader's own source");
+            }
+        }
+    }
+
+    @Test
+    void aReadingSeesNothingOfAnotherProjectSetting() {
+        var ids = new AtomicInteger();
+        var sources = List.of(FOR_ALL, OF_APPLE, OF_BANANA);
+        var entries = new HashMap<SourceKey, List<Past>>();
+        var leftOutOf = new HashMap<SourceKey, Map<Integer, EntryId>>();
+        for (var index = 0; index < sources.size(); index++) {
+            var source = sources.get(index);
+            // All have record 1, and each one a record of its own besides.
+            for (var record : List.of(1, index + 2)) {
+                var asked = asking(ids.incrementAndGet(), record, ids.get(), Optional.empty());
+                read(source, at(1), asked);
+                var no = asking(ids.incrementAndGet(), record, ids.get() - 1, Optional.empty());
+                answer(source, no, false);
+                leftOutOf.computeIfAbsent(source, key -> new HashMap<>()).put(record, no.id());
+                if (record == 1) {
+                    entries.put(source, List.of(new Past(source, asked, Optional.empty()),
+                            new Past(source, no, Optional.of(false))));
+                }
+            }
+        }
+
+        // And each one has, without a no, the numbers that only another one left out.
+        var withoutNo = new HashMap<SourceKey, Map<Integer, Past>>();
+        for (var index = 0; index < sources.size(); index++) {
+            var source = sources.get(index);
+            for (var record = 2; record <= 4; record++) {
+                if (record != index + 2) {
+                    var entry = entry(ids.incrementAndGet(), record, Optional.empty());
+                    read(source, at(3), entry);
+                    withoutNo.computeIfAbsent(source, key -> new HashMap<>()).put(record,
+                            new Past(source, entry, Optional.empty()));
+                }
+            }
+        }
+
+        for (var index = 0; index < sources.size(); index++) {
+            var reader = sources.get(index);
+            var left = leftOut(reader);
+            assertEquals(Set.of(1, index + 2), left.keySet(), "leftOutRecords() of another project setting");
+            assertEquals(leftOutOf.get(reader), left, "the value is from another project setting");
+            assertEquals(entries.get(reader), past(reader, 1), "past() of another project setting");
+            for (var record : withoutNo.get(reader).entrySet()) {
+                assertEquals(List.of(record.getValue()), past(reader, record.getKey()),
+                        "past() of another project setting");
+            }
+        }
+        var ofNobody = source("cherry-records", Optional.of(new ProjectId("cherry")));
+        assertEquals(Map.of(), leftOut(ofNobody), "leftOutRecords() of another project setting");
+        assertEquals(List.of(), past(ofNobody, 1), "past() of another project setting");
+    }
+
+    @Test
+    void aReadingSeesInThePastWhatItHasAdded() {
+        var asked = asking(1, 1, 1, Optional.empty());
+        read(FOR_ALL, at(1), asked);
+        var no = asking(2, 1, 1, Optional.empty());
+        answer(FOR_ALL, no, false);
+        var added = entry(3, 1, Optional.empty());
+        var other = entry(4, 2, Optional.empty());
+
+        store.change(FOR_ALL, changes -> {
+            changes.noticed(at(2), added);
+            changes.noticed(at(2), other);
+            assertEquals(Map.of(1, added.id()), changes.leftOutRecords(),
+                    "a reading does not see its entry in leftOutRecords()");
+            assertEquals(List.of(new Past(FOR_ALL, asked, Optional.empty()), new Past(FOR_ALL, no, Optional.of(false)),
+                    new Past(FOR_ALL, added, Optional.empty())), pastIn(changes, 1),
+                    "a reading does not see its entry in past()");
+            assertEquals(List.of(new Past(FOR_ALL, other, Optional.empty())), pastIn(changes, 2),
+                    "a reading does not see its entry in past()");
+            return null;
+        });
+    }
+
+    @Test
+    void whatIsThrownWhileGoingThroughThePastReachesTheCaller() {
+        read(FOR_ALL, at(1), entry(1, 1, Optional.of(ReportKind.NEW)));
+        var thrown = new IllegalArgumentException("thrown by the consumer");
+
+        var caught = assertThrows(IllegalArgumentException.class, () -> store.change(FOR_ALL, changes -> {
+            changes.noticed(at(2), entry(2, 2, Optional.of(ReportKind.NEW)));
+            changes.past(1, past -> {
+                throw thrown;
+            });
+            return null;
+        }), "what the consumer of past() threw must reach the caller unchanged");
+
+        assertSame(thrown, caught, "what the consumer of past() threw must reach the caller unchanged");
+        assertEquals(1, known(FOR_ALL).records().size(), "a reading that threw has stored something");
     }
 
     @Test
@@ -804,6 +1008,24 @@ public abstract class SourceRecordsContract {
             change.accept(changes);
             return null;
         });
+    }
+
+    private void answer(SourceKey source, Noticed now, boolean yes) {
+        byOwner(changes -> changes.answer(at(2), source, now, yes));
+    }
+
+    private Map<Integer, EntryId> leftOut(SourceKey reader) {
+        return store.change(reader, SourceChanges::leftOutRecords);
+    }
+
+    private List<Past> past(SourceKey reader, int number) {
+        return store.change(reader, changes -> pastIn(changes, number));
+    }
+
+    private static List<Past> pastIn(SourceChanges changes, int number) {
+        var found = new ArrayList<Past>();
+        changes.past(number, found::add);
+        return found;
     }
 
     private KnownSource known(SourceKey key) {

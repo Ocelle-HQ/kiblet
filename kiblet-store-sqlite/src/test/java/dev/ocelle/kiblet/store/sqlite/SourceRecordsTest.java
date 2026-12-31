@@ -21,6 +21,7 @@ import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerView;
+import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.ReportKind;
 import dev.ocelle.kiblet.core.store.SourceChanges;
@@ -35,6 +36,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -200,6 +202,32 @@ class SourceRecordsTest {
     }
 
     @Test
+    void aStatementThatFailsWhileThePastIsReadFailsTheCall() {
+        var statements = new Statements();
+        try (var store = CrashChild.open(database, statements)) {
+            change(store, CHANGES.size());
+            List<Runnable> calls =
+                    List.of(() -> past(store, 1), () -> store.change(SOURCE, SourceChanges::leftOutRecords));
+            for (var call : calls) {
+                statements.restart();
+                call.run();
+                var all = statements.seen();
+                assertEquals("COMMIT", all.getLast());
+                for (var i = 1; i < all.size(); i++) {
+                    statements.restart();
+                    statements.before(Statements.fail(i));
+
+                    var failed = assertThrows(StoreFailed.class, call::run, all.get(i - 1));
+
+                    assertFalse(failed.outcomeUnknown());
+                }
+                statements.restart();
+                call.run();
+            }
+        }
+    }
+
+    @Test
     void aDatabaseFromBeforeThereWereSourcesKeepsItsRulesAndHasNoRecords() throws Exception {
         var written = new AtomicReference<Contents>();
         LayoutTest.fillOlder(database, LayoutTest.withoutSources(), store -> {
@@ -283,6 +311,87 @@ class SourceRecordsTest {
                     .allMatch(step -> step.contains("USING COVERING INDEX")
                             || step.contains("USING INTEGER PRIMARY KEY (rowid=?)")), () -> sql + plan);
         }
+    }
+
+    @Test
+    void theLeftOutRecordsAreFoundWithoutReadingAText() throws SQLException {
+        var statements = new Statements();
+        try (var store = CrashChild.open(database, statements)) {
+            change(store, CHANGES.size());
+            store.change(ALICE, changes -> {
+                changes.answer(at(5), SOURCE, entry(5, 1, null, 2), false);
+                return null;
+            });
+            statements.restart();
+            assertEquals(Map.of(1, id(5)), store.change(SOURCE, SourceChanges::leftOutRecords));
+        }
+        var queries = statements.seen().stream().filter(sql -> sql.contains("record_entry")).toList();
+        assertFalse(queries.isEmpty());
+        for (var sql : queries) {
+            assertFalse(sql.contains("*") || sql.contains("text"), sql);
+            var plan = plan(sql);
+            assertTrue(plan.stream().filter(step -> step.matches("(SEARCH|SCAN) (r|q|e) .*"))
+                    .allMatch(step -> step.contains("USING COVERING INDEX")
+                            || step.contains("USING INTEGER PRIMARY KEY (rowid=?)")), () -> sql + plan);
+            assertTrue(plan.stream().noneMatch(step -> step.startsWith("SCAN r") || step.startsWith("SCAN q")
+                    || step.startsWith("SCAN e")), () -> sql + plan);
+        }
+    }
+
+    /** So no text of another record or another project is passed, and no whole row is sorted. */
+    @Test
+    void thePastOfARecordIsReadByItsIndexWithoutASort() throws SQLException {
+        var statements = new Statements();
+        try (var store = CrashChild.open(database, statements)) {
+            change(store, CHANGES.size());
+            statements.restart();
+            assertEquals(3, past(store, 1).size());
+        }
+        var queries = statements.seen().stream().filter(sql -> sql.contains("record_entry")).toList();
+        assertEquals(1, queries.size(), queries::toString);
+        var plan = plan(queries.getFirst());
+        assertTrue(plan.stream().anyMatch(step -> step
+                .contains("USING COVERING INDEX record_entry_by_record (source=? AND number=?)")), plan::toString);
+        assertTrue(plan.stream().anyMatch(step -> step.contains("USING INTEGER PRIMARY KEY (rowid=?)")),
+                plan::toString);
+        assertTrue(plan.stream().noneMatch(step -> step.contains("TEMP B-TREE") || step.startsWith("SCAN")),
+                plan::toString);
+    }
+
+    /** The rows are those that the version before wrote: neither what is stored nor the layout changed. */
+    @Test
+    void aDatabaseWithEntriesFromBeforeAnswersBothQuestionsAboutThePast() throws SQLException {
+        try (var store = SqliteStore.open(database)) {
+            var kiblet = kiblet(store);
+            var owner = kiblet.forOwner(CrashChild.ALICE);
+            owner.makeProject(APPLE, "Apple", Set.of());
+            kiblet.forSource(SOURCE).read(folder("r1", "Money", "Accepted.", "1. Cents.\n2. Down.", "Context"));
+            kiblet.forSource(SOURCE).read(folder("r2", "Zebra title", "Accepted. Superseded in part.",
+                    "1. The zebra may.\n2. The zebra must.", "Zebra heading"));
+            var question = owner.sources().getFirst().questions().getFirst();
+            owner.answer(question.id(), question.entry(), false);
+        }
+        var before = everyRow(database);
+
+        try (var store = SqliteStore.open(database)) {
+            var left = store.change(SOURCE, SourceChanges::leftOutRecords);
+            var past = past(store, 1);
+
+            assertEquals(Set.of(1), left.keySet());
+            assertEquals(past.getLast().entry().id(), left.get(1));
+            assertEquals(List.of(Optional.empty(), Optional.empty(), Optional.of(false)),
+                    past.stream().map(Past::answer).toList());
+            assertTrue(past.get(1).entry().text().contains("The zebra may."), past::toString);
+        }
+        assertEquals(before, everyRow(database));
+    }
+
+    private static List<Past> past(Store store, int number) {
+        return store.change(SOURCE, changes -> {
+            var found = new ArrayList<Past>();
+            changes.past(number, found::add);
+            return found;
+        });
     }
 
     private List<String> plan(String sql) throws SQLException {

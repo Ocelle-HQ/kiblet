@@ -18,6 +18,7 @@ import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.OwnerView;
+import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.ReportKind;
 import dev.ocelle.kiblet.core.store.SourceChanges;
@@ -278,6 +279,48 @@ class ProjectQuestionTest {
         assertEquals(toKnown, steps(() -> store.change(ofApple, SourceChanges::known)), "steps for a reading");
         assertEquals(toMark, steps(() -> mark(APPLE, reports.get(shared).get(1))), "steps for a mark");
         assertNotEquals(ofTheOwner, steps(() -> store.ask(ALICE, OwnerView::sources)), "the steps are not counted");
+    }
+
+    @Test
+    void thePastOfOtherProjectsIsNotRead() throws SQLException {
+        var shared = source(Optional.empty());
+        var ofApple = source(Optional.of(APPLE));
+        for (var source : List.of(shared, ofApple, source(Optional.of(new ProjectId("banana-2"))))) {
+            addRecords(source);
+        }
+        var toLeftOut = stepsToTheLeftOut(ofApple, shared);
+        var toPast = stepsToThePast(ofApple, shared);
+
+        IntStream.range(3, 53).forEach(number -> addRecords(source(Optional.of(new ProjectId("banana-" + number)))));
+
+        assertEquals(toLeftOut, stepsToTheLeftOut(ofApple, shared), "steps for the left out records");
+        assertEquals(toPast, stepsToThePast(ofApple, shared), "steps for the past");
+        addRecords(ofApple);
+        assertNotEquals(toLeftOut, stepsToTheLeftOut(ofApple, shared), "the steps are not counted");
+        assertNotEquals(toPast, stepsToThePast(ofApple, shared), "the steps are not counted");
+    }
+
+    /** Of a source of a project and of one for all. */
+    private List<Integer> stepsToTheLeftOut(SourceKey ofAProject, SourceKey forAll) throws SQLException {
+        var steps = new ArrayList<Integer>();
+        for (var reader : List.of(ofAProject, forAll)) {
+            steps.add(steps(() -> assertEquals(Set.of(4),
+                    store.change(reader, SourceChanges::leftOutRecords).keySet())));
+        }
+        return steps;
+    }
+
+    private List<Integer> stepsToThePast(SourceKey ofAProject, SourceKey forAll) throws SQLException {
+        var steps = new ArrayList<Integer>();
+        for (var reader : List.of(ofAProject, forAll)) {
+            steps.add(steps(() -> store.change(reader, changes -> {
+                var found = new ArrayList<Past>();
+                changes.past(4, found::add);
+                assertNotEquals(0, found.size());
+                return null;
+            })));
+        }
+        return steps;
     }
 
     private static SourceKey source(Optional<ProjectId> project) {

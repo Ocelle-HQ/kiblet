@@ -108,7 +108,7 @@ record OwnerSide(Memory.Data data, Identity owner) implements OwnerChanges {
     @Override
     public void answer(Instant at, SourceKey source, Noticed now, boolean yes) {
         var answer = new Answer(yes, owner, at);
-        data.sources().put(source, data.records(source).with(at, now, Optional.of(answer)));
+        data.add(source, at, now, Optional.of(answer));
     }
 
     @Override
