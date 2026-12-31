@@ -99,6 +99,8 @@ java -jar kiblet-server.jar backup kiblet.db backups/before-upgrade.kiblet.gz
 
 2. Stop the server, put the new jar in place of the old one, and start it.
 
+The upgrade to database layout 4 keeps a second copy of what the approved and the waiting rules say, so the file gets larger. **Before this first start, have at least as much free disk space as the database is large.** We upgraded a database of 326 MB, with 3,750 long waiting proposals and `-Xmx256m`: the first start took 7 to 10 seconds, a later one about 4, and the file grew to 605 MB.
+
 To go back to the older Kiblet, restore that backup with the old jar, here `old/kiblet-server.jar`. Stop the server, and move the files of the newer database away first:
 
 ```bash
@@ -206,11 +208,17 @@ In both cases of the table about nine of ten calls of the first project got the 
 
 Hundreds of waiting calls can also make a stop of the server take a little longer than 10 seconds; we measured up to 12. Two databases that were stopped in this way were intact.
 
-Proposals for all projects make each call of every project a little slower, also when they wait, were rejected or have ended. 200 of the longest add about 0.12 seconds to each call, or 0.3 seconds if the text is not in Latin letters. We measured this on a busy computer. They stay until a later version of Kiblet can remove them.
+Proposals that wait, were rejected or have ended hardly make the calls of other projects slower. We filled ten projects with 125 of the longest proposals each, for all projects, in text that is not in Latin letters, once all waiting and once all rejected. A call of another project usually took at most 2 milliseconds longer than without them, and with 30 such projects at most 3 milliseconds. These are the medians of 60 calls of each kind. A single new proposal could take 0.06 seconds.
 
-So what one project has stored and is not approved is [limited](agents.md#limits) to 5,000,000 characters, which is 125 of the longest. That is up to 10 MB of the server's memory for each such project. We filled ten projects with text that is not in Latin letters: a server with 256 MB of memory (`-Xmx256m`) started in 5 seconds, and each call took about 2 seconds, or up to 18 when eight came at once. That took most of its memory, so with more such projects give it more. Your approving app waits too: one new rule took about 2 seconds, and up to 24 when eight came at once. With 14 and with 18 such projects it still answered eight calls at once, in up to 27 seconds, but had nothing to spare: in one run before, with 18, it ran out of memory and stopped. The database was intact. Thousands of long approved rules need more memory too: with 3,000 rules of 9,000 characters, eight calls at once were too many. The limit does not count approved rules or what the owner proposes, and it is for each project, not for the whole server. A project that you make public starts again at nothing.
+A project pays for its own proposals. With 1,000 rejected ones, its list of proposals took 0.14 seconds, not 0.01; its other calls usually took at most 3 milliseconds longer. With 125 of the longest waiting, its list took 0.2 seconds, and up to 1.3 seconds when eight such projects asked at once.
 
-Drift reports and requests for an exception are kept for good, and Kiblet cannot remove them yet. A project can have 20 requests that wait. We filled ten projects with proposals as above, and gave each 20 waiting and 1,000 answered requests and 10,000 drift reports, beside 3,000 approved rules: a server with `-Xmx256m` started in 5 seconds and answered each question, one at a time.
+What one project has waiting is [limited](agents.md#limits) to 5,000,000 characters, which is 125 of the longest. We filled 30 projects to this limit: a server with 256 MB of memory (`-Xmx256m`) started, answered eight calls at once from eight of these projects, and let the owner list and reject all of the proposals. Your approving app waits for long proposals: the first page of 20 of the longest took about 2 seconds with these 30 projects, and 0.7 seconds with ten. A new rule of the owner took 0.02 seconds. The limit does not count approved rules or what the owner proposes, and it is for each project, not for the whole server. A project that you make public starts again at nothing.
+
+Thousands of long approved rules make calls slower and need memory. With 3,000 rules of 9,000 characters and `-Xmx256m`, one call for rules took 0.4 seconds, and eight at once up to 5 seconds.
+
+Rejected and ended proposals are kept for good, and Kiblet cannot remove them yet. They take room on the disk: one of 40,000 characters takes about 90 KB, or about 55 KB in Latin letters. One key can store 200 proposals in 24 hours, so less than 20 MB. While a proposal waits, it takes about twice that room. The file does not get smaller after the answer, but Kiblet uses the free room again.
+
+Drift reports and requests for an exception are kept for good, too, and Kiblet cannot remove them yet. A project can have 20 requests that wait.
 
 A key has [limits](agents.md#limits) for proposals, drift reports and requests. Kiblet counts with the clock of the computer. If a key is at its limit and you then set the clock far back, the key stays there until the time that the refusal names, or until you restart Kiblet.
 

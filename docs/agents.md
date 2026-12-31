@@ -119,9 +119,11 @@ The agent can ask what became of the proposals of its project:
 | rejected | A person said no. |
 | ended | It no longer waits, and the project does not get it. For example, a newer version took its place. |
 
+The list has one line for each rule: the newest proposal of the project. It has all that wait or are approved. Of the rejected and ended ones it has the 100 that were proposed last, and it says so when it leaves some out.
+
 This list shows only the beginning of each proposal, in lines with `> `, also of approved ones. The rules themselves come from `get_rules`.
 
-If an agent sends the same proposal again, Kiblet stores nothing and tells it the state of the first.
+If an agent sends the same proposal again, Kiblet stores nothing and tells it the state of the first, also when the list no longer shows it.
 
 **A proposal can still hide something.** Kiblet refuses more than two invisible characters in a row, so a long hidden message in one place does not get through. But up to two can stay behind each visible character, and many of them together can carry a message that you do not see and an agent can read. Kiblet tells the app of the owner which parts of a proposal have such characters, so that it can warn you. Take care with a proposal that comes from a source you do not trust.
 
@@ -151,7 +153,9 @@ Know this:
 - The work has at most 200 characters, the place and what is wrong at most 500 each, the reason, the side effects and the refutation at most 2,000 each.
 - One key can store 200 proposals in 24 hours, and 5 new versions of one rule. A restart of Kiblet forgets the count. [Running Kiblet](operating.md#many-agents-at-once) says what a wrong clock does.
 - A proposal has at most 40,000 characters in all, and its text and its reason at most 10,000 each.
-- The proposals of one project that are not approved have at most 5,000,000 characters together. That is 125 of the longest, or many thousand short ones. Then Kiblet stores no more for this project, and trying again does not help. An approval makes room as long as the rule is in force. A rejection makes none, because Kiblet keeps rejected proposals and cannot remove them yet. The owner has no such limit.
+- The proposals of one project that wait have at most 5,000,000 characters together. That is 125 of the longest, or many thousand short ones. Then Kiblet stores no more for this project, and trying again does not help. An answer makes room, a yes or a no, and so does the end of a proposal. Approved, rejected and ended ones do not count. A newer version of a rule ends the one that waits, but there must be room for both. The owner has no such limit.
+- One exception: in a public project, a yes that does not allow the rule in public makes no room while the proposal still looks waiting.
+- An agent cannot add a version to a rule that has 200. All versions count, whoever wrote them and whatever became of them. Only the owner can add one. Kiblet does not tell the owner about this: you see it at the number of the newest version in the list of the versions of the rule (`GET /owner/rules/{rule}/versions`).
 - One question for rules can name 50 kinds and 200 files. With more kinds, no rule is left out because of its kinds. With more files, none is left out because of its paths. A notice says so.
 - At most four calls of one project run at the same time, those of all its agents together. The next ones wait. After 10 seconds without a turn, the agent is told that Kiblet is busy: nothing was done, and it got no rules. It should try again in a minute.
 - A call with more than 50,000 characters or 1,000 values is refused, and the answer says what to leave out.
