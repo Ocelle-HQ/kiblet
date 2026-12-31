@@ -49,6 +49,12 @@ final class Sight {
                 .toList();
     }
 
+    /** How many rules have a version in force that the project does not get. Only for the owner. */
+    int notGiven() {
+        return (int) rules.stream().filter(rule -> !givenRules.contains(rule.id())
+                && rule.versions().stream().anyMatch(version -> version.state() == State.IN_FORCE)).count();
+    }
+
     boolean gets(VersionId version) {
         return givenVersions.contains(version);
     }

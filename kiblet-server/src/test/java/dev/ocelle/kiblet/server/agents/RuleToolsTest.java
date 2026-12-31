@@ -329,7 +329,7 @@ class RuleToolsTest {
 
             assertEquals("\nP0 rule " + id(1) + ", version 1 (" + id(2) + ")\nRule: a" + end + "  b\nWhy: c" + end
                     + "  d\nFor paths: e" + end + "  f\nSource: g" + end + "  h\nReplaces a part of version " + id(3)
-                    + ": i" + end + "  j", RuleTools.shown(rule));
+                    + ": i" + end + "  j", RuleText.shown(rule));
         }
     }
 

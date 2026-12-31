@@ -1,0 +1,349 @@
+{
+  "mission_slug": "kiblet-charter-01MB4SAF",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Off by default",
+      "proof_type": "automated_test",
+      "evidence": "ChartersTest.withoutSettingsThereIsNothing; CharterSettingsTest.withoutASettingItIsOff; CharterAddressesOffTest.theAnswerSaysThatItIsOff",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Settings",
+      "proof_type": "automated_test",
+      "evidence": "CharterSettingsTest (anUnknownNameIsRefused, theVariablesOfAKubernetesServiceAreNoSettings, numbersInTwoPlacesAreRefused and the others); CharterClientTest.aPipeIsItsFailureAndIsNotRead; CharterInServerTest.aWrongSettingEndsTheStartBeforeADatabaseIsMadeAndIsNotShown",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "One charter for each",
+      "proof_type": "automated_test",
+      "evidence": "PublicationTest.missingAndMissingMakesBoth, nothingElseIsSent; RealKindsTest.oneActivationNamesThePacksOfTwoProjectsThatShareARule with 0.2.0 and 0.3.0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Exactly the rules",
+      "proof_type": "automated_test",
+      "evidence": "ComparisonTest.theCharterSaysWhatGetRulesSaysAndNothingElse, theTwinsFindWhatNoWordGivesAway; CharterArchitectureTest.theCharterAsksAProjectOnlyForItsRules",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "A rule in the charter",
+      "proof_type": "automated_test",
+      "evidence": "PackContentTest.theFilesAreThoseOfTheContract; ComparisonTest.aLongAnswerIsComparedInAllItsParts",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Kinds as a condition",
+      "proof_type": "automated_test",
+      "evidence": "PackContentTest.onlyARuleWithoutPathsWhoseKindsAreAllDeclaredHasACondition; RealKindsTest.aKindThatIsNotDeclaredIsRefusedAndWithoutKindsEveryRuleComes with 0.2.0 and 0.3.0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Follows changes",
+      "proof_type": "automated_test",
+      "evidence": "CharterWiringTest.everyChangeOfTheOwnerFollowsByItself; HeardStoreTest; FollowerTest.noChangeIsLost, afterASuccessTheKeyIsDueAgainLater, theRealTimes",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Whole or not at all",
+      "proof_type": "automated_test",
+      "evidence": "PublicationTest.afterAnyCutTheRulesAreOldOrNewAndTheNextPublicationIsRight",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Tries again",
+      "proof_type": "automated_test",
+      "evidence": "FollowerTest.theWaitsGrowAndAreCutShortButNotReset, theWaitsHaveALongest, whateverIsThrownIsAFailureAndTheThreadLivesOn",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Never in the way",
+      "proof_type": "automated_test",
+      "evidence": "CharterInServerTest.anApprovalIsNotSlowerWithAServiceThatIsDeadHangsOrDrips; PackagedCharterTest.aServiceThatHangsHoldsUpNothingAndNoStop; CharterClientTest.theTimeLimitCountsUntilTheWholeAnswerIsRead, allCallsTogetherHaveALimitToo",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Only its own",
+      "proof_type": "automated_test",
+      "evidence": "PublicationTest.aForeignPackIsNotTouched, whatComesAfterTheReadIsNotWrittenOver, ownPackFollowsAlsoIfTheActivationIsForeign, whatWasChangedByHandIsPutBack",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Token",
+      "proof_type": "automated_test",
+      "evidence": "CharterInServerTest.theOwnerSeesEveryFailureAndItsEndAndNothingElseGetsOut; CharterClientTest.aRedirectIsNotFollowed, anAddressInAnAnswerIsNotCalled, overHttpAProxyOfJavaIsNotUsed",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "State for the owner",
+      "proof_type": "automated_test",
+      "evidence": "ChartersTest; CharterAddressesTest.eachNamedProjectSaysHowItsCharterStands; CharterInServerTest.theOwnerSeesEveryFailureAndItsEndAndNothingElseGetsOut",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "New attempt",
+      "proof_type": "automated_test",
+      "evidence": "CharterAddressesTest.anAttemptBeginsDuringAWaitAndTheRequestDoesNotWaitForIt, anAttemptForAnotherProjectIsRefused",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "What an agent gets",
+      "proof_type": "automated_test",
+      "evidence": "AgentGetsTest.itIsWhatTheProjectGetsAndWithBothNumbersEveryRuleInForce; AgentRulesAddressTest.everyFieldIsThatOfGetRules",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Versions of the service",
+      "proof_type": "automated_test",
+      "evidence": "PublicationTest.theTokenAndTheVersionAreReadEachTime, anInfoThatIsNotUnderstoodIsABadAnswer; CharterInServerTest.theOwnerSeesEveryFailureAndItsEndAndNothingElseGetsOut",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Guides",
+      "proof_type": "manual",
+      "evidence": "docs/charter.md, followed by hand block by block with 0.2.0 and 0.3.0 by its author and by its reviewer; the real run in tasks/WP05-guides-and-the-real-run.md",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "Pack version",
+      "proof_type": "automated_test",
+      "evidence": "PackVersionTest; PublicationTest.theClockThatWentBackDoesNotMatter, aNumberThatWasUsedIsFollowedByAHigherOne",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-001",
+      "description": "Quick",
+      "proof_type": "automated_test",
+      "evidence": "PackagedCharterTest.aServiceThatHangsHoldsUpNothingAndNoStop, below 5 s with 100 rules; about 0.6 s with the real services",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-002",
+      "description": "No cost when off",
+      "proof_type": "automated_test",
+      "evidence": "PackagedJarTest.byDefaultOnlyLoopbackAnswersAndALockedAccessFileDoesNotHoldUpOthers looks at the classes and threads of the process",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-003",
+      "description": "Light CI",
+      "proof_type": "manual",
+      "evidence": "a whole verify on the same computer, one after the other: 3:21 and main 2:55, so 26 s more; earlier pairs gave 28 to 40 s before three classes ran side by side, 30 s once after it. charterTest is no part of verify",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-004",
+      "description": "Coverage",
+      "proof_type": "automated_test",
+      "evidence": "./gradlew verify: at least 96.0 percent of lines and of branches in every module",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-005",
+      "description": "Stop",
+      "proof_type": "automated_test",
+      "evidence": "PackagedCharterTest.aServiceThatHangsHoldsUpNothingAndNoStop; CharterWiringTest.aCallThatHangsDoesNotHoldUpTheEnd; by hand with requests, a reading and a publication hanging: 5.5 s",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-006",
+      "description": "Memory",
+      "proof_type": "manual",
+      "evidence": "measured with 3,000 rules of 9,000 characters: 256 MB are enough, too-large at 96 MB; docs/charter.md, Limits and memory; the real run in tasks/WP05-guides-and-the-real-run.md",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-001",
+      "description": "Every criterion of issue 24 has a proof",
+      "proof_type": "manual",
+      "evidence": "the table in tasks/WP05-guides-and-the-real-run.md",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-002",
+      "description": "The charter equals get_rules over random histories",
+      "proof_type": "automated_test",
+      "evidence": "ComparisonTest, also with six more seeds after the merge with main",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-003",
+      "description": "Every form of rule with every choice of kinds, real service",
+      "proof_type": "automated_test",
+      "evidence": "RealKindsTest: charterTest 18 of 18 with 0.2.0 and with 0.3.0",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-004",
+      "description": "An approval is not slower",
+      "proof_type": "automated_test",
+      "evidence": "CharterInServerTest.anApprovalIsNotSlowerWithAServiceThatIsDeadHangsOrDrips",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-005",
+      "description": "A cut after each call, each answer lost",
+      "proof_type": "automated_test",
+      "evidence": "PublicationTest.afterAnyCutTheRulesAreOldOrNewAndTheNextPublicationIsRight, anUploadThatNeverEndsIsTooSlow, whatIsNotRightAfterItSucceededIsABadAnswer",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-006",
+      "description": "A recorded run with a real agent for every line",
+      "proof_type": "manual",
+      "evidence": "the real run in tasks/WP05-guides-and-the-real-run.md: one agent with 0.2.0 over HTTP, three with 0.3.0 over MCP",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-007",
+      "description": "The token is nowhere",
+      "proof_type": "automated_test",
+      "evidence": "CharterInServerTest.theOwnerSeesEveryFailureAndItsEndAndNothingElseGetsOut; CharterClientTest.anythingElseInTheFileIsItsFailure",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-008",
+      "description": "Every reason is shown, and its end",
+      "proof_type": "automated_test",
+      "evidence": "CharterInServerTest.theOwnerSeesEveryFailureAndItsEndAndNothingElseGetsOut; ChartersTest.theFirstFailureAfterAStartIsSinceItAtLeast; CharterAddressesTest.anAttemptBeginsDuringAWaitAndTheRequestDoesNotWaitForIt",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-009",
+      "description": "The list of the owner and get_rules agree",
+      "proof_type": "automated_test",
+      "evidence": "AgentGetsTest.itIsWhatTheProjectGetsAndWithBothNumbersEveryRuleInForce",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-010",
+      "description": "What is foreign stays, what is Kiblet's is put back",
+      "proof_type": "automated_test",
+      "evidence": "PublicationTest.aForeignPackIsNotTouched, ownPackFollowsAlsoIfTheActivationIsForeign, whatWasChangedByHandIsPutBack",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T08:25:47.598985+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}

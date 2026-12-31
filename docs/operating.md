@@ -4,7 +4,7 @@ This page tells you where Kiblet keeps its data, how to make a backup and bring 
 
 You need Java 25 and the file `kiblet-server.jar`. `./gradlew verify` builds it into `kiblet-server/build/libs/`. Run the commands on this page as the same user that runs the server: nobody else can read Kiblet's files.
 
-You can run Kiblet, sign in, make projects and keys, back it up and restore it. It can follow your decision records: see [Sources](sources.md). [Agents](agents.md) can ask for approved rules, propose new ones, report work that breaks a rule and ask for an exception. You approve rules [by hand](access.md#approve-a-rule-by-hand) or with [an app of the owner](approving-app.md), and you answer requests for an exception [the same way](access.md#answer-a-request-for-an-exception-by-hand).
+You can run Kiblet, sign in, make projects and keys, back it up and restore it. It can copy the approved rules of projects into [charters](charter.md). It can follow your decision records: see [Sources](sources.md). [Agents](agents.md) can ask for approved rules, propose new ones, report work that breaks a rule and ask for an exception. You approve rules [by hand](access.md#approve-a-rule-by-hand) or with [an app of the owner](approving-app.md), and you answer requests for an exception [the same way](access.md#answer-a-request-for-an-exception-by-hand).
 
 ## Where the data is
 
@@ -124,6 +124,8 @@ A restore brings a backup back. It works only where there is no database, so it 
 - A yes to an [exception](approving-app.md#requests-for-an-exception) that was taken back, or that had ended, after the backup can count again. A request that you answered after the backup waits again. Requests and drift reports stored after the backup are gone.
 - What Kiblet noticed in your [sources](sources.md) since the backup is gone, with the answers to questions and the marks "dealt with". A restored Kiblet reports again what it had noticed after the backup.
 
+**With [charters](charter.md) on, take the three `kiblet.charter` settings out before the first start after a restore.** Otherwise the charters get the restored rules within seconds: also those you had withdrawn, and, for a project that you made public after the backup and that is private again, all its rules at once. Check the rules and which projects are public, put them right, then put the settings back and restart. A project that you made after the backup is not in the restored database: it says `no-project`, and its charter keeps its old rules until you [remove it](charter.md#remove-a-charter).
+
 A restore does not change the access file: the password, the sign-ins and the keys stay as they are now. **After a restore, look through the [keys](access.md#a-key) of each project.** Never put back an old access file.
 
 To restore into a new folder:
@@ -217,6 +219,8 @@ What one project has waiting is [limited](agents.md#limits) to 5,000,000 charact
 
 Thousands of long approved rules make calls slower and need memory. With 3,000 rules of 9,000 characters and `-Xmx256m`, one call for rules took 0.4 seconds, and eight at once up to 5 seconds.
 
+With [charters](charter.md) on, Kiblet needs more memory while it makes one. With 3,000 rules of 9,000 characters, give it at least `-Xmx384m`; the process then used up to 669 MB of memory ([the numbers](charter.md#limits-and-memory)).
+
 Rejected and ended proposals are kept for good, and Kiblet cannot remove them yet. They take room on the disk: one of 40,000 characters takes about 90 KB, or about 55 KB in Latin letters. One key can store 200 proposals in 24 hours, so less than 20 MB. While a proposal waits, it takes about twice that room. The file does not get smaller after the answer, but Kiblet uses the free room again.
 
 Drift reports and requests for an exception are kept for good, too, and Kiblet cannot remove them yet. A project can have 20 requests that wait.
@@ -276,6 +280,7 @@ The same messages can come for the access file, some of them with `access file` 
 | `kiblet.proxies: '<value>' is not the address of a proxy, ...` | Give an address or a network such as `192.0.2.0/24`. A network with `/0` is refused. |
 | `The settings server.tomcat.remoteip.* and server.forward-headers-strategy cannot be used with Kiblet. ...` | Remove them and name your proxies in `kiblet.proxies`. |
 | `Kiblet cannot be started with server.http2.enabled. ...` | Remove the setting. The proxy can speak HTTP/2. |
+| A message about a setting that starts with `kiblet.charter` | See [Charters](charter.md#the-settings-of-kiblet). |
 | `... has a ${...} in its value that cannot be replaced.` | Kiblet reads `${...}` as the name of another setting. Set that one, or give the value without it. |
 
 ### At `make-owner` and `new-password`

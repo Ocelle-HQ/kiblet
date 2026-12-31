@@ -200,7 +200,7 @@ class SourceWiringTest {
                 .withProperty("kiblet.sources[0].branch", "main")
                 .withProperty("kiblet.sources[0].folder", ".")
                 .withProperty("kiblet.sources[0].project", "all");
-        var configuration = new StoreConfiguration(settings);
+        var configuration = new StoreConfiguration(settings, Optional.empty(), Optional.empty());
         try {
             assertThat(configuration.runner.threads.getTaskCount()).isZero();
         } finally {

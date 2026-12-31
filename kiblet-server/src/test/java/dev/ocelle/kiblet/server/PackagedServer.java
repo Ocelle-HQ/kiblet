@@ -38,18 +38,28 @@ final class PackagedServer {
         void run(int port) throws Exception;
     }
 
+    interface ProcessCheck {
+        void run(int port, Process server) throws Exception;
+    }
+
     /**
      * Runs the jar in a folder, hands its port to the check, and always stops it. A failure shows its output.
      * Returns the whole output.
      */
     String whileRunning(Path folder, Map<String, String> environment, List<String> arguments, Check check)
             throws Exception {
+        return withProcess(folder, environment, arguments, (port, _) -> check.run(port));
+    }
+
+    /** The same for a check that looks into the process, or ends it. */
+    String withProcess(Path folder, Map<String, String> environment, List<String> arguments, ProcessCheck check)
+            throws Exception {
         Path output = Files.createTempFile(logs, "server", ".log");
         List<String> all = new ArrayList<>(List.of("--server.port=0"));
         all.addAll(arguments);
         Process server = start(folder, environment, output, all);
         try {
-            check.run(awaitPort(server, output));
+            check.run(awaitPort(server, output), server);
             assertFalse(read(output).contains("WARNING: "), "the Java runtime warns");
         } catch (Exception | AssertionError failure) {
             throw new AssertionError(failure.getMessage() + "\nServer output:\n" + read(output), failure);

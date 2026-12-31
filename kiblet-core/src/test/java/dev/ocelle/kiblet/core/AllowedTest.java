@@ -88,6 +88,7 @@ class AllowedTest {
                 "rule(RuleId)", desk -> desk.rule(inForce.rule()), "history()", OwnerDesk::history,
                 "sources()", OwnerDesk::sources, "look(VersionId)", desk -> desk.look(waiting.version()),
                 "preview(VersionId)", desk -> desk.preview(waiting.version())));
+        known.put("whatAgentsGet(ProjectId,List)", desk -> desk.whatAgentsGet(APPLE, List.of()));
         known.put("endedRules()", OwnerDesk::endedRules);
         known.put("waitingProposals(Predicate,Comparator,int)", desk ->
                 desk.waitingProposals(_ -> true, Comparator.comparing(rule -> rule.id().value()), 1));

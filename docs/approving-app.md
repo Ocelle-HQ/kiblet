@@ -216,6 +216,23 @@ If a reply is lost, send the same request again, with the same identifier and co
 
 **After 503** `storage-failed` the change may be stored all the same. For a version, read it first (`GET /owner/versions/{version}`); for a report, read the list; then decide. For a question, send the same answer again: it succeeds, or says `question-answered` if the other answer counts. **After 429** wait for `retryAfterSeconds`. **After 401** sign in again.
 
+## Charters
+
+If the person who runs Kiblet set up [charters](charter.md), the app can show how they stand. All need the sign-in and no fresh proof. [`openapi/owner.yaml`](../openapi/owner.yaml) describes them.
+
+```text
+GET /owner/charters
+
+200 {"on":true,"items":[{"project":"demo","charter":"kiblet-demo","upToDate":false,
+     "reason":"unreachable","since":"2027-01-15T08:00:00.123Z","atLeast":false}]}
+```
+
+With `on` `false` there is nothing to show. Show a `reason` that you do not know as it is, and `since` with "at least" if `atLeast` is `true`. [The reasons](charter.md#why-a-charter-is-not-up-to-date) say what the owner can do.
+
+`POST /owner/charters/{project}/attempts` asks for a new attempt and answers 202 at once. For a project that has no charter, or with charters off, it answers 404 `unknown-charter`.
+
+`GET /owner/projects/{project}/agent-rules?kind=code` gives the rules that an agent of the project gets with these kinds and no files, how many are left out because of the kind (`leftOut.forKinds`), and how many because the project is public (`leftOut.asPublic`). It works with charters off too. Its list comes in pages with `after` and `next`.
+
 ## Public projects
 
 A public project never gets the text of a source, and may get fewer links. `GET /owner/versions/{version}/public-preview` shows what it gets:

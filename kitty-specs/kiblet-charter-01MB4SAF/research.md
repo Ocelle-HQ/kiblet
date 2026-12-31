@@ -1,0 +1,18 @@
+# Research: Kiblet charter
+
+All of it was tried on 31 December 2026 against the released charter service 0.2.0 and 0.3.0, started on this computer with registration switched on. The results were the same in both unless it says otherwise.
+
+| # | Question | Found | So |
+|---|---|---|---|
+| R-1 | Can one call change all rules at once? | A pack whose policy has `kind_defaults: {directive: locked}` puts all its rules in force in an activation `{"schemaVersion":2,"packs":[{"packId":"<name>"}]}`. The next upload swaps them. Nobody can switch one off (409 `artifact_locked`). | PD-3. Rejected: a list of rules in the activation, which needs two writes and has a moment between. |
+| R-2 | Which versions are accepted? | A new upload needs a higher version than the stored one. What stands after `+` does not count for that, but comes back. Over `2.5rc1.dev3` goes `3.<ms>+k…`, over `9999!1.0` goes `9999!2.<ms>+k…`, also with 60 digits. The stored number with other content is 409 `pack_version_conflict`. After a deletion a lower number is accepted if it was never used. | PD-5 |
+| R-3 | Can Kiblet know its own? | `GET` of a pack gives the `descriptorPackId` that was uploaded, version, revision as `ETag`, and `registrationState`: `registered`, or `modified` after an edit by hand. Another `pack_id` over an existing pack is refused; the same one in two packs too (422). An activation has no such mark. | FR-011 |
+| R-4 | What do names look like? | Packs: `^[a-z0-9]+(-[a-z0-9]+)*$`, 63 characters. Rules: `^[A-Z][A-Z0-9_-]*$`, 64. Values of a facet: like packs. Two packs with the same rule name in one activation: 422. | [contracts/pack.md](contracts/pack.md) |
+| R-5 | How do kinds work? | A facet `kind` with many values. `env=kind:docs` marks a rule for `code` as not fitting and still gives it; without `env` it is undetermined. A value that the pack does not declare: 422. With two packs: `env=<pack>::kind:docs`. | FR-006 |
+| R-6 | How large, how fast? | 100 rules 0.1 to 0.3 s, 3,000 rules of 500 characters 1.3 s, of 9,000 characters 3 s. More than 32 MiB unpacked is refused. The answers that Kiblet reads have fewer than 4 KiB, whatever the number of rules. | the limits of PD-8 |
+| R-7 | Can Spec Kitty use it? | The newest version before its release 4 knows the charter service in its settings but cannot start a mission with it. | PD-13 |
+| R-8 | Can a real agent use it? | 0.3 has MCP at `/mcp`; an agent with a reading token gave both rules back and said which one does not fit its kind. 0.2 has no MCP; an agent asks `GET /api/v1/activations/<name>/context?include=body`. Without `include=body` it gets no text; `include=title` is only in 0.3. Over MCP `get_guidance` gives titles, and `includeText` or `read_item` the text. The token of an agent needs `activation:read`, and `offering:read` only for `read_item`. | FR-017 |
+| R-9 | Does text arrive unchanged? | Yes: quotes, CRLF, tabs, emoji, lines that look like YAML, 40,000 characters; sent as JSON with escaped characters, which is also YAML. | [contracts/pack.md](contracts/pack.md) |
+| R-10 | What stops an upload? | A pack that refers to a removed rule: 409 `artifact_referenced`. A pack that depends on ours with a range of versions: `pack_dependency_out_of_range`. | `held-by-a-pack` |
+| R-11 | A pack is gone and its activation is there? | `GET` of the activation is 500 `pack_unreadable`; once the pack is made again it is 200. | [contracts/publication.md](contracts/publication.md) |
+| R-12 | Can an upload take effect after a later look? | Yes, seconds later; nothing shows it before. Of two uploads with the same `If-Match` one wins, the other gets 412. | an end that was not seen, in [contracts/publication.md](contracts/publication.md) |

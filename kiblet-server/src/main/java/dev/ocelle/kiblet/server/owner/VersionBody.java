@@ -146,14 +146,17 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
                 .filter(same -> !same.getValue()).map(Map.Entry::getKey).toList();
     }
 
-    private static String source(Content content) {
+    static String source(Content content) {
         return content.links().stream().filter(Link.ComesFrom.class::isInstance).map(Link.ComesFrom.class::cast)
                 .map(Link.ComesFrom::text).findFirst().orElse(null);
     }
 
     /** The texts that can be long. */
     static long characters(Look.Named named) {
-        var content = named.version().content();
+        return characters(named.version().content());
+    }
+
+    static long characters(Content content) {
         var parts = content.links().stream().map(link -> switch (link) {
             case Link.ComesFrom from -> from.text();
             case Link.Replaces replaces -> replaces.part().orElse("");

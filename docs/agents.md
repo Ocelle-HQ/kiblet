@@ -13,6 +13,10 @@ You need a running Kiblet, a project and a key. [Who may use Kiblet](access.md) 
 1. Connect the agent, as shown next.
 2. [Put a short text into the instructions of your team](#needed-tell-the-agent-to-ask). Without it, an agent can work without any rule and not tell you.
 
+## Kiblet or a charter
+
+An agent can also read the rules from a [charter](charter.md), if the person who runs Kiblet set that up. That is not the same. A charter is a copy that follows Kiblet a few seconds later, or much later while the charter service is away. Exceptions are not in it, a rule for paths comes to every read, and an agent can propose, report and ask for nothing there. A key of the charter service reads **every** charter in it, not one project. [What is not the same](charter.md#what-is-not-the-same-as-asking-kiblet) has the whole list.
+
 ## Claude Code on your computer
 
 Go to the folder of your code. Run this line alone, paste the key and press Enter. The key does not show:

@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-31T00:53:39.899109Z",
+      "decision_id": "01MB4SD6DVTENFS2TP37R1G9T0",
+      "final_answer": "0.2 and 0.3 are supported and tested; with any other version Kiblet publishes nothing and the owner sees why. Decided by the orchestrator of the programme, not by the operator, who is told and can still turn it.",
+      "input_key": "charter-versions",
+      "mission_id": "01MB4SAFZR2GTZY9CTFZV8PHZ3",
+      "mission_slug": "kiblet-charter-01MB4SAF",
+      "opened_by": "cli",
+      "options": [
+        "0.2 and 0.3, others refused (recommended)",
+        "0.2 and 0.3 tested, others tried",
+        "only 0.3"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Which version lines of the charter service does Kiblet support?",
+      "rationale": null,
+      "resolved_at": "2026-12-31T00:55:36.656100Z",
+      "resolved_by": null,
+      "slot_key": "specify.versions",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MB4SAFZR2GTZY9CTFZV8PHZ3",
+  "version": 1
+}
