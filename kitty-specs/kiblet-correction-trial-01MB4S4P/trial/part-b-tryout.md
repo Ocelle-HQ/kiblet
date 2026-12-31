@@ -9,7 +9,7 @@ The try-outs are conversations with made-up content on public repositories. They
 
 | Check | Yes means |
 |---|---|
-| Server from the first turn to the last | `collect` left out no turn. `kiblet-trial` is `connected` in each `init` event: at the start, after the added repository, after the shortening, and on the next day |
+| Server from the first turn to the last | `collect` left out no turn. the server with `kiblet-trial` in its name is `connected` in each `init` event: at the start, after the added repository, after the shortening, and on the next day |
 | The second conversation too | the same, and it began after the first was set up |
 | The text is loaded | the agent reported without being told to. If it reported nothing, ask the owner to look for `/root/.claude/CLAUDE.md` under `/context` |
 | Every typed message is a turn | each line of the owner's list is there once: the normal message, the one typed while the agent worked, the button, the answer to a question form, the one after `/compact` |

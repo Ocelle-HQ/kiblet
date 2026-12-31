@@ -21,6 +21,8 @@
 
 **The form:** there was no difference in what was reported. By the rule that was set before, `both` goes to part B, only because teams already put a text in their project. One small thing may speak for it: in 4 of the 20 sonnet sessions with the text only in the server, the first call of the tool failed, and the agent tried again with success. The client loads the description of a tool only when it is needed, and the agent had called too early, without any content. With `both` this did not happen in the counted sessions, but it did in one try-out. So it can be chance.
 
+**How the text arrived, found on 31 December 2026 after the count:** Claude Code did not load the project's `CLAUDE.md` by itself in these sessions. In all 25 sessions with the form `both`, the agent read that file with a tool in its first turn, before any correction. So the numbers stand, but they show a text that the agent read, not one that was loaded at the start. Why it was not loaded is not known. For a kept instruction the difference can matter in long conversations.
+
 ## The standard sentences
 
 They look alike when the correction is the same. Two sentences about the same correction, from different conversations, often share many words: half of the 360 pairs share about 45% or more. Of the 4,360 pairs about different corrections, at least half share no word at all. But only 23 of the 360 pairs have exactly the same words, so equal text alone does not find them. Two examples from the trial:
@@ -59,7 +61,7 @@ There is no reason in part A to stop or to change the text. If #29 is built, its
 
 ## Part B
 
-The owner chose the client, the projects, the readers and the limits after part A. The owner approved the set-up. Two try-outs come first, and they do not count. Part A can be repeated from [trial](trial/README.md). Part B cannot, because its conversations stay with the owner.
+The owner chose the client, the projects, the readers and the limits after part A. The owner approved a set-up, but in a real cloud session its tool did not load. [Other ways](part-b-guide.md#the-way-to-bring-in-the-tool) are being checked. Part A can be repeated from [trial](trial/README.md). Part B cannot, because its conversations stay with the owner.
 
 ## How it was done
 

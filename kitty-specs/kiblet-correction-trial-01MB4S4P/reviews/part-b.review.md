@@ -20,4 +20,6 @@ One reviewer (opus, read only) attacked the design and ran the script with plant
 | The search for leaks came late and was narrow | each week, by a named role; what it cannot find is said |
 | The session that counts could see reports | helpers fetch all pages |
 
-**Found while repairing:** a warning text for a failed set-up did not work. The agent did not show it, so the check of the server replaces it. And real pages of a session showed that an error text with the words "the user said:" was taken for a typed message; that is repaired and planted. The repairs were tested, but not reviewed a second time.
+**Found while repairing:** a warning text for a failed set-up did not appear, so the check of the server replaces it. Later it turned out that the test itself was at fault: in those sessions the user's `CLAUDE.md` was not loaded at all. So it is not known whether such a warning would work. And real pages of a session showed that an error text with the words "the user said:" was taken for a typed message; that is repaired and planted. The repairs were tested, but not reviewed a second time.
+
+**What the review and I both missed:** the set-up was tested only with `claude -p` in a container. A real cloud session did not load the server.
