@@ -1,0 +1,53 @@
+{
+  "event_count": 29,
+  "last_event_id": "01MB6RBRA9R0YVTBEW8A2Y9EKQ",
+  "materialized_at": "2026-12-31T19:13:52.969228+00:00",
+  "mission_number": "",
+  "mission_slug": "kiblet-ask-again-01MB68MP",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 2,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude",
+      "force_count": 1,
+      "lane": "done",
+      "last_event_id": "01MB6RBP46EED7S6E6NTKZN9PS",
+      "last_transition_at": "2026-12-31T19:13:50.726762+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-ask-again-01MB68MP/tasks/WP01-past-records/review-cycle-2.md",
+        "reference": "review-cycle://kiblet-ask-again-01MB68MP/WP01-past-records/review-cycle-2.md",
+        "reviewer": "user",
+        "verdict": "approved"
+      },
+      "shell_pid": 12072,
+      "shell_pid_created_at": "1798731329.18"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude",
+      "force_count": 2,
+      "lane": "done",
+      "last_event_id": "01MB6RBRA9R0YVTBEW8A2Y9EKQ",
+      "last_transition_at": "2026-12-31T19:13:52.969228+00:00",
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-ask-again-01MB68MP/tasks/WP02-ask-again/review-cycle-3.md",
+        "reference": "review-cycle://kiblet-ask-again-01MB68MP/WP02-ask-again/review-cycle-3.md",
+        "reviewer": "user",
+        "verdict": "approved"
+      },
+      "shell_pid": 13137,
+      "shell_pid_created_at": "1798740392.39"
+    }
+  }
+}

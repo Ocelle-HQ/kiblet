@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "mission_slug": "kiblet-ask-again-01MB68MP",
+  "mission_id": "01MB68MPG5Q8MG3WKHJ5EGNQMZ",
+  "mission_branch": "kitty/mission-kiblet-ask-again-01MB68MP",
+  "target_branch": "feat/kiblet-ask-again",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/adapters.md",
+        "examples/memory-store/src/main/java/com/example/memorystore/ExampleStore.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/Memory.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/Records.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/SourceSide.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/Past.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/SourceChanges.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/Store.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/SourceStoriesTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/AdapterJar.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SourceRecords.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SqliteStore.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/ProjectQuestionTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SourceRecordsTest.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryRecords.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryStore.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/SourceRecordsContract.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenStores.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenStoresTest.java"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/agents.md",
+        "docs/approving-app.md",
+        "docs/operating.md",
+        "docs/sources.md",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/LeftOut.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/ReadingDesk.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Records.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Withheld.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Cause.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/RecordReader.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Sentences.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/source/Standings.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/AskAgainTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/RandomReadingsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ReadingDeskTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/RefusedTextTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/SourceFixture.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/RecordReaderTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/source/StandingsTest.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/agents/RecordTools.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/RecordToolsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/QuestionAddressesTest.java",
+        "openapi/owner.yaml"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    }
+  ],
+  "computed_at": "2026-12-31T15:01:04.691756+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "8c19420adefc97468e5c039b640c8e3b64b1c4a4"
+}
