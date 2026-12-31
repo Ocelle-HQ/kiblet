@@ -284,6 +284,23 @@ class PartBTest(unittest.TestCase):
         self.assertEqual([t["person"] for t in turns], ["Task", "Longer task", "Typed while it works", "After"])
         self.assertIn("First answer.", turns[2]["before"])
 
+    def test_a_message_that_closes_a_question_form(self):
+        self.start()
+        self.say("Ask me the colour")
+        self.add("assistant", [{"type": "tool_use", "id": "q", "name": "AskUserQuestion", "input": {
+            "questions": [{"question": "Which colour?", "options": [{"label": "Red"}, {"label": "Blue"}]}]}}])
+        self.say("None of these, green")
+        self.say([{"type": "tool_result", "tool_use_id": "q", "is_error": True, "content": "The user doesn't want to "
+                   "proceed with this tool use. To tell you how to proceed, the user said:\n[From the app, not the "
+                   "user: a chat message closed these questions]"}], origin=None)
+        self.agent("Green.", {"said": "None of these, green", "kind": "correction"})
+        self.pages()
+        self.run_it("collect", self.home, ["x"])
+        data = self.data()
+        self.assertEqual([t["person"] for t in data["turns"]], ["Ask me the colour", "None of these, green"])
+        self.assertIn("Which colour? (Red / Blue)", data["turns"][1]["before"])
+        self.assertEqual([(r["turn"], r["sure"]) for r in data["reports"]], [(2, True)])
+
     def test_an_answer_that_is_no_page_is_named(self):
         self.start()
         self.say("Task")

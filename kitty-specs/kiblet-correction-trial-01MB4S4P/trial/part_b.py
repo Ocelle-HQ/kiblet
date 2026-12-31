@@ -93,7 +93,8 @@ def typed(body, questions):
             c = p.get("content")
             c = c if isinstance(c, str) else "".join(x.get("text", "") for x in c or [])
             if p.get("is_error") and c.startswith("The user doesn't want to") and "the user said:" in c:
-                mine.append(c.split("the user said:", 1)[1].strip())
+                said = c.split("the user said:", 1)[1].strip()
+                mine += [] if said.startswith("[From the app") else [said]  # a chat message closed a question form
             elif p.get("tool_use_id") in questions and not p.get("is_error"):
                 mine.append(c)
     return "\n".join(mine).strip(), kind if texts or kind == "none" else None
@@ -138,6 +139,10 @@ def conversation(events):
                     turns[-1]["after"] = (turns[-1]["after"] + "\n\n" + p["text"])[-20 * BEFORE:]
                 elif p.get("type") == "tool_use" and p["name"] == "AskUserQuestion" and not helper:
                     questions.add(p["id"])
+                    asked = "\n".join(f"{q.get('question')} ({' / '.join(str(o.get('label')) for o in q.get('options', []))})"
+                                      for q in p["input"].get("questions", []))
+                    if turns:
+                        turns[-1]["after"] += "\n\n" + asked
                 elif p.get("type") == "tool_use" and p["name"].endswith("report_correction") and "said" in p["input"]:
                     said, now = p["input"]["said"], len(turns) - 1
                     here = share(said, turns[now]["person"]) if turns else 0
