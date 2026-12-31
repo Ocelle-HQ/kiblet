@@ -241,7 +241,7 @@ class TwinsTest {
         var refused = twins.firstLines("propose_rule", server -> Map.of("text", "Version 201.", "reason", "Because.",
                 "new_version_of", ruleOf(server, versionOf(server, WITH_MANY_VERSIONS)).value().toString()));
         assertEquals(Set.of("Nothing was stored. Kiblet takes no more versions of this rule from an agent. Only the "
-                + "owner can add one. Tell a person what should change."), Set.copyOf(refused));
+                + "owner can add one. Tell a person which rule it is, and what should change."), Set.copyOf(refused));
         var told = twins.firstLines("report_drift", server -> Twins.drift(versionOf(server, CUT), "a cut one"));
         assertEquals(1, Set.copyOf(told).size(), told::toString);
         twins.repeatDriftAndRequests("The report is stored.", " waits for a person.");

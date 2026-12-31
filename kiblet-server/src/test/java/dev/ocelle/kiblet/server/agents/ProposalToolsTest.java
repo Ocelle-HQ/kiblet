@@ -465,7 +465,7 @@ class ProposalToolsTest {
         }
 
         assertEquals("Nothing was stored. Kiblet takes no more versions of this rule from an agent. Only the owner can "
-                + "add one. Tell a person what should change.",
+                + "add one. Tell a person which rule it is, and what should change.",
                 refused(rule("Version 201.", "new_version_of", rule.value().toString())));
     }
 

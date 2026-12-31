@@ -83,7 +83,7 @@ final class Words {
             case Reason.NewVersionsFromOwner _ -> "Only a person can write a new version of this rule. Tell a person "
                     + "what should change.";
             case Reason.TooManyVersions _ -> "Kiblet takes no more versions of this rule from an agent. Only the owner "
-                    + "can add one. Tell a person what should change.";
+                    + "can add one. Tell a person which rule it is, and what should change.";
             case Reason.Unchanged _ -> "The rule, or a proposal for it that waits, says this already. There is "
                     + "nothing to do.";
             case Reason.OwnRule _ -> "A rule cannot replace or contradict itself. Leave this link out.";

@@ -89,7 +89,8 @@ Know this about backups:
 
 A newer Kiblet can change the layout of the database at its first start. The older one cannot use it afterwards. So keep the old `kiblet-server.jar`, and do this before the first start of the new one:
 
-1. Keep a copy of the jar you have now, and make a backup with it. This also works while the server runs.
+1. Look how large the database is. **You need twice as much free disk space for the first start**, and some more for the backup.
+2. Keep a copy of the jar you have now, and make a backup with it. This also works while the server runs.
 
 ```bash
 mkdir -p old && cp kiblet-server.jar old/
@@ -97,9 +98,9 @@ mkdir -p backups
 java -jar kiblet-server.jar backup kiblet.db backups/before-upgrade.kiblet.gz
 ```
 
-2. Stop the server, put the new jar in place of the old one, and start it.
+3. Stop the server, put the new jar in place of the old one, and start it.
 
-The upgrade to database layout 4 keeps a second copy of what the approved and the waiting rules say, so the file gets larger. **Before this first start, have at least as much free disk space as the database is large.** We upgraded a database of 326 MB, with 3,750 long waiting proposals and `-Xmx256m`: the first start took 7 to 10 seconds, a later one about 4, and the file grew to 605 MB.
+The upgrade to database layout 4 keeps a second copy of what the approved and the waiting rules say, so the file gets larger. We upgraded a database of 326 MB, with 3,750 long waiting proposals and `-Xmx256m`: the first start took 7 to 10 seconds, a later one about 4, and the file grew to 605 MB. With many short rules a file grows more: up to 2.4 times its size when we tried. If there is too little room, the new Kiblet does not start and says that the disk is full. Nothing is lost then: make room and start it again.
 
 To go back to the older Kiblet, restore that backup with the old jar, here `old/kiblet-server.jar`. Stop the server, and move the files of the newer database away first:
 
