@@ -183,7 +183,7 @@ class PartBTest(unittest.TestCase):
         self.add("system", None, subtype="init", mcp_servers=[{"name": "plugin:kiblet-trial:kiblet-trial", "status": server}])
 
     def say(self, text, **more):
-        self.add("user", text, **{"origin": {"kind": "human"}, **more})
+        self.add("user", text, **({} if "origin" in more else {"client_platform": "web_claude_ai"}) | more)
 
     def agent(self, text="Done.", *reports, **more):
         self.add("assistant", [{"type": "text", "text": text}] + [
@@ -234,8 +234,10 @@ class PartBTest(unittest.TestCase):
     def test_only_what_the_person_typed(self):
         self.start()
         self.say("This is a note of the program.", origin=None)
-        self.say("The task from another session.", text_not_typed=True)
-        self.say("One\u2028more")
+        self.say("The task from another session.", client_platform="claude_code_mcp_seed", text_not_typed=True,
+                 inbound_origin="mcp_create_session")
+        self.say("Another one.", inbound_origin="mcp_send_message")
+        self.say("One\u2028more", origin={"kind": "human"})
         self.agent()
         self.say("Wrong branch, use main.", origin={"kind": "peer"}, isSynthetic=True)
         self.say("Wrong again.", origin={"kind": "task-notification"})

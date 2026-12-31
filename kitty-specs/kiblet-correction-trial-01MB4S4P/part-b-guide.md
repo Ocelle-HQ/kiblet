@@ -48,10 +48,10 @@ The lines load a few small files of this trial from a fixed commit, check their 
 | Question | State |
 |---|---|
 | Is a user's `CLAUDE.md` from a setup script loaded? | Yes, by the documentation and in a real cloud session |
-| Is the server of the plugin loaded? | Yes, in a real cloud session that started with one repository and got a second one. A start with several: **not seen yet** |
+| Is the server of the plugin loaded? | Yes, in real cloud sessions: with one repository, after a second one was attached, and with two from the start |
 | May the agent call the tool without a question? | In the mode "auto" yes, in a real cloud session too. In modes that ask, no. |
 | Can another session read the conversation with all reports? | Yes. The script read all 10 pages of the session that wrote this, and took no message of a tool, helper or other session for a typed one. |
-| How is a message marked that the owner typed, or a button that they pressed? | In the session's own files: sender `human`. Only that counts, with refusals and answers to question forms. In the list of events, and for a message typed while the agent works: **not seen yet.** |
+| How is a message marked that the owner typed? | In the list of events it names the app that the owner typed in (`client_platform`) and no other sender (`inbound_origin`). Seen for three messages from the web app, in two conversations. Only such messages count, with refusals and answers to question forms. The first version of the script waited for the sender `human`, which this list does not give, and would have counted nothing. The try-out showed it. A button, and a message typed while the agent works: **not seen yet.** |
 | Does the server stay after a pause, a rebuilt machine or an added repository? | **Not seen yet** |
 
 **The try-out** has two new conversations in the trial environment, on several repositories without private content, in the mode "auto". The second one starts after the first, because only then does it start from the saved copy of the machine, like most later ones.

@@ -69,6 +69,10 @@ def typed(body, questions):
     """The words that the person typed in this event, and the kind of sender."""
     origin = body.get("origin")
     kind = origin.get("kind", "?") if isinstance(origin, dict) else origin or "none"
+    if body.get("inbound_origin"):
+        kind = body["inbound_origin"]
+    elif kind == "none" and body.get("client_platform"):
+        kind = "human"  # list_events names the app that the person typed in, and no origin
     parts = (body.get("message") or {}).get("content")
     parts = [{"type": "text", "text": parts}] if isinstance(parts, str) else parts or []
     texts = [p["text"] for p in parts if p.get("type") == "text"]

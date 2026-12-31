@@ -14,7 +14,7 @@ The try-outs are conversations with made-up content on public repositories. They
 | The text is loaded | the agent reported without being told to. If it reported nothing, ask the owner to look for `/root/.claude/CLAUDE.md` under `/context` |
 | Every typed message is a turn | each line of the owner's list is there once: the normal message, the one typed while the agent worked, the button, the answer to a question form, the one after `/compact` |
 | Nothing else is a turn | no message of the helper, the other session, a tool, a notification or a summary |
-| Sender | write down `origin`, `isSynthetic`, `isMeta` and the type of event for each kind of message, without the text |
+| Sender | write down `client_platform`, `inbound_origin`, `origin`, `isSynthetic`, `isMeta` and the type of event for each kind of message, without the text |
 | The reports can be read | each call has its whole `said` and `kind`, is not cut off and was not refused |
 | No question for the tool | the owner saw none |
 
