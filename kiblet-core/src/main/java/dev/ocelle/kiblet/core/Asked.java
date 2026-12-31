@@ -16,6 +16,15 @@ public record Asked(ExceptionRequest request, RequestState state) {
         Objects.requireNonNull(state, "state");
     }
 
+    /** A request with the rule of its version, for the owner's list. */
+    public record OfRule(Asked asked, RuleId rule) {
+
+        public OfRule {
+            Objects.requireNonNull(asked, "asked");
+            Objects.requireNonNull(rule, "rule");
+        }
+    }
+
     /** One request with its long texts, for its project. */
     public record WithTexts(Asked asked, RequestTexts texts) {
 

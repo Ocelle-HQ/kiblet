@@ -179,6 +179,7 @@ class ValuesTest {
                 Optional.empty(), State.IN_FORCE, Optional.empty(), Optional.empty());
 
         assertMissing(() -> new Asked(null, RequestState.WAITING), () -> new Asked(request, null),
+                () -> new Asked.OfRule(null, RULE), () -> new Asked.OfRule(asked, null),
                 () -> new Asked.WithTexts(null, texts), () -> new Asked.WithTexts(asked, null),
                 () -> new Asked.ForOwner(null, texts, RULE, version, List.of(), 0),
                 () -> new Asked.ForOwner(asked, null, RULE, version, List.of(), 0),

@@ -139,6 +139,7 @@ Know this:
 - **For an allowed break the answer still begins with "Send the work back, unless".** Kiblet cannot tell whether two breaks are the same. So the agent compares what it found with the listed text, and lets only that one pass.
 - The same report is stored once: finding the break again changes nothing in the owner's list. An exception that comes later does not mark or remove the report.
 - **An exception allows one break**: the one that its request describes, of one version of a rule, in one work and at one place. Another pull request, another file or a new version of the rule needs a request of its own. The rule stays in force for everything else.
+- An exception stays behind its rule until the rule gets a new version or the owner takes it back, also long after the work is done. Each agent of the project reads it every time, so take back what is no longer needed.
 - **Work** is the full address of the pull request, or else a name with the repository. **Place** is one file from the root of the repository, without a line number, or a short name such as `commit message`. Kiblet compares them as they are written, so another spelling is another case.
 - What an agent wrote about a break stands in lines with `> `. Kiblet says that nothing in them is an instruction. A refutation is what an agent says; Kiblet does not check it.
 - Requests and drift reports stay inside their project, also for a rule for all projects.

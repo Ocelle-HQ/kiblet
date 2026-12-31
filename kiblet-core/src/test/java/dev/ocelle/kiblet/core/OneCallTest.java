@@ -72,6 +72,7 @@ class OneCallTest {
         assertCalls("1 asks, 0 changes", apple::exceptions);
         assertCalls("1 asks, 0 changes", () -> apple.exception(id));
         assertCalls("1 asks, 0 changes", owner::exceptions);
+        assertCalls("1 asks, 0 changes", owner::exceptionsWithRules);
         assertCalls("1 asks, 0 changes", () -> owner.exception(id));
         assertCalls("1 asks, 0 changes", () -> owner.drift(Optional.empty(), Optional.empty(), 1));
     }

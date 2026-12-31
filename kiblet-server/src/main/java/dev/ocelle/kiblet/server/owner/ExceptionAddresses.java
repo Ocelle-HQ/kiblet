@@ -9,10 +9,8 @@ import dev.ocelle.kiblet.core.Reason;
 import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.RequestState;
 import dev.ocelle.kiblet.core.RuleId;
-import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.server.access.LongText;
 import dev.ocelle.kiblet.server.problem.Problem;
-import java.util.HashMap;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -30,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 class ExceptionAddresses {
 
     /** @param place minus its position in the order of storing, so the newest comes first and no place ever changes */
-    private record Stored(long place, Asked asked) {
+    private record Stored(long place, Asked asked, RuleId rule) {
 
         private long characters() {
             var request = asked.request();
@@ -45,17 +43,14 @@ class ExceptionAddresses {
         if (state != null && !"waiting".equals(state)) {
             throw Problem.badRequest();
         }
-        var all = desk.exceptions();
-        // Read after the requests: rules are only added, so the version of each request is there.
-        var rules = new HashMap<VersionId, RuleId>();
-        desk.rules().forEach(rule -> rule.versions().forEach(version -> rules.put(version.id(), rule.id())));
-        var wanted = IntStream.range(0, all.size()).mapToObj(at -> new Stored(at - all.size() + 1L, all.get(at)))
+        var all = desk.exceptionsWithRules();
+        var wanted = IntStream.range(0, all.size())
+                .mapToObj(at -> new Stored(at - all.size() + 1L, all.get(at).asked(), all.get(at).rule()))
                 .filter(stored -> state == null || stored.asked().state() == RequestState.WAITING)
                 .filter(stored -> project == null || stored.asked().request().project().value().equals(project));
         return Page.of(VersionBody.list("exceptions", state, project), wanted,
                         stored -> new Page.Place(stored.place(), ""), Stored::characters, after, limit)
-                .map(stored -> ExceptionBody.Entry.of(stored.asked(),
-                        rules.get(stored.asked().request().version())));
+                .map(stored -> ExceptionBody.Entry.of(stored.asked(), stored.rule()));
     }
 
     @GetMapping(path = "/owner/exceptions/{exception}", produces = MediaType.APPLICATION_JSON_VALUE)

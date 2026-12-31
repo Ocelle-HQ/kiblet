@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -547,7 +548,18 @@ public final class OwnerDesk {
 
     /** The requests for an exception of all projects, each as it stands now, the newest first. */
     public List<Asked> exceptions() {
-        return store.ask(owner, view -> asked(view, view.rules()));
+        return exceptionsWithRules().stream().map(Asked.OfRule::asked).toList();
+    }
+
+    /** As {@link #exceptions()}, each with its rule. A second question for it would hold all requests in memory. */
+    public List<Asked.OfRule> exceptionsWithRules() {
+        return store.ask(owner, view -> {
+            var rules = view.rules();
+            var ruleOf = new HashMap<VersionId, RuleId>();
+            rules.forEach(rule -> rule.versions().forEach(version -> ruleOf.put(version.id(), rule.id())));
+            return asked(view, rules).stream()
+                    .map(asked -> new Asked.OfRule(asked, ruleOf.get(asked.request().version()))).toList();
+        });
     }
 
     /**
