@@ -2,7 +2,7 @@
   "mission_slug": "kiblet-word-search-01MB5D1P",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -11,7 +11,7 @@
       "evidence": "TextRulesTest.cutsSearchWordsAndCountsEachOnce; ProposalToolsTest.searchWordsThatAreRefusedAreNamed; ToolListTest.theToolsAreThoseOfTheReviewedList",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -21,7 +21,7 @@
       "evidence": "OwnProposalsTest.searchWordsAreNoPartOfTheRuleSoOtherOnesStoreNothing, searchWordsTakeNoRoom; ProposalToolsTest.otherSearchWordsMakeNoOtherProposal, theSearchWordsStandInNoAnswer",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -31,7 +31,7 @@
       "evidence": "VersionAddressesTest.theSearchWordsAreThereWithTheirHiddenCharacters; StoreContract.searchWordsComeBackAsGivenWithEveryVersion",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -41,7 +41,7 @@
       "evidence": "SearchAddressesTest; SearchTest.aRuleInEachStateIsFoundAndSaysItsState; ApprovingAppTest.itFindsARuleByWordsThatAreNotInItsText",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -51,7 +51,7 @@
       "evidence": "AlikeTest; RankingTest.alikeNeedsTwoWords, alikeNeedsAThirdOfTheBestScore",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -61,7 +61,7 @@
       "evidence": "StoreContract.whatOnlyASourceOrALinkSaysFindsNothing, whatIsHiddenChangesNothingInTheList",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -71,7 +71,7 @@
       "evidence": "StoreContract.whatIsFoundFollowsEachAct, eachTimeInPublicStartsAfreshAlsoForTheSearch",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -81,7 +81,7 @@
       "evidence": "QuestionTest.findsAnotherFormOfAWord, doesNotFindWhatItDoesNotPromise; WordsTest",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -91,7 +91,7 @@
       "evidence": "QuestionTest; ApprovingAppTest.anyTextCanBeSearchedFor; AlikeTest for the search words before the text",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -101,7 +101,7 @@
       "evidence": "SearchIndexTest; SearchIndexCrashTest; ProposalsCrashTest.aKillLeavesTheOldStateOrTheNewOneAndTheSameActCanBeDoneAgain",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -111,7 +111,7 @@
       "evidence": "UpgradeTest.theRulesAreFoundByTheirWords, aBackupOfAnUpgradedDatabaseCanBeRestoredAndSearched; SearchIndexCrashTest",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -121,47 +121,47 @@
       "evidence": "StoreContract; BrokenStoresTest; MemoryStoreTest of the example",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
       "criterion_id": "FR-013",
       "description": "Guides",
-      "proof_type": "manual",
+      "proof_type": "code_review",
       "evidence": "Read against the code in the review before the pull request; checkOpenApiChanges",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
       "criterion_id": "NFR-001",
       "description": "Speed of agents",
-      "proof_type": "manual",
+      "proof_type": "manual_qa",
       "evidence": "kitty-specs/kiblet-word-search-01MB5D1P/tasks/WP04-numbers.md",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
       "criterion_id": "NFR-002",
       "description": "Speed of the owner",
-      "proof_type": "manual",
+      "proof_type": "manual_qa",
       "evidence": "kitty-specs/kiblet-word-search-01MB5D1P/tasks/WP04-numbers.md",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
       "criterion_id": "NFR-003",
       "description": "Upgrade",
-      "proof_type": "manual",
+      "proof_type": "manual_qa",
       "evidence": "kitty-specs/kiblet-word-search-01MB5D1P/tasks/WP04-numbers.md",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -171,17 +171,17 @@
       "evidence": "ToolListTest.theToolsAndTheTextAtConnectingAreShort; tools.json grew by 178 characters",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
       "criterion_id": "NFR-005",
       "description": "CI",
-      "proof_type": "manual",
-      "evidence": "Measured when the pull request runs in CI",
-      "pass_fail": "pending",
+      "proof_type": "manual_qa",
+      "evidence": "Clean ./gradlew verify of main 084a9e5 and of this branch in turns, 3 rounds, 4 processors as in CI: 226, 221, 208 s and 250, 233, 235 s, so 12 to 27 s more. Single CI runs cannot be compared: the same step took 225 s on main and 343 s on another branch without this work",
+      "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -191,7 +191,7 @@
       "evidence": "TwinsTest.whatLooksAlikeTellsNothingHidden; AlikeTest.nothingHiddenChangesTheListOrItsOrder; ProjectQuestionTest.theRulesOfOthersAreNotReadForWhatMayLookAlike; SearchIndexTest",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -201,7 +201,7 @@
       "evidence": "AlikeTest.whatTheProjectGetsAndWhatItProposedIsListed",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -211,7 +211,7 @@
       "evidence": "HistoryGuardTest.aNormalTableUnderANameOfTheIndexIsNoticed",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
@@ -221,17 +221,17 @@
       "evidence": "checkOpenApiChanges; ProposalToolsTest (calls without search_words); UpgradeTest",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     },
     {
       "criterion_id": "C-005",
       "description": "Small",
-      "proof_type": "manual",
+      "proof_type": "code_review",
       "evidence": "Reading of the whole diff",
       "pass_fail": "pass",
       "verified_by": "orchestrator",
-      "verified_at": "2026-12-31T22:18:24.100254+00:00",
+      "verified_at": "2026-12-31T22:53:18.087096+00:00",
       "notes": ""
     }
   ],
