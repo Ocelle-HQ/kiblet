@@ -95,12 +95,12 @@ class OwnProposalsTest {
     }
 
     private static Proposal first(DeskFixture twin) {
-        var first = twin.apple.proposals().getFirst();
+        var first = twin.apple.proposals().newest().getFirst();
         return new Proposal(first.rule(), first.version(), first.number());
     }
 
     private static List<OwnProposal> apple(DeskFixture twin) {
-        return twin.apple.proposals();
+        return twin.apple.proposals().newest();
     }
 
     private static void assertSameLearned(DeskFixture one, DeskFixture other) {
@@ -156,7 +156,7 @@ class OwnProposalsTest {
         desks.banana.proposeRule(content("by banana", EVERYWHERE));
 
         assertEquals(List.of(new OwnProposal(given.rule(), newest.version(), 3, content("3 by apple", IN_APPLE),
-                ENDED, false)), apple.proposals());
+                ENDED, false)), apple.proposals().newest());
     }
 
     @Test
@@ -202,7 +202,7 @@ class OwnProposalsTest {
     }
 
     private List<Link> onlyLinks() {
-        var all = apple.proposals();
+        var all = apple.proposals().newest();
         assertEquals(1, all.size());
         return all.getFirst().content().links();
     }
@@ -211,7 +211,7 @@ class OwnProposalsTest {
     void whatWasProposedInPrivateIsNotListedInPublic() {
         apple.proposeRule(X);
         desks.setPublic(APPLE, true);
-        assertEquals(List.of(), apple.proposals());
+        assertEquals(List.of(), apple.proposals().newest());
         apple.proposeRule(Y);
         assertEquals(List.of("y WAITING"), states(desks));
 
@@ -261,7 +261,7 @@ class OwnProposalsTest {
         var again = assertStoresNothing(() -> apple.proposeRule(X, limit));
         assertEquals(new OwnProposal(given.rule(), given.version(), 1, asSeen, APPROVED, false), again);
         assertEquals(again, assertStoresNothing(() -> apple.proposeVersion(given.rule(), asSeen, limit)));
-        assertEquals(List.of(), apple.proposals());
+        assertEquals(List.of(), apple.proposals().newest());
     }
 
     @Test
@@ -504,7 +504,7 @@ class OwnProposalsTest {
         assertEquals(own.version(), desk.proposeVersion(own.rule(), X, reached).version(), "a repeat");
     }
 
-    // What is not approved
+    // What waits
 
     private static final int MOST = 5_000_000;
     private static final Reason FULL = new Reason.TooMuchNotApproved(MOST);
@@ -521,7 +521,7 @@ class OwnProposalsTest {
     }
 
     @Test
-    void aProjectStoresOnlySoMuchThatIsNotApproved() {
+    void aProjectStoresOnlySoMuchThatWaits() {
         var store = new MemoryStore();
         var full = new DeskFixture(store);
         var emoji = "\uD83D\uDE00";
@@ -546,32 +546,22 @@ class OwnProposalsTest {
                 content("x", IN_APPLE, whole(id))));
     }
 
+    /** An approval and every way to end make room; only what waits takes it (issue 18). */
     @Test
-    void onlyAnApprovalMakesRoom() {
-        var store = new MemoryStore();
-        var full = new DeskFixture(store);
-        var proposal = fill(store, APPLE, MOST, IN_APPLE);
-        full.assertRefused(FULL, () -> full.apple.proposeRule(X));
-
-        full.yes(proposal);
-        var version = full.apple.proposeVersion(proposal.rule(), X);
-        full.inForce(proposal, "newer", IN_APPLE);
-        assertEquals(State.OUTDATED, full.state(version));
-        full.assertRefused(FULL, () -> full.apple.proposeRule(Y));
-
-        full.owner.withdraw(full.owner.rule(proposal.rule()).versions().getLast().id());
-        full.assertRefused(FULL, () -> full.apple.proposeRule(Y));
-    }
-
-    @Test
-    void aRejectionOrANewerVersionMakesNoRoom() {
-        for (var next : List.<BiConsumer<DeskFixture, Proposal>>of((full, own) -> full.owner.no(own.version()),
-                (full, own) -> full.owner.proposeVersion(own.rule(), Y))) {
+    void whatNoLongerWaitsMakesRoom() {
+        for (var next : List.<BiConsumer<DeskFixture, Proposal>>of((full, own) -> full.yes(own),
+                (full, own) -> full.owner.no(own.version()),
+                (full, own) -> full.owner.proposeVersion(own.rule(), Y),
+                (full, own) -> full.inForce(full.yes(own), "newer", IN_APPLE),
+                (full, own) -> full.owner.withdraw(full.yes(own).version()))) {
             var store = new MemoryStore();
             var full = new DeskFixture(store);
-            next.accept(full, fill(store, APPLE, MOST, IN_APPLE));
-
+            var proposal = fill(store, APPLE, MOST, IN_APPLE);
             full.assertRefused(FULL, () -> full.apple.proposeRule(X));
+
+            next.accept(full, proposal);
+
+            assertEquals(State.WAITING, full.state(full.apple.proposeRule(X)));
         }
     }
 
@@ -631,7 +621,7 @@ class OwnProposalsTest {
     // Small parts
 
     private static List<String> states(DeskFixture of) {
-        return of.apple.proposals().stream().map(own -> own.content().text() + " " + own.state()).toList();
+        return of.apple.proposals().newest().stream().map(own -> own.content().text() + " " + own.state()).toList();
     }
 
     private static Content withReason(String text, String reason) {

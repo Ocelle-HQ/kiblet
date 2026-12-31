@@ -16,6 +16,7 @@ import dev.ocelle.kiblet.core.source.EntryId;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,7 @@ class AllowedTest {
     private static final VersionId MINE = new VersionId(new UUID(8, 1));
     private static final RuntimeException NO_LONGER = new IllegalArgumentException("no longer allowed");
 
-    private final SourceFixture source = new SourceFixture();
+    final SourceFixture source = new SourceFixture();
     private final Proposal inForce = source.desks.inForce("a", IN_APPLE);
     private final Proposal waiting = source.owner.proposeRule(content("b", IN_APPLE));
     private final ExceptionId asked = ExceptionFixture.ask(source.apple, inForce, ExceptionFixture.CASE_1, "a");
@@ -48,7 +49,7 @@ class AllowedTest {
     }
 
     /** Every method that changes something, with a call that is accepted. */
-    private Map<String, Consumer<OwnerDesk>> changes() {
+    Map<String, Consumer<OwnerDesk>> changes() {
         var version = waiting.version();
         var question = source.question(2);
         var report = source.report(1);
@@ -76,7 +77,7 @@ class AllowedTest {
         return calls;
     }
 
-    private Map<String, Consumer<OwnerDesk>> questions() {
+    Map<String, Consumer<OwnerDesk>> questions() {
         var known = new TreeMap<String, Consumer<OwnerDesk>>(Map.of(
                 "exceptions()", OwnerDesk::exceptions,
                 "exceptionsWithRules()", OwnerDesk::exceptionsWithRules,
@@ -87,6 +88,9 @@ class AllowedTest {
                 "rule(RuleId)", desk -> desk.rule(inForce.rule()), "history()", OwnerDesk::history,
                 "sources()", OwnerDesk::sources, "look(VersionId)", desk -> desk.look(waiting.version()),
                 "preview(VersionId)", desk -> desk.preview(waiting.version())));
+        known.put("endedRules()", OwnerDesk::endedRules);
+        known.put("waitingProposals(Predicate,Comparator,int)", desk ->
+                desk.waitingProposals(_ -> true, Comparator.comparing(rule -> rule.id().value()), 1));
         return known;
     }
 

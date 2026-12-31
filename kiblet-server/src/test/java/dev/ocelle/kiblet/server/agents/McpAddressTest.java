@@ -204,7 +204,7 @@ class McpAddressTest extends RealPort {
         assertFalse(textOf("get_rules", Map.of()).contains("Round down."));
         var owner = kiblet.forOwner(new Identity("Test Owner", Identity.Kind.PERSON));
         owner.yes(kiblet.forProject(new ProjectId(project), new Identity("x", Identity.Kind.AGENT)).proposals()
-                .getFirst().version());
+                .newest().getFirst().version());
 
         assertTrue(textOf("get_rules", Map.of()).contains("\nRule: Round down.\nWhy: The law.\nSource: a talk"));
         assertTrue(textOf("get_proposals", Map.of()).contains(": approved.\n> Round down."));
@@ -224,7 +224,7 @@ class McpAddressTest extends RealPort {
             assertEquals(1, stored);
         }
         assertEquals(1, kiblet.forProject(new ProjectId(project), new Identity("x", Identity.Kind.AGENT)).proposals()
-                .size());
+                .newest().size());
     }
 
     @Test

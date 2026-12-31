@@ -106,15 +106,15 @@ class KibletTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"projects", "rules"})
-    void aStoreThatFailsToReadProjectsOrRulesFailsTheCheck(String broken) {
+    @ValueSource(strings = {"projects", "rule"})
+    void aStoreThatFailsToReadProjectsOrARuleFailsTheCheck(String broken) {
         var failure = new StoreFailed("cannot read " + broken, false, null);
         var kiblet = new Kiblet(failing(broken, failure), () -> NOW, UUID::randomUUID);
 
         assertSame(failure, assertThrows(StoreFailed.class, kiblet::checkStore));
     }
 
-    /** A store whose owner view cannot read one of its two lists. */
+    /** A store whose owner view cannot read its projects or a rule. */
     private static Store failing(String broken, StoreFailed failure) {
         var view = new OwnerView() {
             @Override
@@ -124,7 +124,7 @@ class KibletTest {
 
             @Override
             public List<Rule> rules() {
-                return read("rules");
+                throw new AssertionError("the check must not read all rules");
             }
 
             @Override
@@ -134,7 +134,7 @@ class KibletTest {
 
             @Override
             public Optional<Rule> rule(RuleId rule) {
-                return Optional.empty();
+                return this.<Rule>read("rule").stream().findFirst();
             }
 
             @Override

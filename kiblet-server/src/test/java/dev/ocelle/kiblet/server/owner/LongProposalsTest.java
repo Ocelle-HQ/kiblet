@@ -29,7 +29,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Projects with millions of characters. Not on the server of {@link ServerWithProjects}: what is proposed is stored
- * for ever, and the store reads all of it for every rule that a test there writes or looks at.
+ * for ever, and the lists of the owner there would have all of it.
  */
 class LongProposalsTest extends WithRules {
 
@@ -72,7 +72,7 @@ class LongProposalsTest extends WithRules {
     }
 
     @Test
-    void anApprovalMakesRoomForTheNextProposalAndARejectionNone() throws Exception {
+    void aRejectionMakesRoomForTheNextProposalAndAnApprovalToo() throws Exception {
         var project = project();
         var agent = agent(project, "Example agent");
         // They fill the room of the project.
@@ -81,12 +81,15 @@ class LongProposalsTest extends WithRules {
         var next = content(project, "Use tabs.");
         assertEquals(full, assertThrows(Refused.class, () -> agent.proposeRule(next)).reason());
 
-        reject(proposals.subList(0, 100));
-        reject(proposals.subList(100, 124));
         succeeded(asOwner("PUT /owner/versions/" + UUID.randomUUID(), written(project, "Use spaces.").toString()));
         assertEquals(full, assertThrows(Refused.class, () -> agent.proposeRule(next)).reason());
 
-        succeeded(asOwner(put(proposals.getLast(), "/approval"), ""));
+        reject(proposals.subList(0, 1));
         agent.proposeRule(next);
+        proposed(project, 1, 10_000);
+        assertEquals(full, assertThrows(Refused.class, () -> agent.proposeRule(content(project, "Again."))).reason());
+
+        succeeded(asOwner(put(proposals.getLast(), "/approval"), ""));
+        agent.proposeRule(content(project, "Again."));
     }
 }

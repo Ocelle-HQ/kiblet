@@ -50,7 +50,6 @@ final class AdapterJar {
                 public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
                     return question.apply(new ProjectView() {
                         public Optional<Project> project() { return Optional.empty(); }
-                        public List<VisibleRule> rules() { return List.of(); }
                         public List<VisibleRule> approved() { return List.of(); }
                         public List<VisibleRule> waiting() { return List.of(); }
                         public List<VisibleRule> settled(int most) { return List.of(); }

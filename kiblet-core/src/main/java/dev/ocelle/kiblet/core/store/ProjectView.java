@@ -18,6 +18,8 @@ import java.util.Optional;
  * <p>Shared: of the rules it gets only versions for the asker's project or for all projects, in parts. Each question
  * about rules gives some of them and never another. The core joins the parts, so a version may come in several. A
  * version is <em>own</em> if {@link VisibleVersion#proposedByAsker()} is true.
+ * <p>Shared: a project that becomes public starts afresh. What it proposed before is not proposed by the asker, as
+ * {@link VisibleVersion} says; while it is private, all that it ever proposed is.
  * <p>Adapter: no question about rules reads the text of a version that it does not give. Facts about a rule are read
  * without a text. No row is passed, not even to skip it, of a rule that the asker never proposed for, that never had a
  * yes for it or for all projects, and that the call does not name. So the time of a reply does not show how much others
@@ -29,16 +31,6 @@ public interface ProjectView {
      * The asker itself; empty if there is no such project.
      */
     Optional<Project> project();
-
-    /**
-     * Shared: exactly the rules that have a version for the asker's project or for all projects, and of each only
-     * those versions. The facts of a {@link VisibleRule} are about the whole rule, also about versions left
-     * out.
-     * <p>Shared: a project that becomes public starts afresh. What it proposed before is not proposed by the asker, as
-     * {@link VisibleVersion} says; while it is private, all that it ever proposed is.
-     * <p>Rules and versions come in no promised order; the core sorts.
-     */
-    List<VisibleRule> rules();
 
     /**
      * Shared: each rule with a version for the asker or for all projects that ever had a yes, with only those

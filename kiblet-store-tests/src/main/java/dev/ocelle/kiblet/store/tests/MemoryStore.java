@@ -175,11 +175,6 @@ public final class MemoryStore implements Store {
         }
 
         @Override
-        public List<VisibleRule> rules() {
-            return rules(version -> true);
-        }
-
-        @Override
         public List<VisibleRule> approved() {
             return rules(ForProject::hadAYes);
         }

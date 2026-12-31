@@ -51,7 +51,7 @@ public sealed interface Reason {
     /** All parts of a content together, in {@code char}s; {@code TooLong} is about one of them, in code points. */
     record ProposalTooLong(int limit) implements Reason {}
 
-    /** The proposals of the project that it does not see as approved, with this one, in {@code char}s. */
+    /** The proposals of the project that it sees as waiting, with this one, in {@code char}s. */
     record TooMuchNotApproved(int limit) implements Reason {}
 
     record NotAPerson() implements Reason {}
@@ -90,6 +90,9 @@ public sealed interface Reason {
     record ReachNotAllowed() implements Reason {}
 
     record NewVersionsFromOwner() implements Reason {}
+
+    /** The rule has so many versions that only the owner adds another one. */
+    record TooManyVersions() implements Reason {}
 
     record Unchanged() implements Reason {}
 

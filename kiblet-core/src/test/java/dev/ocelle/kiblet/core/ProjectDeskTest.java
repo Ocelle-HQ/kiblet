@@ -494,7 +494,7 @@ class ProjectDeskTest {
         owner.changeProject(APPLE, "Apple", kinds("build"));
 
         assertRepeat(withLink, () -> apple.proposeVersion(withLink.rule(), linked));
-        assertEquals(List.of(), apple.proposals().getFirst().content().links());
+        assertEquals(List.of(), apple.proposals().newest().getFirst().content().links());
         assertRepeat(withKind, () -> apple.proposeVersion(withKind.rule(), withKinds(content("b", IN_APPLE), "docs")));
         desks.assertRefused(new Reason.UnknownRule(other.rule()), () -> apple.proposeVersion(withLink.rule(),
                 content("not proposed before", IN_APPLE, against(other))));

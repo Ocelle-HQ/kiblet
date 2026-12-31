@@ -3,6 +3,7 @@ package dev.ocelle.kiblet.store.tests;
 
 import static java.util.stream.Collectors.toSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Answer;
@@ -88,7 +89,8 @@ public abstract class RandomHistories {
             "refused UnknownExceptionRequest", "refused ExceptionAnswered", "refused ExceptionEnded",
             "refused ExceptionNotApproved", "refused TooManyWaiting");
     /** Their texts would make every history slow. The tests of the core have them. */
-    private static final Set<String> TOO_BIG = Set.of("refused ProposalTooLong", "refused TooMuchNotApproved");
+    private static final Set<String> TOO_BIG = Set.of("refused ProposalTooLong", "refused TooMuchNotApproved",
+            "refused TooManyVersions");
 
     /** What a project meets that names its own rule, without a yes so far, after the project was changed. */
     private static final String STARTED_AFRESH = "own rule unknown since the project is public";
@@ -341,7 +343,11 @@ public abstract class RandomHistories {
     }
 
     private static Object proposals(Kiblet kiblet, ProjectId project) {
-        return reply(() -> kiblet.forProject(project, READER).proposals());
+        return reply(() -> {
+            var list = kiblet.forProject(project, READER).proposals();
+            assertFalse(list.someLeftOut(), "no history is long enough to leave some out");
+            return list.newest();
+        });
     }
 
     private static boolean isRepeat(Object reply) {

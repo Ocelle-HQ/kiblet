@@ -43,11 +43,6 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
     }
 
     @Override
-    public List<VisibleRule> rules() {
-        return rules((version, isOwn) -> true);
-    }
-
-    @Override
     public List<VisibleRule> approved() {
         return rules((version, isOwn) -> hadAYes(version));
     }

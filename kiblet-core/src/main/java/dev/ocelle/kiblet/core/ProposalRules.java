@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** The checks of a proposal that both desks share, over the versions that the asker's view holds. */
+/** The checks of a proposal that both desks share, over the versions that were read for the call. */
 final class ProposalRules {
 
     /** What both views know of a version. */

@@ -22,11 +22,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * What a person can do and read as the owner. Made by {@link Kiblet#forOwner}.
@@ -124,7 +126,7 @@ public final class OwnerDesk {
     public Proposal proposeRule(Content content) {
         TextRules.check(content);
         return propose(changes -> {
-            var rules = ProposalRules.ofOwner(changes.rules());
+            var rules = ProposalRules.ofOwner(withLinked(changes, Optional.empty(), content));
             checkTargets(changes, rules, content);
             rules.replacedAsWhole(content, Set.of());
             return rules.next(new RuleId(ids.get()), new VersionId(ids.get()), content);
@@ -143,7 +145,7 @@ public final class OwnerDesk {
     public Proposal proposeVersion(RuleId rule, Content content) {
         TextRules.check(content);
         return propose(changes -> {
-            var rules = ProposalRules.ofOwner(changes.rules());
+            var rules = ProposalRules.ofOwner(withLinked(changes, changes.rule(rule), content));
             if (!rules.hasRule(rule)) {
                 throw new Refused(new Reason.UnknownRule(rule));
             }
@@ -185,13 +187,13 @@ public final class OwnerDesk {
         });
     }
 
-    /** On its own, so that all the rules it reads are free again before the approval reads them once more. */
+    /** On its own, so that what it reads is free again before the approval reads it once more. */
     private Act.Proposed written(OwnerChanges changes, VersionId id, Optional<RuleId> rule,
             Optional<VersionId> seenInForce, Content content) {
-        var rules = ProposalRules.ofOwner(changes.rules());
-        if (rules.version(id).isPresent()) {
+        if (changes.version(id).isPresent()) {
             throw new Refused(new Reason.VersionExists(id));
         }
+        var rules = ProposalRules.ofOwner(withLinked(changes, rule.flatMap(changes::rule), content));
         if (rule.isPresent() && !rules.hasRule(rule.get())) {
             throw new Refused(new Reason.UnknownRule(rule.get()));
         }
@@ -239,7 +241,7 @@ public final class OwnerDesk {
 
     /** The one way in which a version comes into force. */
     private void approve(OwnerChanges changes, VersionId version, boolean shownPublic) {
-        var stored = changes.rules();
+        var stored = withLinked(changes, version);
         var rule = ruleOf(stored, version);
         var content = waiting(rule, version).content();
         var rules = ProposalRules.ofOwner(stored);
@@ -273,7 +275,7 @@ public final class OwnerDesk {
      */
     public void no(VersionId version) {
         change(changes -> {
-            waiting(ruleOf(changes.rules(), version), version);
+            waiting(ruleOf(changes, version), version);
             return new Act.Rejected(version);
         });
     }
@@ -287,11 +289,10 @@ public final class OwnerDesk {
      */
     public Map<VersionId, Reason> no(List<VersionId> versions) {
         return inChange(changes -> {
-            var rules = changes.rules();
             var notRejected = new LinkedHashMap<VersionId, Reason>();
             for (var version : new LinkedHashSet<>(versions)) {
                 try {
-                    waiting(ruleOf(rules, version), version);
+                    waiting(ruleOf(changes, version), version);
                     changes.add(now(), new Act.Rejected(version));
                 } catch (Refused refused) {
                     notRejected.put(version, refused.reason());
@@ -310,7 +311,7 @@ public final class OwnerDesk {
      */
     public void withdraw(VersionId version) {
         change(changes -> {
-            var rule = ruleOf(changes.rules(), version);
+            var rule = ruleOf(changes, version);
             var inForce = inState(rule, State.IN_FORCE);
             if (!inForce.equals(Optional.of(version))) {
                 throw new Refused(new Reason.NotTheVersionInForce(inForce));
@@ -328,7 +329,7 @@ public final class OwnerDesk {
      */
     public void allowInPublic(VersionId version) {
         change(changes -> {
-            var found = find(ruleOf(changes.rules(), version), version);
+            var found = find(ruleOf(changes, version), version);
             if (found.state() != State.IN_FORCE) {
                 throw new Refused(new Reason.NotInForce(version));
             }
@@ -347,17 +348,46 @@ public final class OwnerDesk {
 
     /** The rules in force. Each holds only one version: the one in force. */
     public List<Rule> rulesInForce() {
-        return rules(version -> version.state() == State.IN_FORCE);
+        return store.ask(owner, view -> sorted(view.approved(), version -> version.state() == State.IN_FORCE));
     }
 
     /** The rules with a version that waits for an answer. Each holds only one version: the waiting one. */
     public List<Rule> waitingProposals() {
-        return rules(version -> version.state() == State.WAITING);
+        return waitingProposals(_ -> true, ORDER, Integer.MAX_VALUE);
+    }
+
+    /**
+     * As {@link #waitingProposals()}, but only the first of those that are wanted. The others are not kept while it
+     * looks, so it needs no more memory if many wait.
+     *
+     * @param wanted is asked about each rule, with the waiting version alone
+     * @param order no two rules may be equal in it
+     * @param most how many at most
+     */
+    public List<Rule> waitingProposals(Predicate<Rule> wanted, Comparator<Rule> order, int most) {
+        return store.ask(owner, view -> {
+            var first = new PriorityQueue<>(order.reversed());
+            view.waiting(rule -> {
+                if (wanted.test(rule)) {
+                    first.add(rule);
+                    if (first.size() > most) {
+                        first.remove();
+                    }
+                }
+            });
+            return first.stream().sorted(order).toList();
+        });
+    }
+
+    /** The rules of which a version was in force and none is. Each holds only one version: the last that was. */
+    public List<Rule> endedRules() {
+        return store.ask(owner, view -> view.approved().stream().filter(rule -> inState(rule, State.IN_FORCE).isEmpty())
+                .map(rule -> new Rule(rule.id(), List.of(newest(rule)))).sorted(ORDER).toList());
     }
 
     /** Every rule with every version, also rules of which nothing is in force. */
     public List<Rule> rules() {
-        return rules(_ -> true);
+        return store.ask(owner, view -> sorted(view.rules(), _ -> true));
     }
 
     /**
@@ -366,8 +396,7 @@ public final class OwnerDesk {
      * @throws Refused {@code UnknownRule} if there is no such rule
      */
     public Rule rule(RuleId id) {
-        return store.ask(owner, view -> view.rules().stream().filter(rule -> rule.id().equals(id)).findFirst()
-                .map(rule -> only(rule, _ -> true))
+        return store.ask(owner, view -> view.rule(id).map(rule -> only(rule, _ -> true))
                 .orElseThrow(() -> new Refused(new Reason.UnknownRule(id))));
     }
 
@@ -382,7 +411,7 @@ public final class OwnerDesk {
      * @throws Refused {@code UnknownVersion}
      */
     public Look look(VersionId version) {
-        return store.ask(owner, view -> Look.of(view.rules(), version));
+        return store.ask(owner, view -> Look.of(withLinked(view, version), version));
     }
 
     /**
@@ -395,7 +424,7 @@ public final class OwnerDesk {
      * @throws Refused {@code UnknownVersion}; {@code NotInForce} if the version neither waits nor is in force
      */
     public List<Preview> preview(VersionId version) {
-        return store.ask(owner, view -> Preview.of(view.projects(), view.rules(), version));
+        return store.ask(owner, view -> Preview.of(view.projects(), withLinked(view, version), version));
     }
 
     /** Every change that was ever made, in the order in which it was made, which is not always that of the times. */
@@ -454,6 +483,42 @@ public final class OwnerDesk {
         return find(view, id).orElseThrow(() -> new Refused(new Reason.UnknownProject(id)));
     }
 
+    /** The rule of this version, with every version. */
+    private static Rule ruleOf(OwnerView view, VersionId version) {
+        return view.version(version).flatMap(found -> view.rule(found.id()))
+                .orElseThrow(() -> new Refused(new Reason.UnknownVersion(version)));
+    }
+
+    /** The rule of this version, with every version, and what the links of this version name. */
+    private static List<Rule> withLinked(OwnerView view, VersionId version) {
+        var rule = ruleOf(view, version);
+        return withLinked(view, Optional.of(rule), find(rule, version).content());
+    }
+
+    /**
+     * This rule and what the links name: a replaced version, and of its rule and of a contradicted one what waits or
+     * is in force, or else the newest version.
+     */
+    private static List<Rule> withLinked(OwnerView view, Optional<Rule> rule, Content content) {
+        return joined(Stream.concat(rule.stream(), content.links().stream().distinct().flatMap(link -> switch (link) {
+            case Link.ComesFrom _ -> Stream.<Rule>empty();
+            case Link.Contradicts contradicts -> view.now(contradicts.rule()).stream();
+            case Link.Replaces replaces -> view.version(replaces.version()).stream()
+                    .flatMap(old -> Stream.concat(Stream.of(old), view.now(old.id()).stream()));
+        })));
+    }
+
+    /** Each rule once, and in it each version once. */
+    private static List<Rule> joined(Stream<Rule> parts) {
+        var versions = new LinkedHashMap<RuleId, Map<VersionId, Version>>();
+        parts.forEach(part -> {
+            var ofRule = versions.computeIfAbsent(part.id(), _ -> new LinkedHashMap<>());
+            part.versions().forEach(version -> ofRule.putIfAbsent(version.id(), version));
+        });
+        return versions.entrySet().stream()
+                .map(rule -> new Rule(rule.getKey(), List.copyOf(rule.getValue().values()))).toList();
+    }
+
     static Rule ruleOf(List<Rule> rules, VersionId version) {
         return rules.stream().filter(rule -> rule.versions().stream().anyMatch(v -> v.id().equals(version)))
                 .findFirst().orElseThrow(() -> new Refused(new Reason.UnknownVersion(version)));
@@ -494,9 +559,9 @@ public final class OwnerDesk {
                 .orElseGet(() -> newest(rule)).content().priority();
     }
 
-    private List<Rule> rules(Predicate<Version> wanted) {
-        return store.ask(owner, view -> view.rules().stream().map(rule -> only(rule, wanted))
-                .filter(rule -> !rule.versions().isEmpty()).sorted(ORDER).toList());
+    private static List<Rule> sorted(List<Rule> rules, Predicate<Version> wanted) {
+        return rules.stream().map(rule -> only(rule, wanted))
+                .filter(rule -> !rule.versions().isEmpty()).sorted(ORDER).toList();
     }
 
     /** The rule with only the wanted versions, sorted by number. */
@@ -554,7 +619,7 @@ public final class OwnerDesk {
     /** As {@link #exceptions()}, each with its rule. A second question for it would hold all requests in memory. */
     public List<Asked.OfRule> exceptionsWithRules() {
         return store.ask(owner, view -> {
-            var rules = view.rules();
+            var rules = view.approved();
             var ruleOf = new HashMap<VersionId, RuleId>();
             rules.forEach(rule -> rule.versions().forEach(version -> ruleOf.put(version.id(), rule.id())));
             return asked(view, rules).stream()
@@ -569,7 +634,7 @@ public final class OwnerDesk {
      */
     public Asked.ForOwner exception(ExceptionId id) {
         return store.ask(owner, view -> {
-            var rules = view.rules();
+            var rules = view.approved();
             var all = asked(view, rules);
             var asked = find(all, id);
             var rule = ruleOf(rules, asked.request().version());
@@ -604,7 +669,7 @@ public final class OwnerDesk {
 
     private void answer(ExceptionId id, boolean yes) {
         inChange(changes -> {
-            var asked = find(asked(changes, changes.rules()), id);
+            var asked = find(asked(changes, changes.approved()), id);
             var request = asked.request();
             request.answer().ifPresent(answer -> {
                 throw new Refused(new Reason.ExceptionAnswered(answer, request.withdrawn().isPresent()));
@@ -624,7 +689,7 @@ public final class OwnerDesk {
      */
     public void withdraw(ExceptionId id) {
         inChange(changes -> {
-            var asked = find(asked(changes, changes.rules()), id);
+            var asked = find(asked(changes, changes.approved()), id);
             var yes = asked.request().answer().filter(Answer::yes)
                     .orElseThrow(() -> new Refused(new Reason.ExceptionNotApproved(id)));
             if (asked.request().withdrawn().isPresent()) {

@@ -520,11 +520,6 @@ final class BrokenStores {
         }
 
         @Override
-        public List<VisibleRule> rules() {
-            return view.rules();
-        }
-
-        @Override
         public List<VisibleRule> approved() {
             return view.approved();
         }
@@ -803,12 +798,6 @@ final class BrokenStores {
         public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
             return store.ask(asker, view -> question.apply(new ProjectWrapper(view) {
                 @Override
-                public List<VisibleRule> rules() {
-                    view.rules().forEach(rule -> shown.put(rule.id(), rule));
-                    return List.copyOf(shown.values());
-                }
-
-                @Override
                 public Optional<VisibleRule> rule(RuleId id) {
                     view.rule(id).ifPresent(rule -> shown.put(id, rule));
                     return Optional.ofNullable(shown.get(id));
@@ -853,11 +842,6 @@ final class BrokenStores {
                 super(view);
                 this.asker = asker;
                 this.history = history;
-            }
-
-            @Override
-            public List<VisibleRule> rules() {
-                return view.rules().stream().map(this::mistaken).toList();
             }
 
             @Override
@@ -1018,11 +1002,6 @@ final class BrokenStores {
                 @Override
                 public Optional<Project> project() {
                     return store.ask(asker, ProjectView::project);
-                }
-
-                @Override
-                public List<VisibleRule> rules() {
-                    return store.ask(asker, ProjectView::rules);
                 }
 
                 @Override

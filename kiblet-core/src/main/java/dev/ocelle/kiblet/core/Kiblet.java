@@ -18,6 +18,8 @@ import java.util.function.Supplier;
  */
 public final class Kiblet {
 
+    private static final RuleId NO_RULE = new RuleId(new UUID(0, 0));
+
     private final Store store;
     private final InstantSource clock;
     private final Supplier<UUID> ids;
@@ -99,16 +101,16 @@ public final class Kiblet {
     }
 
     /**
-     * Asks the store once, as the owner, for all projects and all rules, and throws away the answer. Nothing is
-     * written and no entry is added to the history.
+     * Asks the store once, as the owner, for all projects and for a rule that does not exist, and throws away the
+     * answer. Nothing is written and no entry is added to the history.
      *
-     * <p>It finds a store that cannot be reached or cannot read its projects and rules. It does not find a store that
-     * can read but not write, and it does not read the history.
+     * <p>It finds a store that cannot be reached, cannot read its projects or cannot look for a rule. It does not find
+     * a store that can read but not write, and it does not read the rules or the history.
      *
      * @throws StoreFailed if the store fails
      */
     public void checkStore() {
         var owner = new Owner(new Identity("Kiblet", Identity.Kind.PERSON));
-        store.ask(owner, view -> view.projects().size() + view.rules().size());
+        store.ask(owner, view -> List.of(view.projects(), view.rule(NO_RULE)));
     }
 }

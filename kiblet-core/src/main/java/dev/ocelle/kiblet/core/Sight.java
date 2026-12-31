@@ -12,9 +12,11 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** What the project gets and may name, of the rules in its view. */
+/** What the project gets and may name, of the parts of rules that were read for the call. */
 final class Sight {
 
+    /** So many rejected and ended proposals together are in the list. */
+    static final int MOST_CLOSED = 100;
     private static final int MAX_CHARS_NOT_APPROVED = 5_000_000;
     private static final Comparator<OwnProposal> BY_RULE =
             Comparator.comparing(own -> own.rule().value().toString());
@@ -101,13 +103,32 @@ final class Sight {
         return givenRules.contains(rule.id()) || rule.firstProposedByAsker() && !rule.everInForce();
     }
 
-    /** The newest proposal of the project for each rule. */
-    List<OwnProposal> proposals() {
-        return rules.stream().flatMap(rule -> rule.versions().stream().filter(VisibleVersion::proposedByAsker)
-                        .max(Comparator.comparingInt(VisibleVersion::number)).map(newest -> own(rule, newest)).stream())
+    /**
+     * The newest proposal of the project for each rule. What is closed is judged by the state that the project sees,
+     * so that the cut does not tell of a hidden yes.
+     *
+     * @param settled as the store gives them, the last one stored first, more of them closed than are listed if there
+     *     are so many
+     */
+    OwnProposals proposals(List<VisibleRule> settled) {
+        // A rule whose newest proposal was not read has no line, also if an older one was.
+        var newest = rules.stream().flatMap(rule -> rule.versions().stream()
+                .filter(version -> version.proposedByAsker()
+                        && rule.newestOfAsker().equals(Optional.of(version.number())))
+                .map(version -> own(rule, version))).toList();
+        var closed = newest.stream().filter(own -> isClosed(own.state())).map(OwnProposal::version)
+                .collect(Collectors.toSet());
+        var listed = settled.stream().flatMap(rule -> rule.versions().stream()).map(VisibleVersion::id)
+                .filter(closed::contains).limit(MOST_CLOSED).collect(Collectors.toSet());
+        return new OwnProposals(newest.stream()
+                .filter(own -> !closed.contains(own.version()) || listed.contains(own.version()))
                 .sorted(Comparator.comparing(OwnProposal::state).thenComparing(own -> own.content().priority())
                         .thenComparing(BY_RULE))
-                .toList();
+                .toList(), listed.size() < closed.size());
+    }
+
+    private static boolean isClosed(ProposalState state) {
+        return state == ProposalState.REJECTED || state == ProposalState.ENDED;
     }
 
     /** The rule that the project gets or proposed, with the same text for the same work. */
@@ -159,10 +180,10 @@ final class Sight {
         };
     }
 
-    /** So that proposals that nobody approves cannot fill the memory. Judged only by what the project may know. */
+    /** So that proposals that nobody answers cannot fill the memory. Judged only by what the project may know. */
     void checkRoom(Content content) {
         var stored = rules.stream().flatMap(rule -> rule.versions().stream()
-                        .filter(version -> version.proposedByAsker() && state(rule, version) != ProposalState.APPROVED))
+                        .filter(version -> version.proposedByAsker() && state(rule, version) == ProposalState.WAITING))
                 .mapToLong(version -> TextRules.charsIn(version.content())).sum();
         if (stored + TextRules.charsIn(content) > MAX_CHARS_NOT_APPROVED) {
             throw new Refused(new Reason.TooMuchNotApproved(MAX_CHARS_NOT_APPROVED));
