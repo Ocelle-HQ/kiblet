@@ -96,7 +96,10 @@ def typed(body, questions):
                 said = c.split("the user said:", 1)[1].strip()
                 mine += [] if said.startswith("[From the app") else [said]  # a chat message closed a question form
             elif p.get("tool_use_id") in questions and not p.get("is_error"):
-                mine.append(c)
+                result = body.get("tool_use_result")
+                answers = result.get("answers") if isinstance(result, dict) else None
+                given = [str(a) for a in answers.values()] if isinstance(answers, dict) else [c]
+                mine += [a for a in given if "[User did not answer this question" not in a]  # it is a message of its own
     return "\n".join(mine).strip(), kind if texts or kind == "none" else None
 
 

@@ -301,6 +301,21 @@ class PartBTest(unittest.TestCase):
         self.assertIn("Which colour? (Red / Blue)", data["turns"][1]["before"])
         self.assertEqual([(r["turn"], r["sure"]) for r in data["reports"]], [(2, True)])
 
+    def test_the_answers_in_a_question_form(self):
+        self.start()
+        for q, answer in (("q1", "[User did not answer this question \u2014 they sent a message instead.]"), ("q2", "Red")):
+            self.say(f"Ask me {q}")
+            self.add("assistant", [{"type": "tool_use", "id": q, "name": "AskUserQuestion", "input": {}}])
+            if q == "q1":
+                self.say("None of these, yellow")
+            self.say([{"type": "tool_result", "tool_use_id": q, "content": f'The user answered: "Which?"="{answer}". Read '
+                       "the answers carefully"}], origin=None, tool_use_result={"answers": {"Which?": answer}})
+            self.agent()
+        self.pages()
+        self.run_it("collect", self.home, ["x"])
+        self.assertEqual([t["person"] for t in self.data()["turns"]],
+                         ["Ask me q1", "None of these, yellow", "Ask me q2", "Red"])
+
     def test_an_answer_that_is_no_page_is_named(self):
         self.start()
         self.say("Task")
