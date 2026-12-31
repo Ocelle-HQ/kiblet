@@ -129,7 +129,7 @@ final class ProposalTools {
                     + (isNewVersion ? " If it should count again, say in the reason why." + ONLY_A_PERSON : "");
             // The project gets it, so a person approved it, and it is shown as a rule.
             case APPROVED -> "This is a rule that this project gets already. Follow it. " + repeat + "\n"
-                    + RuleTools.shown(new GivenRule(own.rule(), own.version(), own.number(), own.content()));
+                    + RuleText.shown(new GivenRule(own.rule(), own.version(), own.number(), own.content()));
         };
     }
 

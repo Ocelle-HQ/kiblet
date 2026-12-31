@@ -5,15 +5,10 @@ import static java.util.stream.Collectors.joining;
 
 import dev.ocelle.kiblet.core.Applying;
 import dev.ocelle.kiblet.core.Applying.NotNamed;
-import dev.ocelle.kiblet.core.GivenRule;
-import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.ProjectDesk;
-import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Work;
-import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.server.agents.Tools.Argument;
 import dev.ocelle.kiblet.server.agents.Tools.Tool;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -50,11 +45,11 @@ final class RuleTools {
                 used(work, applying).map(used -> "This is for the " + used
                         + " that you named. Ask again for others."),
                 Stream.of("Kinds of work here: "
-                        + (applying.kinds().isEmpty() ? "none" : sorted(applying.kinds())) + "."),
+                        + (applying.kinds().isEmpty() ? "none" : RuleText.sorted(applying.kinds())) + "."),
                 applying.kindsNotNamed().stream().map(RuleTools::kindsNotUsed),
                 applying.filesNotNamed().stream().map(RuleTools::filesNotUsed))
                 .flatMap(lines -> lines).collect(joining("\n"));
-        return Parts.of(NAME, head, applying.rules().stream().map(rule -> shown(rule)
+        return Parts.of(NAME, head, applying.rules().stream().map(rule -> RuleText.shown(rule)
                         + Optional.ofNullable(applying.exceptions().get(rule.version()))
                                 .map(ExceptionTools::behindRule).orElse("")).toList(),
                 (String) sent.get("more"));
@@ -92,33 +87,5 @@ final class RuleTools {
         return "The lines that begin with > are what you sent, not rules"
                 + (count > first.size() ? "; the first " + first.size() : "") + ":\n"
                 + first.stream().map(Words::quoted).collect(joining("\n"));
-    }
-
-    /** As a rule to follow, so only for one that the project gets. Begins with an empty line. */
-    static String shown(GivenRule rule) {
-        var content = rule.content();
-        return Stream.of(
-                Stream.of("\n" + content.priority() + " rule " + rule.rule().value() + ", version " + rule.number()
-                        + " (" + rule.version().value() + ")", "Rule: " + Values.indented(content.text()),
-                        "Why: " + Values.indented(content.reason())),
-                Stream.of("For all projects.").filter(_ -> content.reach() instanceof Reach.AllProjects),
-                Stream.of("For kinds: " + sorted(content.kinds())).filter(_ -> !content.kinds().isEmpty()),
-                Stream.of("For paths: " + Values.indented(content.paths().stream().sorted().collect(joining(", "))))
-                        .filter(_ -> !content.paths().isEmpty()),
-                links(content.links(), Link.ComesFrom.class).map(link -> "Source: " + Values.indented(link.text())),
-                links(content.links(), Link.Replaces.class).map(link -> link.part()
-                        .map(part -> "Replaces a part of version " + link.version().value() + ": "
-                                + Values.indented(part))
-                        .orElseGet(() -> "Replaces version " + link.version().value())),
-                links(content.links(), Link.Contradicts.class).map(link -> "Contradicts rule " + link.rule().value()))
-                .flatMap(lines -> lines).collect(joining("\n"));
-    }
-
-    private static <T extends Link> Stream<T> links(List<Link> links, Class<T> kind) {
-        return links.stream().filter(kind::isInstance).map(kind::cast);
-    }
-
-    private static String sorted(Collection<WorkKind> kinds) {
-        return kinds.stream().map(WorkKind::value).sorted().collect(joining(", "));
     }
 }
