@@ -1,0 +1,1 @@
+{"mcpServers": {"kiblet-trial": {"command": "python3", "args": ["${HOME}/.kiblet-trial/report_server.py", "${HOME}/.kiblet-trial/reports.jsonl"]}}}

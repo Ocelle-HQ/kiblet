@@ -222,6 +222,7 @@ class PartBTest(unittest.TestCase):
     def test_only_what_the_person_typed(self):
         self.start()
         self.say("This is a note of the program.", origin=None)
+        self.say("The task from another session.", text_not_typed=True)
         self.say("One\u2028more")
         self.agent()
         self.say("Wrong branch, use main.", origin={"kind": "peer"}, isSynthetic=True)

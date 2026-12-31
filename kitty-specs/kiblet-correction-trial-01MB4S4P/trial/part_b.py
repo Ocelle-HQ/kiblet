@@ -43,7 +43,7 @@ def pages(home):
                     c = p.get("content")
                     text = c if isinstance(c, str) else "".join(x.get("text", "") for x in c or [])
                     saved = re.search(r"(/\S+/tool-results/\S+\.(?:txt|json))", text)
-                    if '{"ccr"' not in text[:200] and saved:
+                    if text.lstrip().startswith(("<persisted-output>", "Output too large")) and saved:
                         text = pathlib.Path(saved.group(1)).read_text(encoding="utf-8")
                     if '{"ccr"' in text:
                         page, _ = json.JSONDecoder().raw_decode(text[text.index('{"ccr"'):])
@@ -74,7 +74,7 @@ def typed(body, questions):
     texts = [p["text"] for p in parts if p.get("type") == "text"]
     if body.get("parent_tool_use_id") or body.get("agent_id"):
         return "", None
-    if body.get("isSynthetic") or body.get("isMeta") or kind not in ("none", "human"):
+    if body.get("isSynthetic") or body.get("isMeta") or body.get("text_not_typed") or kind not in ("none", "human"):
         return "", kind if texts else None
     if kind == "none":  # a summary or a note of the program; answers to tools below have no sender either
         texts = []
@@ -108,7 +108,7 @@ def conversation(events):
         if system:
             if isinstance(body.get("mcp_servers"), list):
                 server = next((s.get("status") for s in body["mcp_servers"]
-                               if isinstance(s, dict) and s.get("name") == SERVER), None)
+                               if isinstance(s, dict) and SERVER in str(s.get("name"))), None)
                 if turns and not turns[-1]["after"]:
                     turns[-1]["server"] = server
             know["compacted"] += body.get("subtype") == "compact_boundary"
