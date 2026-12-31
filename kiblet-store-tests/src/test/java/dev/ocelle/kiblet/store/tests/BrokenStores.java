@@ -51,6 +51,7 @@ import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -109,6 +110,81 @@ final class BrokenStores {
 
     static Supplier<Store> passesOverTheProjectOfASource() {
         return wrapped(PassesOverTheProjectOfASource::new);
+    }
+
+    static Supplier<Store> givesTheRefusedRecordsOfAllProjects() {
+        return refusing((sources, _) -> refused(sources, record -> hasAnswer(record, false)));
+    }
+
+    static Supplier<Store> givesASourceWithoutARefusedRecord() {
+        return refusing((sources, right) -> {
+            var refused = new HashMap<>(right);
+            sources.stream().map(KnownSource::key).filter(key -> key.project().isEmpty())
+                    .forEach(key -> refused.putIfAbsent(key, Set.of()));
+            return refused;
+        });
+    }
+
+    /** Every source gets the refused records of all sources that the project may see. */
+    static Supplier<Store> mixesTheRefusedRecordsOfTwoSources() {
+        return refusing((_, right) -> {
+            var all = right.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+            return right.keySet().stream().collect(Collectors.toMap(source -> source, _ -> all));
+        });
+    }
+
+    static Supplier<Store> forgetsARefusedRecordWithoutAReport() {
+        return refusing((sources, right) -> only(right,
+                refused(sources, record -> hasAnswer(record, false) && record.reported().isPresent())));
+    }
+
+    /** As a store may do that asks only the newest entry. */
+    static Supplier<Store> forgetsANoAfterALaterEntry() {
+        return refusing((sources, right) -> only(right, refused(sources, record -> record.newest().question()
+                .map(record.answers()::get).filter(answer -> !answer.yes()).isPresent())));
+    }
+
+    static Supplier<Store> forgetsANoAfterAYes() {
+        return refusing((sources, right) -> only(right,
+                refused(sources, record -> hasAnswer(record, false) && !hasAnswer(record, true))));
+    }
+
+    static Supplier<Store> takesAYesForANo() {
+        return refusing((sources, right) -> right.isEmpty()
+                ? refused(sources, record -> hasAnswer(record, true)) : right);
+    }
+
+    static Supplier<Store> takesAnOpenQuestionForANo() {
+        return refusing((sources, right) -> right.isEmpty() ? refused(sources, record -> record.newest().question()
+                .filter(question -> !record.answers().containsKey(question)).isPresent()) : right);
+    }
+
+    /** In a question it gives the right ones. */
+    static Supplier<Store> givesAChangeNoRefusedRecords() {
+        return viewed(view -> new ProjectWrapper(view) {
+            @Override
+            public Map<SourceKey, Set<Integer>> refusedRecords() {
+                return view instanceof ProjectChanges ? Map.of() : view.refusedRecords();
+            }
+        }, OwnerWrapper::new);
+    }
+
+    private static boolean hasAnswer(KnownRecord record, boolean yes) {
+        return record.answers().values().stream().anyMatch(answer -> answer.yes() == yes);
+    }
+
+    private static Map<SourceKey, Set<Integer>> refused(List<KnownSource> sources, Predicate<KnownRecord> wanted) {
+        var refused = new HashMap<SourceKey, Set<Integer>>();
+        sources.forEach(source -> source.records().stream().filter(wanted).forEach(record ->
+                refused.computeIfAbsent(source.key(), _ -> new HashSet<>()).add(record.newest().number())));
+        return refused;
+    }
+
+    /** Of the sources that the project may see. */
+    private static Map<SourceKey, Set<Integer>> only(Map<SourceKey, Set<Integer>> right,
+            Map<SourceKey, Set<Integer>> found) {
+        found.keySet().retainAll(right.keySet());
+        return found;
     }
 
     /** As a database adapter may do with a text that a column cannot hold. */
@@ -401,6 +477,11 @@ final class BrokenStores {
         return wrapped(store -> new AskedByProjects(store, mistake));
     }
 
+    /** {@code mistake} gets what the owner sees and the right answer. */
+    private static Supplier<Store> refusing(RefusedMistake mistake) {
+        return wrapped(store -> new MistakesTheRefused(store, mistake));
+    }
+
     private static Supplier<Store> drifting(Drift mistake) {
         return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
             @Override
@@ -552,6 +633,11 @@ final class BrokenStores {
         @Override
         public List<VisibleReport> reports() {
             return view.reports();
+        }
+
+        @Override
+        public Map<SourceKey, Set<Integer>> refusedRecords() {
+            return view.refusedRecords();
         }
 
         @Override
@@ -1040,6 +1126,11 @@ final class BrokenStores {
                 }
 
                 @Override
+                public Map<SourceKey, Set<Integer>> refusedRecords() {
+                    return store.ask(asker, ProjectView::refusedRecords);
+                }
+
+                @Override
                 public List<ExceptionRequest> exceptions() {
                     return store.ask(asker, ProjectView::exceptions);
                 }
@@ -1136,6 +1227,12 @@ final class BrokenStores {
         public <T> T change(Owner asker, Function<OwnerChanges, T> change) {
             refuseInside();
             return super.change(asker, change);
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            refuseInside();
+            return super.change(reader, change);
         }
 
         private void refuseInside() {
@@ -1343,6 +1440,32 @@ final class BrokenStores {
 
         private static SourceKey withoutProject(SourceKey key) {
             return new SourceKey(key.name(), key.address(), key.branch(), key.folder(), Optional.empty());
+        }
+    }
+
+    private interface RefusedMistake {
+        Map<SourceKey, Set<Integer>> apply(List<KnownSource> sources, Map<SourceKey, Set<Integer>> right);
+    }
+
+    /** Says of other records than the port asks that they were refused. */
+    private static final class MistakesTheRefused extends Wrapper {
+
+        private final RefusedMistake mistake;
+
+        MistakesTheRefused(Store store, RefusedMistake mistake) {
+            super(store);
+            this.mistake = mistake;
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            var sources = store.ask(new Owner(Samples.ALICE), OwnerView::sources);
+            return store.ask(asker, view -> question.apply(new ProjectWrapper(view) {
+                @Override
+                public Map<SourceKey, Set<Integer>> refusedRecords() {
+                    return mistake.apply(sources, view.refusedRecords());
+                }
+            }));
         }
     }
 

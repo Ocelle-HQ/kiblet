@@ -15,11 +15,13 @@ import dev.ocelle.kiblet.core.store.VisibleReport;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** What {@link MemoryStore} keeps about sources, in the order stored, and the views of it. */
 final class MemoryRecords {
@@ -93,6 +95,18 @@ final class MemoryRecords {
             }
         }
         return reports;
+    }
+
+    /** The records that ever got a no, by source. */
+    static Map<SourceKey, Set<Integer>> refused(List<Kept> kept, ProjectId asker) {
+        var refused = new HashMap<SourceKey, Set<Integer>>();
+        for (var item : kept) {
+            if (item instanceof Entered entered && entered.answer().filter(answer -> !answer.yes()).isPresent()
+                    && entered.source().project().map(asker::equals).orElse(true)) {
+                refused.computeIfAbsent(entered.source(), key -> new HashSet<>()).add(entered.entry().number());
+            }
+        }
+        return refused;
     }
 
     /** A second mark of the same asker changes nothing. */

@@ -138,7 +138,7 @@ class CompareTest {
         assertDiffers(new Report.Differs(true, true, List.of("Status", "Decision", "Context"), List.of(1, 2),
                 List.of()), good, bad);
         assertDiffers(new Report.Differs(true, true, List.of(), List.of(), List.of()), bad, page("other"));
-        assertEquals("12", bad.title(12));
-        assertEquals("ADR-0012: Keep logs", good.title(12));
+        assertEquals("12", Page.title(bad.adr(), 12));
+        assertEquals("ADR-0012: Keep logs", Page.title(good.adr(), 12));
     }
 }

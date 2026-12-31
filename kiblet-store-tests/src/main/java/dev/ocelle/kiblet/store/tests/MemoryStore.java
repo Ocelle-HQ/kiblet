@@ -44,6 +44,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
@@ -262,6 +263,11 @@ public final class MemoryStore implements Store {
         @Override
         public List<VisibleReport> reports() {
             return MemoryRecords.reports(data.records(), asker);
+        }
+
+        @Override
+        public Map<SourceKey, Set<Integer>> refusedRecords() {
+            return MemoryRecords.refused(data.records(), asker);
         }
 
         @Override

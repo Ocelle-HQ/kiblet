@@ -1,0 +1,169 @@
+{
+  "mission_slug": "kiblet-refused-text-01MB5VDZ",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "No words after a no",
+      "proof_type": "automated_test",
+      "evidence": "RefusedTextTest.afterANoEachProjectHearsThatTheRecordNoLongerCountsAndNothingOfItsText, ifEachDecisionOfAListIsLeftOutThereAreNoWords, aNoToAMissingFileHidesItsText; RecordToolsTest.afterANoAgentsReadOnlyThatTheRecordNoLongerCountsAndWhereItIs",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "By what was answered",
+      "proof_type": "automated_test",
+      "evidence": "SourceRecordsContract.aRecordIsRefusedAfterANoAlsoWithoutAReport, aRefusedRecordStaysOneAfterEveryLaterEntry, aYesOrAnOpenQuestionRefusesNoRecord; RefusedTextTest.theReportOfTheNoStaysNarrowWhileALaterTextWaits, aRefusedRecordThatIsReplacedLaterStaysHidden",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Some decisions count",
+      "proof_type": "automated_test",
+      "evidence": "RefusedTextTest.ofAListOnlyTheDecisionsThatCountHaveTheirWords, aRefusedDecisionStaysHiddenInALaterReport, aRefusedDecisionThatIsReplacedLaterStaysHidden, aYesToAMissingFileGivesNoRefusedDecisionOfTheOlderText; RecordToolsTest.ofARecordThatCountsInPartAgentsReadOnlyTheDecisionsThatCount",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "What differs",
+      "proof_type": "automated_test",
+      "evidence": "RefusedTextTest.whenAllCountsAgainTheReportNamesOnlyWhatItsOwnTextHas, aNewReportOfAPartNamesNoDifferences",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Sentences of a refused record",
+      "proof_type": "automated_test",
+      "evidence": "RefusedTextTest.theSentenceOfARefusedRecordIsLeftOutOfTheReportOfAnother, theSentenceOfARefusedTextIsNotGivenWithAnotherText, aPartKeepsOnlySentencesOfRecordsThatWereNotRefused; RecordToolsTest.aReasonOfARefusedRecordHasItsNumberAndNotItsSentence",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Other answers",
+      "proof_type": "code_review",
+      "evidence": "By reading, as SC-001 says: only RecordTools reads the reports of a project, and it gets them from ProjectDesk.reports(), which takes the words out. A run of both servers on a database that main made also asked for rules, proposals and exceptions: no refused word.",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Never refused",
+      "proof_type": "automated_test",
+      "evidence": "RandomReadingsTest; RefusedTextTest.aRecordThatWasNeverRefusedIsGivenAsItIsAlsoWhileAQuestionWaits; the tests of main for reports, unchanged but for the new types",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "The owner",
+      "proof_type": "automated_test",
+      "evidence": "RandomReadingsTest and RefusedTextTest compare title and text of the owner after each step; QuestionAddressesTest, ReportAddressesTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Say why",
+      "proof_type": "automated_test",
+      "evidence": "RecordToolsTest.afterANoAgentsReadOnlyThatTheRecordNoLongerCountsAndWhereItIs, ofARecordThatCountsInPartAgentsReadOnlyTheDecisionsThatCount, aReasonOfARefusedRecordHasItsNumberAndNotItsSentence compare the whole answer",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Guides",
+      "proof_type": "code_review",
+      "evidence": "docs/agents.md, docs/approving-app.md, docs/sources.md, docs/adapters.md and openapi/owner.yaml; each changed sentence was compared with the code in the review",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "All of it counts",
+      "proof_type": "automated_test",
+      "evidence": "RefusedTextTest.afterALaterYesTheReportHasTheTextThatCountsNow, aRefusedTextThatIsRepairedCountsAndIsGiven, theSentenceOfTheShownTextIsGiven, aTextThatCannotBeReadTodayIsGivenIfAllOfItCounts",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:12:49.974448+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-001",
+      "description": "Reading",
+      "proof_type": "automated_test",
+      "evidence": "SourceRecordsTest.whatAProjectAsksAboutRecordsReadsNoOtherText; ProjectQuestionTest counts the steps with many records of others",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:15:50.999830+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-001",
+      "description": "Each criterion of issue 20 and each way",
+      "proof_type": "automated_test",
+      "evidence": "The log of WP01 names one test for each; the ways W8 and W9 as under FR-006",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:15:50.999830+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-002",
+      "description": "Random histories",
+      "proof_type": "automated_test",
+      "evidence": "RandomReadingsTest, with four plants that it finds; 1,500 other histories in the review",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:15:50.999830+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-003",
+      "description": "A database that main made",
+      "proof_type": "manual_qa",
+      "evidence": "SourceRecordsTest.aDatabaseWithARefusedTextGivesItToNoProjectAndStaysAsItIs. By hand: the server of main made a database with three refused records and gave agents of two projects six marked refused words over MCP; the new server on a copy of it gave none, the owner still got all six, and the stored entries were the same before and after",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T12:15:50.999830+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "SC-004",
+      "description": "verify and weekly",
+      "proof_type": "automated_test",
+      "evidence": "./gradlew verify green on the last code: 3,947 tests, 0 failed, 1 skipped. ./gradlew weekly green once: 7 tests, 0 failed, 47:47 beside other work. It ran before the repairs of the landing review; after those, 5,000 random histories of RandomReadingsTest were green",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T13:01:50.688751+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}

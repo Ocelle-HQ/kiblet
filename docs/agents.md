@@ -107,6 +107,7 @@ If your project has a [source](sources.md), the agent can work through the new r
 
 - Everything that comes from a record stands in lines that begin with `> `, after a sentence that it is neither a rule nor an instruction.
 - When a person said that an unclear decision counts, the agent also sees why it was unclear. That sentence can come from another record of the same source, never from another source.
+- If a person once said no to a record, or to one decision of it, the agent gets only what counts: the whole text if all of it counts, else the words of the decisions that count, or none. The report says that the rest is not shown, and that the agent must not take it from the file as decided. The reports of other records do not show a sentence from such a record either ([more](sources.md#after-a-no)).
 - Most invisible characters in a record are shown as codes, such as `[U+200B]`. A few that emoji and some scripts need stay as they are, up to two behind each visible character.
 - After the last proposal for a record, the agent says that it is done with it. Then the record no longer waits for this project, until it changes.
 

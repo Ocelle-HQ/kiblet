@@ -332,6 +332,88 @@ class BrokenStoresTest {
     }
 
     @Test
+    void noticesAStoreThatGivesTheRefusedRecordsOfAllProjects() {
+        assertSourceFailures(BrokenStores::givesTheRefusedRecordsOfAllProjects, Map.ofEntries(
+                Map.entry("aProjectGetsTheRefusedRecordsOfItsSourcesAndOfThoseForAll",
+                        "refusedRecords() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesASourceWithoutARefusedRecord() {
+        assertSourceFailures(BrokenStores::givesASourceWithoutARefusedRecord, Map.ofEntries(
+                Map.entry("aYesOrAnOpenQuestionRefusesNoRecord",
+                        "refusedRecords() of project apple differs"),
+                Map.entry("theRefusedRecordsAreFromTheMomentOfTheReports",
+                        "refusedRecords() is from a later moment than reports()")));
+    }
+
+    @Test
+    void noticesAStoreThatMixesTheRefusedRecordsOfTwoSources() {
+        assertSourceFailures(BrokenStores::mixesTheRefusedRecordsOfTwoSources, Map.ofEntries(
+                Map.entry("aProjectGetsTheRefusedRecordsOfItsSourcesAndOfThoseForAll",
+                        "refusedRecords() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatForgetsARefusedRecordWithoutAReport() {
+        assertSourceFailures(BrokenStores::forgetsARefusedRecordWithoutAReport, Map.ofEntries(
+                Map.entry("aRecordIsRefusedAfterANoAlsoWithoutAReport",
+                        "refusedRecords() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatForgetsANoAfterALaterEntry() {
+        assertSourceFailures(BrokenStores::forgetsANoAfterALaterEntry, Map.ofEntries(
+                Map.entry("aRefusedRecordStaysOneAfterEveryLaterEntry",
+                        "refusedRecords() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatForgetsANoAfterAYes() {
+        assertSourceFailures(BrokenStores::forgetsANoAfterAYes, Map.ofEntries(
+                Map.entry("aRefusedRecordStaysOneAfterEveryLaterEntry",
+                        "refusedRecords() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatTakesAYesForANo() {
+        assertSourceFailures(BrokenStores::takesAYesForANo, Map.ofEntries(
+                Map.entry("aYesOrAnOpenQuestionRefusesNoRecord",
+                        "refusedRecords() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatTakesAnOpenQuestionForANo() {
+        assertSourceFailures(BrokenStores::takesAnOpenQuestionForANo, Map.ofEntries(
+                Map.entry("aYesOrAnOpenQuestionRefusesNoRecord",
+                        "refusedRecords() of project apple differs"),
+                Map.entry("theRefusedRecordsAreFromTheMomentOfTheReports",
+                        "refusedRecords() is from a later moment than reports()")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesAChangeNoRefusedRecords() {
+        assertSourceFailures(BrokenStores::givesAChangeNoRefusedRecords, Map.ofEntries(
+                Map.entry("aProjectGetsTheRefusedRecordsOfItsSourcesAndOfThoseForAll",
+                        "refusedRecords() of project apple differs"),
+                Map.entry("aRecordIsRefusedAfterANoAlsoWithoutAReport",
+                        "refusedRecords() of project apple differs"),
+                Map.entry("aRefusedRecordStaysOneAfterEveryLaterEntry",
+                        "refusedRecords() of project apple differs"),
+                Map.entry("theRefusedRecordsAreFromTheMomentOfTheReports",
+                        "refusedRecords() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatAnswersAQuestionAboutSourcesFromTwoMoments() {
+        assertSourceFailures(BrokenStores::answersFromTwoMoments, Map.ofEntries(
+                Map.entry("everythingOneQuestionReadsAboutSourcesIsFromOneMoment",
+                        "one question of the owner read from two moments"),
+                Map.entry("theRefusedRecordsAreFromTheMomentOfTheReports",
+                        "refusedRecords() is from a later moment than reports()")));
+    }
+
+    @Test
     void noticesAStoreThatEndsATextAtACharacterZero() {
         assertSourceFailures(() -> BrokenStores.cutsTexts(text -> text.split("\0", 2)[0]), Map.ofEntries(
                 Map.entry("everyEntryComesBackAsStoredAlsoAfterOpeningAgain",

@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "mission_slug": "kiblet-refused-text-01MB5VDZ",
+  "mission_id": "01MB5VDZX2DMGWWJZ5MM8ZT9N0",
+  "mission_branch": "kitty/mission-kiblet-refused-text-01MB5VDZ",
+  "target_branch": "feat/kiblet-refused-text",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/adapters.md",
+        "docs/agents.md",
+        "docs/approving-app.md",
+        "docs/sources.md",
+        "examples/memory-store/src/main/java/com/example/memorystore/ProjectSide.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/Records.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/ProjectDesk.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Records.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/WaitingReport.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Withheld.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/ProjectView.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/RandomReadingsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ReadingDeskTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/RecordsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/RefusedTextTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/SourceFixture.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/SourceStoriesTest.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/agents/RecordTools.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/QuestionAddresses.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/ReportAddresses.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/AdapterJar.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/RecordToolsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/QuestionAddressesTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/ReportAddressesTest.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SourceRecords.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SqliteStore.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/ProjectQuestionTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SourceRecordsTest.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryRecords.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryStore.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/SourceRecordsContract.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenStores.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenStoresTest.java",
+        "openapi/owner.yaml"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-31T11:16:44.053590+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "59bb1e80ffc11ed4add91c1fc55941bb291bc288"
+}

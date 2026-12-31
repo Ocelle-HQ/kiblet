@@ -259,6 +259,8 @@ What the port promises, and who checks it:
 | Of each record the owner and a reading see the last entry added, the last one with a report, every answer it ever got and the marks of that report; of each source the last state. | shared tests |
 | They also see the time of the entry with the report, and the time at which the question of the last entry was first asked. | shared tests |
 | A project sees the last report of each record of its own sources and of those for all projects. A report is dealt with if this project or the owner marked it; no other project's mark shows. | shared tests |
+| `refusedRecords` gives a project the numbers of the records in these sources that ever got a no, also without a report and after a later yes. | shared tests |
+| `refusedRecords` reads no text of a record. | **you** |
 | An answer is stored together with its entry. A second mark of the same asker changes nothing. | shared tests |
 | Nothing kept about sources, exceptions or drift adds to the history or changes a rule. | shared tests |
 | A project gets only its own requests and drift reports, and only those stored since it last became public, also if it is private again. The order decides, not the time. | shared tests |
@@ -362,6 +364,10 @@ For rules, a question no longer gives all of them but the part that is needed. T
 - `OwnerView.waiting`: the proposals that wait, one after the other
 
 `VisibleRule` has `onlyForAsker` in place of `versionsLeftOut`, and `newestOfAsker` is new. `Content.digest()` gives the value for `closedLike`: store it with each proposal, and compute it for the proposals that are there already. An adapter that was built before this change starts, but its health is `DOWN`, and the calls of agents and most addresses of the owner fail. Build it again.
+
+So that agents get no text that the owner said no to, the port has one more method. An adapter without it does not build, and an old build of it starts, but `waiting_records` fails. The health address does not show that: the agent gets an error, and the log names the method. Add it:
+
+- `ProjectView.refusedRecords`: the records that ever got a no, by source
 
 The comments of all these methods say what they must do. In the example, [`ProjectSide`](../examples/memory-store/src/main/java/com/example/memorystore/ProjectSide.java) and [`OwnerSide`](../examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java) show one way for the rules, and [`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) for the exceptions. Then run [the shared tests](#the-shared-tests), with `ExceptionsContract` among them.
 

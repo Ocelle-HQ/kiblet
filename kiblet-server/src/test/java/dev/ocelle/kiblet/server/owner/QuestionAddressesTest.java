@@ -143,7 +143,7 @@ class QuestionAddressesTest extends WithRecords {
 
         assertEquals(204, answer(shown, ACCEPTED, shown).status());
 
-        assertEquals(List.of(reported), offered(number).stream().map(WaitingReport.Shown::text).toList());
+        assertEquals(List.of(reported), offered(number).stream().map(record -> record.text().orElseThrow()).toList());
     }
 
     @Test
@@ -159,7 +159,7 @@ class QuestionAddressesTest extends WithRecords {
         assertEquals(204, answer(shown, ACCEPTED, shown).status());
 
         assertEquals(List.of(shown.get("text").asString()),
-                offered(number).stream().map(WaitingReport.Shown::text).toList());
+                offered(number).stream().map(record -> record.text().orElseThrow()).toList());
     }
 
     @Test
@@ -171,7 +171,7 @@ class QuestionAddressesTest extends WithRecords {
         assertEquals(204, answer(shown, ACCEPTED, shown).status());
 
         assertEquals(List.of(shown.get("text").asString()),
-                offered(number).stream().map(WaitingReport.Shown::text).toList());
+                offered(number).stream().map(record -> record.text().orElseThrow()).toList());
         assertEquals(List.of(), listed(QUESTIONS, number));
         assertCode(404, "unknown-question", ask("GET /owner/questions/" + shown.get("id").asString(), "",
                 bearer(signIn())));

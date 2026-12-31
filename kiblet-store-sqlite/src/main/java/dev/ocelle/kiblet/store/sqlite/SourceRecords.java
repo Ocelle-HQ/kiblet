@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** What {@link SqliteStore} keeps about sources: writes and reads it inside the transaction of a call. */
@@ -152,7 +153,7 @@ final class SourceRecords {
     static List<VisibleReport> reports(Transaction transaction, ProjectId asker) {
         return transaction.run(on -> {
             var reports = new ArrayList<VisibleReport>();
-            for (var source : readKeys(on, " WHERE project IN (?, ?)", NO_PROJECT, asker.value()).entrySet()) {
+            for (var source : readKeysFor(on, asker).entrySet()) {
                 var dealtWith = new HashSet<EntryId>();
                 for (var project : List.of(NO_PROJECT, asker.value())) {
                     dealtWith.addAll(readMarks(on, " AND project = ?2", source.getKey(), project).keySet());
@@ -164,6 +165,27 @@ final class SourceRecords {
             }
             return reports;
         });
+    }
+
+    /** The numbers of the records that ever got a no, by source. As for the reports, nothing of others is read. */
+    static Map<SourceKey, Set<Integer>> refused(Transaction transaction, ProjectId asker) {
+        return transaction.run(on -> {
+            var refused = new HashMap<SourceKey, Set<Integer>>();
+            for (var source : readKeysFor(on, asker).entrySet()) {
+                // With DISTINCT, or without the name of the index, SQLite may take another one and read the rows.
+                var numbers = read(on, "SELECT number FROM record_entry INDEXED BY record_entry_with_question"
+                                + " WHERE source = ? AND question IS NOT NULL AND is_yes = 0",
+                        row -> row.getInt("number"), source.getKey());
+                if (!numbers.isEmpty()) {
+                    refused.put(source.getValue(), new HashSet<>(numbers));
+                }
+            }
+            return refused;
+        });
+    }
+
+    private static Map<Long, SourceKey> readKeysFor(Connection on, ProjectId asker) throws SQLException {
+        return readKeys(on, " WHERE project IN (?, ?)", NO_PROJECT, asker.value());
     }
 
     private static Map<Long, SourceKey> readKeys(Connection on, String which, Object... values) throws SQLException {

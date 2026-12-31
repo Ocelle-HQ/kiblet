@@ -307,6 +307,11 @@ public final class SqliteStore implements Store {
         }
 
         @Override
+        public Map<SourceKey, Set<Integer>> refusedRecords() {
+            return SourceRecords.refused(transaction, asker);
+        }
+
+        @Override
         public void dealtWith(Instant at, Identity by, EntryId report) {
             SourceRecords.mark(transaction, report, new Mark(Optional.of(asker), by, at));
         }

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.FileAt;
@@ -22,12 +23,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Random;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
@@ -39,6 +43,9 @@ import org.junit.jupiter.api.Test;
  * model. It knows what the generator meant when it wrote the files and never asks the code what a file says or how a
  * decision stands. Every reading is done again, with the files in another order, and must add nothing.
  *
+ * <p>The title, a heading, each decision and the sentence of a record about itself say from which text they are. So the
+ * model also finds words of a text that the owner refused, wherever a report has them.
+ *
  * <p>A failure prints the seed of its sequence. {@code -Pseed=<number>} repeats that one sequence. More than 20
  * reasons for one record do not come up here; {@code StandingsTest} has them.
  */
@@ -49,6 +56,8 @@ class RandomReadingsTest {
     private static final int STEPS = 16;
     private static final int RECORDS = 3;
     private static final int WHOLE = 0;
+    /** What {@link Doc#mark} gives. */
+    private static final Pattern MARK = Pattern.compile("\\bx[0-9a-f]{1,8}y\\b");
 
     private final Map<String, Integer> counts = new TreeMap<>();
 
@@ -76,7 +85,10 @@ class RandomReadingsTest {
                                 "an answer that holds", "a report that waits again",
                                 "a decision left the text while another ended",
                                 "a replaced decision under a new number",
-                                "a yes without a file while other words were in question"))
+                                "a yes without a file while other words were in question",
+                                "a yes without a file after a no to the same words",
+                                "refused, given whole", "refused, given in part", "refused, given without words",
+                                "a sentence of a refused record is left out"))
                 .flatMap(names -> names).filter(name -> !counts.containsKey(name)).toList();
         assertEquals(List.of(), missing, "never happened");
     }
@@ -134,7 +146,17 @@ class RandomReadingsTest {
             return Stream.concat(Stream.of(WHOLE), decisions().stream()).toList();
         }
 
+        /** The same for texts that differ only in their form or place. */
+        String mark() {
+            var all = own.name() + list + words + context + says("itself");
+            return "x" + Integer.toHexString(all.hashCode()) + "y";
+        }
+
         String sentence() {
+            return says("Supersedes the previous rule " + mark() + ".");
+        }
+
+        private String says(String itself) {
             var other = "ADR-000" + target;
             return switch (says) {
                 case NOTHING -> "";
@@ -145,7 +167,7 @@ class RandomReadingsTest {
                 case ASKS -> "Supersedes " + other + " in part" + (variant ? "." : " for some sites.");
                 case ASKS_ONE -> "Reverses decision " + decision + " of " + other
                         + (variant ? "." : " for some sites.");
-                case UNCLEAR_ITSELF -> "Supersedes the previous rule.";
+                case UNCLEAR_ITSELF -> itself;
             };
         }
 
@@ -153,8 +175,13 @@ class RandomReadingsTest {
             var marks = bold ? "**" : "";
             var decision = list ? decisions().stream().map(d -> d + ". " + marks + "Word" + marks + " "
                     + words.get(d - 1) + ".").collect(Collectors.joining("\n")) : "Word " + words.getFirst() + ".";
-            return SourceFixture.text(number, own.page, own.text + " " + sentence(), decision) + "\n## Context\n\nWord "
-                    + context + ".\n";
+            return SourceFixture.text(number, own.page, own.text + " " + sentence(), decision)
+                    .replace("Rule " + number, "Rule " + mark()) + "\n## Context " + mark() + "\n\nWord " + context
+                    + ".\n";
+        }
+
+        String title() {
+            return "ADR-000" + number + ": Rule " + mark();
         }
 
         String path() {
@@ -191,7 +218,7 @@ class RandomReadingsTest {
     private record Asked(Map<Integer, Set<Why>> points, Own own, Map<Integer, Object> words) {}
 
     /** {@code hows} has what the report shows, {@code all} the whole record too, which stands for lost decisions. */
-    private record Told(EntryId id, List<Object> words, Map<Integer, How> hows, Map<Integer, How> all, String text) {}
+    private record Told(EntryId id, List<Object> words, Map<Integer, How> hows, Map<Integer, How> all, Doc doc) {}
 
     private static final class Memory {
         /** The last text that could be read. */
@@ -206,6 +233,8 @@ class RandomReadingsTest {
         private Set<Integer> given = Set.of();
         private Told told;
         private boolean wasHeld;
+        /** The words of each text that got a no. A record with one is refused for ever. */
+        private final Set<List<Object>> refused = new HashSet<>();
     }
 
     private final class Sequence {
@@ -239,10 +268,15 @@ class RandomReadingsTest {
             read();
             for (int step = 0; step < STEPS; step++) {
                 var edit = Edit.values()[random.nextInt(Edit.values().length)];
+                int seldom = random.nextInt(24);
                 if (edit == Edit.ANSWER) {
                     answer();
-                } else if (random.nextInt(12) == 0) {
+                } else if (seldom < 2) {
                     together();
+                } else if (seldom == 2) {
+                    refusedAgain();
+                } else if (seldom == 3) {
+                    refusedInPart();
                 } else {
                     // Sometimes two edits arrive in one revision.
                     edit(edit);
@@ -324,9 +358,45 @@ class RandomReadingsTest {
             if (!leaves) {
                 edit(d, FileIs.GONE);
                 read();
-                sources.getFirst().questions().stream().filter(q -> q.record().number() == d.number).findFirst()
-                        .ifPresent(question -> answer(question, true));
+                answerAbout(d.number, true);
             }
+        }
+
+        /** A text with a sentence about itself is refused, goes, comes back, and then its file is gone. */
+        private void refusedAgain() {
+            var d = docs.get(1 + random.nextInt(RECORDS));
+            var first = new Doc(d.number, FileIs.THERE, Own.ACCEPTED, d.list, d.words, d.context, d.bold, d.moved,
+                    Says.NOTHING, d.target, d.decision, d.variant);
+            var second = new Doc(d.number, FileIs.THERE, Own.ACCEPTED, d.list,
+                    d.words.stream().map(word -> word + 1).toList(), d.context, d.bold, d.moved, Says.UNCLEAR_ITSELF,
+                    d.target, d.decision, d.variant);
+            for (var doc : List.of(first, second, first, second)) {
+                docs.put(d.number, doc);
+                read();
+                if (doc == second && memories.get(d.number).refused.isEmpty()) {
+                    answerAbout(d.number, false);
+                }
+            }
+            edit(d, FileIs.GONE);
+            read();
+            answerAbout(d.number, true);
+        }
+
+        /** Decision 1 of a list is refused and 2 counts. */
+        private void refusedInPart() {
+            var d = docs.get(1 + random.nextInt(RECORDS));
+            var o = docs.get(other(d.number));
+            docs.put(d.number, new Doc(d.number, FileIs.THERE, Own.ACCEPTED, true, List.of(random.nextInt(5), 5),
+                    d.context, d.bold, d.moved, Says.NOTHING, d.target, d.decision, d.variant));
+            docs.put(o.number, new Doc(o.number, FileIs.THERE, Own.ACCEPTED, o.list, o.words, o.context, o.bold,
+                    o.moved, Says.ASKS_ONE, d.number, 1, random.nextBoolean()));
+            read();
+            answerAbout(d.number, false);
+        }
+
+        private void answerAbout(int number, boolean yes) {
+            sources.getFirst().questions().stream().filter(q -> q.record().number() == number).findFirst()
+                    .ifPresent(question -> answer(question, yes));
         }
 
         private void edit(Doc of, FileIs file) {
@@ -378,6 +448,7 @@ class RandomReadingsTest {
             }
             assertEquals(made, outcome.reports());
             assertEquals(newQuestions, outcome.questions());
+            reports.forEach(this::checkWords);
             again();
         }
 
@@ -426,6 +497,11 @@ class RandomReadingsTest {
             assertInstanceOf(Reason.QuestionAnswered.class, refusal(question.id(), question.entry()));
             look();
             count("answer " + yes + (memory.noFile ? " without a file" : ""));
+            if (!yes) {
+                memory.refused.add(memory.doc.compared());
+            } else if (memory.noFile && isNewer(memory) && memory.refused.contains(memory.doc.compared())) {
+                count("a yes without a file after a no to the same words");
+            }
             if (memory.noFile) {
                 memory.answerWithoutFile = yes;
                 var had = memory.told == null ? Map.<Integer, How>of() : memory.told.hows;
@@ -440,6 +516,8 @@ class RandomReadingsTest {
                 stand(memory);
             }
             check(memory);
+            // Those of the other records too: they can have a sentence of this one.
+            reports.forEach(this::checkWords);
             again();
         }
 
@@ -577,8 +655,9 @@ class RandomReadingsTest {
                     .map(point -> point.decision().orElse(WHOLE)).toList(), "in question");
             if (!waiting.isEmpty()) {
                 assertEquals(asked(memory, waiting), Set.copyOf(source.reasons(doc.number)), "reasons");
-                assertEquals(memory.noFile && isNewer(memory) ? Optional.of(memory.told.text) : Optional.empty(),
-                        source.question(doc.number).yesGives().map(WaitingReport.Shown::text), "a yes gives");
+                assertEquals(memory.noFile && isNewer(memory) ? Optional.of(memory.told.doc.text())
+                                : Optional.empty(),
+                        source.question(doc.number).yesGives().flatMap(WaitingReport.Shown::text), "a yes gives");
             }
 
             var offered = doc.list ? doc.decisions() : Set.of(WHOLE);
@@ -664,7 +743,7 @@ class RandomReadingsTest {
             var hows = report.record().decisions().stream()
                     .collect(Collectors.toMap(d -> d.point().decision().orElse(WHOLE), WaitingReport.Decision::how));
             var told = new Told(report.id(), memory.doc.compared(), hows, Map.copyOf(memory.hows),
-                    report.record().text());
+                    memory.doc);
             hows.forEach((point, how) -> assertEquals(memory.hows.get(point), how, "shown"));
             if (memory.told != null) {
                 assertNotEquals(List.of(memory.told.words, memory.told.all), List.of(told.words, told.all),
@@ -684,12 +763,80 @@ class RandomReadingsTest {
                     "offered");
             if (!offered.isEmpty()) {
                 boolean same = memory.told.words.equals(memory.doc.compared());
-                assertEquals(same ? memory.doc.text() : memory.told.text, listed.orElseThrow().record().text());
+                if (memory.refused.isEmpty() || isWhole(memory)) {
+                    assertEquals(same ? memory.doc.text() : memory.told.doc.text(),
+                            listed.orElseThrow().record().text().orElseThrow());
+                }
                 if (memory.wasHeld && listed.get().id().equals(memory.told.id)) {
                     count("a report that waits again");
                 }
             }
             memory.wasHeld = listed.isEmpty() && memory.told != null;
+        }
+
+        /** The document whose text a report shows. */
+        private static Doc shown(Memory memory) {
+            return memory.told.words.equals(memory.doc.compared()) ? memory.doc : memory.told.doc;
+        }
+
+        /** The points of the shown text that count by its report and now. A lost decision stands as the whole does. */
+        private static Set<Integer> counting(Memory memory) {
+            var doc = shown(memory);
+            var hows = doc == memory.doc ? memory.hows : memory.told.hows;
+            return (doc.list ? doc.decisions() : Set.of(WHOLE)).stream().filter(point -> hows.get(point) == How.COUNTS
+                            && memory.hows.getOrDefault(point, memory.hows.get(WHOLE)) == How.COUNTS)
+                    .collect(Collectors.toSet());
+        }
+
+        private static boolean isWhole(Memory memory) {
+            return counting(memory).size() == (shown(memory).list ? shown(memory).words.size() : 1);
+        }
+
+        private boolean isRefused(int number) {
+            return !memories.get(number).refused.isEmpty();
+        }
+
+        /** Every string of a report: what the owner refused is nowhere, and nothing else is missing. */
+        private void checkWords(WaitingReport report) {
+            var record = report.record();
+            int number = record.number();
+            var memory = memories.get(number);
+            var ofOwner = sources.getFirst().reports().stream().filter(r -> r.id().equals(report.id())).findFirst()
+                    .orElseThrow();
+            assertEquals(Optional.of(shown(memory).title()), ofOwner.record().title(), "the owner's title");
+            assertEquals(Optional.of(shown(memory).text()), ofOwner.record().text(), "the owner's text");
+            for (var why : record.decisions().stream().flatMap(decision -> decision.unclear().stream()).toList()) {
+                assertTrue(!why.number().equals(OptionalInt.of(number)) || why.sentence().isPresent(), "own number");
+                if (why.number().isPresent() && why.number().getAsInt() != number) {
+                    boolean isLeftOut = isRefused(why.number().getAsInt());
+                    assertEquals(isLeftOut, why.sentence().isEmpty(), "a sentence of another record");
+                    count(isLeftOut ? "a sentence of a refused record is left out" : "a sentence of another record");
+                }
+            }
+            if (!isRefused(number)) {
+                boolean ofRefused = ofOwner.record().decisions().stream().flatMap(d -> d.unclear().stream())
+                        .anyMatch(why -> why.number().isPresent() && isRefused(why.number().getAsInt()));
+                if (!ofRefused) {
+                    assertEquals(new WaitingReport(ofOwner.id(), ofOwner.report(), ofOwner.record(), Optional.empty()),
+                            report, "never refused");
+                }
+                return;
+            }
+            var doc = shown(memory);
+            var counting = counting(memory);
+            boolean isWhole = isWhole(memory);
+            count("refused, given " + (isWhole ? "whole" : counting.isEmpty() ? "without words" : "in part"));
+            assertEquals(isWhole ? Optional.of(doc.title()) : Optional.empty(), record.title(), "title");
+            assertEquals(isWhole ? Optional.of(doc.text()) : Optional.empty(), record.text(), "text");
+            for (var decision : record.decisions()) {
+                int point = decision.point().decision().orElse(WHOLE);
+                assertEquals(!isWhole && counting.contains(point)
+                                ? Optional.of("Word " + doc.words.get(point - 1) + ".") : Optional.empty(),
+                        decision.words(), "words of " + point);
+            }
+            // In the whole report as a string, so that no part of it is forgotten.
+            assertEquals(List.of(), MARK.matcher(report.toString()).results().map(MatchResult::group)
+                    .filter(mark -> !isWhole || !mark.equals(doc.mark())).toList(), "from another text");
         }
     }
 }

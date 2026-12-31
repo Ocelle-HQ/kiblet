@@ -17,7 +17,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * What is kept about one source: every entry, in the order added, and the last state. It never changes; adding gives a
@@ -48,6 +50,12 @@ record Records(List<Line> lines, Optional<SourceState> state) {
     /** The last entry with a report, of each number that has one. */
     Map<Integer, Noticed> reported() {
         return last(entry -> entry.report().isPresent());
+    }
+
+    /** The numbers of the records that ever got a no, whatever came later. */
+    Set<Integer> refused() {
+        return lines.stream().filter(line -> line.answer().filter(answer -> !answer.yes()).isPresent())
+                .map(line -> line.entry().number()).collect(Collectors.toSet());
     }
 
     /** What a reading of this source and the owner see. */

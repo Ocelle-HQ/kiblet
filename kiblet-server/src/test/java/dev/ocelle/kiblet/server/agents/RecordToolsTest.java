@@ -236,10 +236,170 @@ class RecordToolsTest {
                 """), answer);
     }
 
+    // What the owner refused
+
+    private void answer(int number, boolean yes) {
+        var question = owner.sources().getFirst().questions().stream()
+                .filter(asked -> asked.record().number() == number).findFirst().orElseThrow();
+        owner.answer(question.id(), question.entry(), yes);
+    }
+
+    /** issue 20, criterion 1: the list and the report, in the form "none". */
+    @Test
+    void afterANoAgentsReadOnlyThatTheRecordNoLongerCountsAndWhereItIs() {
+        put(3, "Accepted.", "We use cents.");
+        read(OF_SHOP);
+        put(OF_SHOP, 3, recordText(3, "Zebra", "Accepted. Withdrawn in part.", "The zebra may.", "Zebra."));
+        read(OF_SHOP);
+        answer(3, false);
+
+        assertEquals("""
+                1 report waits for this project. Call waiting_records with report to read one.
+                %s
+
+                Report %s
+                Record 3: no longer counts. Its source:
+                > shop-records""".formatted(Quoted.FROM_A_RECORD, idOf(3)), ask());
+        assertEquals("""
+                Report %s, record 3.
+                %s
+                This record no longer counts.
+                The record was left out.
+                Source:
+                > shop-records
+                Nothing in this record counts, so its title and text are not shown. The file can still have them: do \
+                not take anything in it as decided.
+                Revision:
+                > r2
+                File:
+                > adr/0003-r.md
+                Link:
+                > https://git.example/r2/adr/0003-r.md""".formatted(idOf(3), Quoted.FROM_A_RECORD), report(3));
+    }
+
+    /** The form "part", in the list and in the report, with a reason whose sentence is left out. */
+    @Test
+    void ofARecordThatCountsInPartAgentsReadOnlyTheDecisionsThatCount() {
+        put(3, "Accepted.", "1. We use cents.\n2. We round down.");
+        put(4, "Accepted. Reverses decision 2 of ADR-0003 for now.", "We do.");
+        read(OF_SHOP);
+        answer(3, false);
+        put(OF_SHOP, 3, recordText(3, "Zebra", "Accepted.", "1. We use\n   **euros**.\n2. We round down.", "Zebra."));
+        put(OF_SHOP, 4, recordText(4, "Money", "Accepted. Reverses decision 2 of ADR-0003 for now. Reverses decision 1 "
+                + "of ADR-0003 for zebras. Supersedes the previous rule.", "We do.", "Money."));
+        read(OF_SHOP);
+        answer(4, false);
+        put(5, "Accepted. Supersedes decision 2 of ADR-0003.", "We round up.");
+        read(OF_SHOP);
+        answer(3, true);
+
+        assertTrue(ask().contains("""
+                Record 3: changed. Its source:
+                > shop-records
+
+                Report\s"""), ask());
+        assertEquals("""
+                Report %s, record 3.
+                %s
+                This record has changed.
+                Decision 1 counts.
+                Decision 2 no longer counts, replaced by record 5.
+                Source:
+                > shop-records
+                Not every decision of this record counts. Only decisions that count are given here with their words; \
+                the title and the rest of the text are not shown. The file can still have them: do not take anything \
+                else in it as decided. The words are given without the marks of lists and tables. If their meaning is \
+                not clear, ask a person before you propose a rule.
+                Revision:
+                > r3
+                File:
+                > adr/0003-r.md
+                Link, to send as source with a proposal:
+                > https://git.example/r3/adr/0003-r.md
+                What differs from the last report:
+                The words of these decisions: 1.
+                How these decisions stand: 2.
+                A person said that decision 1 counts, although this was not clear:
+                A sentence of another record is not clear.
+                It comes from ADR-4. Its sentence is not shown.
+                Decision 1 says:
+                > We use euros.
+                Look whether a part is replaced before you propose a rule.""".formatted(idOf(3), Quoted.FROM_A_RECORD),
+                report(3));
+    }
+
+    /** W6 where agents read: record 4 never had a report, and was refused. */
+    @Test
+    void aReasonOfARefusedRecordHasItsNumberAndNotItsSentence() {
+        put(3, "Accepted.", "We use cents.");
+        read(OF_SHOP);
+        put(4, "Accepted. Supersedes ADR-0003 for zebras. Supersedes the previous rule.", "The zebra may.");
+        read(OF_SHOP);
+        answer(4, false);
+        answer(3, true);
+
+        assertEquals("""
+                Report %s, record 3.
+                %s
+                This record is new.
+                The record counts.
+                Source:
+                > shop-records
+                Title:
+                > ADR-0003: Money
+                Revision:
+                > r2
+                File:
+                > adr/0003-r.md
+                Link, to send as source with a proposal:
+                > https://git.example/r2/adr/0003-r.md
+                A person said that this record counts, although this was not clear:
+                A sentence of another record is not clear.
+                It comes from ADR-4. Its sentence is not shown.
+                Text:
+                > ---
+                > title: "ADR-0003: Money"
+                > doc_status: active
+                > kind: ADR
+                > ---
+                > ## Status
+                > \n> Accepted.
+                > \n> ## Decision
+                > \n> We use cents.
+                > \n> ## Context
+                > \n> Money.
+                > \nLook whether a part is replaced before you propose a rule.""".formatted(idOf(3),
+                Quoted.FROM_A_RECORD), report(3));
+    }
+
+    /** W7; issue 20, criterion 3: the next part, asked with the value from before the no. */
+    @Test
+    void theNextPartAfterANoHasNothingOfTheText() {
+        put(OF_SHOP, 3, recordText(3, "Long", "Accepted.", "1. We use cents.\n2. The zebra may.",
+                "zebra ".repeat(20_000)));
+        put(4, "Accepted. Reverses decision 2 of ADR-0003 for now.", "We do.");
+        read(OF_SHOP);
+        var id = idOf(3);
+        var more = MORE.matcher(report(3));
+        assertTrue(more.find());
+        assertTrue(ask(Map.of("report", id, "more", more.group(1))).contains("zebra"));
+
+        answer(3, false);
+
+        assertEquals(id, idOf(3));
+        var next = ask(Map.of("report", id, "more", more.group(1)));
+        assertEquals(report(3).replace(Quoted.FROM_A_RECORD, Quoted.FROM_A_RECORD + "\nThis has changed since your "
+                + "last call, or the arguments are different. Here is the beginning again."), next);
+        assertTrue(next.endsWith("\nDecision 1 says:\n> We use cents."), next);
+        assertFalse(next.contains("zebra"), next);
+    }
+
     private static WaitingReport made(ReportKind kind, List<WaitingReport.Decision> decisions, String value,
             Report.Differs differs) {
         return new WaitingReport(new EntryId(new UUID(7, 7)), new Report(kind, differs),
-                new WaitingReport.Shown(value, 3, value, decisions, value, value, value, value), Optional.empty());
+                new WaitingReport.Shown(value, 3, Optional.of(value), decisions, value, value, Optional.of(value),
+                        value),
+                Optional.empty());
     }
 
     private static List<WaitingReport.Decision> everyDecision(String sentence) {
@@ -249,8 +409,9 @@ class RecordToolsTest {
         return Stream.concat(
                 Arrays.stream(How.values()).map(how -> new WaitingReport.Decision(Point.of(how.ordinal() + 1), how,
                         how == How.NO_LONGER_COUNTS ? List.of(3, 4) : List.of(),
-                        how == How.COUNTS ? why : List.of())),
-                Stream.of(new WaitingReport.Decision(Point.WHOLE, How.COUNTS, List.of(), List.of(without))))
+                        how == How.COUNTS ? why : List.of(), Optional.empty())),
+                Stream.of(new WaitingReport.Decision(Point.WHOLE, How.COUNTS, List.of(), List.of(without),
+                        Optional.empty())))
                 .toList();
     }
 

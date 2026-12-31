@@ -26,6 +26,7 @@ import dev.ocelle.kiblet.core.store.VisibleRule;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -124,6 +125,17 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
                 .filter(source -> source.getKey().project().map(asker::equals).orElse(true))
                 .flatMap(source -> reports(source.getKey(), source.getValue()))
                 .toList();
+    }
+
+    @Override
+    public Map<SourceKey, Set<Integer>> refusedRecords() {
+        var refused = new HashMap<SourceKey, Set<Integer>>();
+        data.sources().forEach((source, records) -> {
+            if (source.project().map(asker::equals).orElse(true) && !records.refused().isEmpty()) {
+                refused.put(source, records.refused());
+            }
+        });
+        return refused;
     }
 
     @Override
