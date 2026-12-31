@@ -129,6 +129,8 @@ Follow the guide by hand with a fresh folder. Look for a sentence that is not tr
 | 128m | up to date in 8 to 14 s | most 500 (memory) | 420 MB |
 | 96m | `too-large`, the server stays up, health UP | - | - |
 
+**Corrected at the landing review:** with a rule changed every 6 seconds and agents that ask without a pause, calls failed at 256m. Kiblet now lets go of the rules before it sends an upload, and the guide advises 384m with the new numbers.
+
 With texts of one repeated letter, 80m still published. The process never ended for lack of memory, so no hand-back.
 
 **T027, the run.** Own services of the released 0.2.0 and 0.3.0 on 127.0.0.1:18120 and 18130, registration on, keys and scopes as the guide says. Packaged jar. Every name and text is made up. `<scratch>` stands for the scratch folder; owner requests are shown by their address. The whole output with 0.3.0:

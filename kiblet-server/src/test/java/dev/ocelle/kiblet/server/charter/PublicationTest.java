@@ -739,6 +739,19 @@ class PublicationTest {
                 end(Optional.of(CharterReason.REFUSED), true, Optional.empty()), publish())));
     }
 
+    /** The rules are not held while something is sent, so a second look can only have the new ones. */
+    @Test
+    void aSecondLookAsksForTheRulesAgain() {
+        approve("One.");
+        service.fault(1, is(PUT_PACK), call -> {
+            approve("Two.");
+            call.send(Answer.of(412, "{\"status\":412}"));
+        });
+
+        assertEquals("right", reason());
+        right("One.", "Two.");
+    }
+
     @Test
     void afterAForgottenUploadEverythingIsReadOnceMore() {
         var forgotten = Fault.answers(Answer.problem(404, "registration_not_found"));

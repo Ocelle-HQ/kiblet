@@ -95,6 +95,11 @@ final class Publication {
         }
     }
 
+    private record Packed(String version, byte[] archive) {}
+
+    /** @param answer to an upload of this version */
+    private record Sent(String version, Answer answer) {}
+
     private final class Run {
 
         private final ProjectId project;
@@ -104,6 +109,7 @@ final class Publication {
         private boolean hasWritten;
         private Optional<String> thrown = Optional.empty();
         private Calls calls;
+        /** Null from the packing of an upload on: many long rules would fill the memory while Kiblet waits. */
         private Applying rules;
 
         Run(ProjectId project, Optional<Mark> mark) {
@@ -119,7 +125,7 @@ final class Publication {
             try (var opened = client.begin()) {
                 calls = opened;
                 checkVersion();
-                rules = desks.apply(project).rulesFor(new Work(List.of(), List.of()));
+                rules = ask();
                 makeRight();
                 return Optional.empty();
             } catch (Failed e) {
@@ -135,6 +141,10 @@ final class Publication {
                 }
                 return e instanceof StoreFailed ? Optional.of(CharterReason.OWN_STORE) : other(e);
             }
+        }
+
+        private Applying ask() {
+            return desks.apply(project).rulesFor(new Work(List.of(), List.of()));
         }
 
         /** Not its text, which can hold anything. */
@@ -229,6 +239,9 @@ final class Publication {
         }
 
         private Optional<PackContent> content(String number) {
+            if (rules == null) {
+                rules = ask();
+            }
             return PackContent.of(project, rules.kinds(), rules.rules(), number);
         }
 
@@ -239,31 +252,43 @@ final class Publication {
                     : PackVersion.next(old.get().version(), now))
                     .orElseThrow(() -> new Failed(CharterReason.REFUSED));
             for (var number : Stream.concat(Stream.of(first), PackVersion.higher(first).stream()).toList()) {
-                var content = content(number).orElseThrow(() -> new Failed(CharterReason.TOO_LARGE));
-                if (isStored(content, old.map(StoredPack::revision))) {
-                    return content.version();
+                var stored = stored(number, old.map(StoredPack::revision));
+                if (stored.isPresent()) {
+                    return stored.get();
                 }
             }
             throw new Failed(CharterReason.REFUSED);
         }
 
-        /** @return false if the number was used before */
-        private boolean isStored(PackContent content, Optional<String> old) throws Failed, InterruptedException {
-            var archive = PackArchive.of(name, content.files());
-            var markBefore = mark;
-            var hadWritten = hasWritten;
+        /** Lets go of the rules before it makes the archive. */
+        private Packed packed(String number) throws Failed {
+            var content = content(number).orElseThrow(() -> new Failed(CharterReason.TOO_LARGE));
+            rules = null;
+            return new Packed(content.version(), PackArchive.of(name, content.files()));
+        }
+
+        /** Only the archive is held while it is sent, and nothing of it afterwards. */
+        private Sent send(String number, Optional<String> old) throws Failed, InterruptedException {
+            var packed = packed(number);
             // Until its end is seen. An older mark stays: it fits this pack, or a 404 hides the pack that it names.
             mark = mark.or(() -> Optional.of(new Mark(old)));
             hasWritten = true;
+            return new Sent(packed.version(), calls.put(PACKS + name, "application/gzip", packed.archive(), old));
+        }
 
-            var answer = calls.put(PACKS + name, "application/gzip", archive, old);
+        /** @return the version that is stored now, or empty if the number was used before */
+        private Optional<String> stored(String number, Optional<String> old) throws Failed, InterruptedException {
+            var markBefore = mark;
+            var hadWritten = hasWritten;
+            var sent = send(number, old);
+            var answer = sent.answer();
             var status = answer.status();
             var problem = answer.body();
             if (status == 202) {
                 var end = end(answer);
                 if (end.isEmpty()) {
                     mark = Optional.empty();
-                    return true;
+                    return Optional.of(sent.version());
                 }
                 problem = end.get();
                 status = problem.path("status").intValue(0);
@@ -276,7 +301,7 @@ final class Publication {
                 hasWritten = hadWritten;
             }
             if (isUsed) {
-                return false;
+                return Optional.empty();
             }
             throw failure;
         }

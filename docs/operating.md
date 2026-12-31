@@ -219,7 +219,7 @@ What one project has waiting is [limited](agents.md#limits) to 5,000,000 charact
 
 Thousands of long approved rules make calls slower and need memory. With 3,000 rules of 9,000 characters and `-Xmx256m`, one call for rules took 0.4 seconds, and eight at once up to 5 seconds.
 
-With [charters](charter.md) on, Kiblet needs more memory while it makes one. With 3,000 rules of 9,000 characters, give it `-Xmx256m`; the process then used up to 550 MB of memory ([the numbers](charter.md#limits-and-memory)).
+With [charters](charter.md) on, Kiblet needs more memory while it makes one. With 3,000 rules of 9,000 characters, give it at least `-Xmx384m`; the process then used up to 669 MB of memory ([the numbers](charter.md#limits-and-memory)).
 
 Rejected and ended proposals are kept for good, and Kiblet cannot remove them yet. They take room on the disk: one of 40,000 characters takes about 90 KB, or about 55 KB in Latin letters. One key can store 200 proposals in 24 hours, so less than 20 MB. While a proposal waits, it takes about twice that room. The file does not get smaller after the answer, but Kiblet uses the free room again.
 

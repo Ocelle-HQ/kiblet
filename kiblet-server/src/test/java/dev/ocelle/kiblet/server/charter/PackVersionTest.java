@@ -37,6 +37,13 @@ class PackVersionTest {
     }
 
     @Test
+    void theLastByteOfALongFileCounts() {
+        var many = "x".repeat(100_000);
+
+        assertNotEquals(PackVersion.of("1.5", files(many + "1")), PackVersion.of("1.5", files(many + "2")));
+    }
+
+    @Test
     void theNumberStandsBeforeThePlus() {
         assertEquals("1.5", PackVersion.numberOf("1.5+k00"));
         assertEquals("1.5", PackVersion.numberOf("1.5+k00+k11"));

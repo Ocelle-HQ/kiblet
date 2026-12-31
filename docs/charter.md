@@ -25,6 +25,10 @@ Kiblet publishes to one charter service only.
 
 You need a charter service of the line 0.2 or 0.3 with registration switched on (`charter.registration.enabled=true`), a project that exists in Kiblet, and keys of the charter service: one for Kiblet and one for each agent. We tried it with 0.2.0 and 0.3.0 on the same computer, over `https` only with 0.3.0 and a certificate of our own, and not with the service in a container.
 
+**To turn it off again**, remove the three settings `kiblet.charter` and restart Kiblet. The charters stay in the service and grow old, and agents still read them. So [remove each charter](#remove-a-charter) too, or disconnect the agents.
+
+**Before the first start after a restore of Kiblet's database**, take these settings out: the restored rules would be published within seconds, also those you had withdrawn. See [Restore](operating.md#restore).
+
 ### The keys
 
 The charter service knows a key only by the SHA-256 of its text. Its keys have these scopes:
@@ -123,7 +127,7 @@ curl -sS -X POST -H @<(auth "$SIGNIN") "$KIBLET/owner/charters/shop/attempts"
 
 It answers at once, before the publication has run.
 
-Kiblet publishes after each change of yours and after each start, one project at a time, and looks again 10 minutes after each success. After a failure it tries again by itself: after 5 seconds, then after longer waits, at most 10 minutes. A change by hand to Kiblet's pack or activation is put back at the next look, unless it makes the name taken (`name-taken`). Approvals and `get_rules` never wait for the charter service.
+Kiblet publishes after each change of yours and after each start, one project at a time, and looks again 10 minutes after each success. After a failure it tries again by itself: after 5 seconds, then after longer waits, at most 10 minutes. A slow service holds up all projects, because one waits for the other: some can show `pending` for minutes. A change by hand to Kiblet's pack or activation is put back at the next look, unless it makes the name taken (`name-taken`). Approvals and `get_rules` never wait for the charter service.
 
 To see what an agent of a project gets, and how many rules are left out and why, without reading the charter: `GET /owner/projects/shop/agent-rules?kind=code` ([owner.yaml](../openapi/owner.yaml)).
 
@@ -177,6 +181,7 @@ The rules of this project are in the charter `kiblet-shop`.
 
 - Before you plan or change anything, call `get_guidance` with `activation` `kiblet-shop` and `includeText` true.
 - Follow every rule that it gives, and read the whole text, not only the title. A mark `inapplicable` means that the rule is for other work.
+- Without kinds, a rule for certain kinds of work is marked `undetermined`. Its text names the kinds. Follow it if your work is of one of them, or if you are not sure.
 - If a kind of work is refused, ask again without kinds.
 - If you cannot read the charter, stop and tell me. Do not work without the rules.
 ```
@@ -203,7 +208,7 @@ With Spec Kitty: its newest version cannot start a mission on such a charter yet
 
 - **Exceptions are not in a charter.** Each rule says to ask for one in Kiblet. A charter does not say whether an exception exists.
 - **Paths are not a condition.** A rule for paths is returned to every read, with its paths in the text.
-- **Kinds only mark.** The service returns a rule that does not fit and marks it. An unknown kind is refused, see above.
+- **Kinds only mark.** The service returns a rule that does not fit and marks it `inapplicable`. Asked without kinds, it marks a rule that has kinds `undetermined`, and the agent must decide itself. An unknown kind is refused, see above.
 - **It is a copy that follows.** Normally a few seconds behind. While the service is away, or Kiblet cannot publish, the old charter stays, also with rules that you have withdrawn. After a kill of Kiblet during an upload, the charter can be older than the state says, for up to 10 minutes.
 - **A project that becomes public** loses the rules that are not allowed in public only with the next publication. Give the agents of such a project a key only when its charter is up to date again.
 - Agents cannot propose rules, report a break or ask for an exception there. There is no history.
@@ -251,14 +256,19 @@ The log has a line when a failure begins, when its reason changes and when it en
 
 The charter service takes at most **32 MiB for one project**, all files of the pack together. Its count includes up to about 1 KiB for each rule on top of the content, so the limit comes a little earlier than the texts alone suggest. Above it the reason is `too-large`, and no change reaches the charter.
 
-We measured the packaged server with one project of 3,000 rules of 9,000 characters (random letters of one byte), with the add-on on:
+**Give Java at least 384 MB of heap for a project with thousands of long rules** (`java -Xmx384m -jar kiblet-server.jar`), and the machine or container at least 768 MB. We measured the packaged server with 3,000 rules of 9,000 characters (random letters of one byte) and a service of the line 0.3. A rule changed every 6 seconds, so Kiblet published all the time, and agents called `get_rules` one call after the other, 90 seconds for each run:
 
-| Heap (`-Xmx`) | Publication after a change | 8 calls of `get_rules` during one |
-|---|---|---|
-| 256 MB | up to date after 9 to 11 seconds | all answered, the longest after about 3 seconds |
-| 128 MB | up to date after 8 to 14 seconds | most failed with a memory error |
-| 96 MB | `too-large`, the server went on | not measured |
+| Heap (`-Xmx`) | Add-on | Agents | Calls of `get_rules` that failed |
+|---|---|---|---|
+| 384 MB | on | 8 | 0 of 633 and 0 of 574 |
+| 384 MB | on, the service hangs during an upload | 8 | 0 of 707 and 0 of 600 |
+| 256 MB | on | 4 | 6 of 349 and 9 of 352 |
+| 256 MB | on | 8 | 8 of 360 and 6 of 377 |
+| 256 MB | on, the service hangs during an upload | 4 | 2 of 369 and 3 of 319 |
+| 256 MB | off | 8 | 0 of 589 and 0 of 572 |
 
-At `-Xmx256m` the process used up to 550 MB of memory. So give Java at least 256 MB of heap (`java -Xmx256m -jar kiblet-server.jar`), and the machine or container at least 768 MB. With less than that the server goes on, but calls can fail. With more agents at once, give more, see [Running Kiblet](operating.md#many-agents-at-once).
+They failed for lack of memory, and the agent can call again. A call took up to 4.4 seconds at 256 MB and up to 2.8 seconds at 384 MB. The process used up to 532 MB of memory at 256 MB of heap, and up to 669 MB at 384 MB. With too little memory Kiblet can also end itself, so that it can be started again. With 128 MB or less most calls can fail during a publication, or the reason is `too-large`.
+
+With 1,000 such rules, no call failed at 256 MB. With more agents at once, give more, see [Running Kiblet](operating.md#many-agents-at-once).
 
 With 100 rules and the service on the same computer, a change is in the charter within a few seconds.
