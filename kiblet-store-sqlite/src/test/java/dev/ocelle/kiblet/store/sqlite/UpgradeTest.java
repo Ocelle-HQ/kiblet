@@ -3,6 +3,9 @@ package dev.ocelle.kiblet.store.sqlite;
 
 import static dev.ocelle.kiblet.store.sqlite.HistoryGuardTest.ALICE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Answer;
 import dev.ocelle.kiblet.core.Case;
@@ -20,10 +23,12 @@ import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.search.Words;
 import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
+import dev.ocelle.kiblet.store.tests.MemoryStore;
 import dev.ocelle.kiblet.store.tests.Parts;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -47,8 +52,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * A database that an older Kiblet made comes over whole: {@code main.sqlite} from one without exceptions, and
- * {@code layout-3.sqlite} from one without the tables about proposals. The text file beside each is what the owner
- * could read then.
+ * {@code layout-3.sqlite} from one without the tables about proposals, and {@code layout-4.sqlite} from one without the
+ * index of the words. The text file beside each is what the owner could read then.
  */
 class UpgradeTest {
 
@@ -67,7 +72,7 @@ class UpgradeTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"main, 2, 0", "layout-3, 3, 1"})
+    @CsvSource({"main, 2, 0", "layout-3, 3, 1", "layout-4, 4, 0"})
     void everythingTheOwnerCouldReadIsStillThere(String name, String layout, int drift) throws Exception {
         copy(name);
         assertEquals(layout, LayoutTest.layoutOf(database).getFirst());
@@ -76,11 +81,11 @@ class UpgradeTest {
             assertEquals(drift,
                     store.ask(ALICE, view -> view.drift(Optional.empty(), Optional.empty(), 10)).size());
         }
-        assertEquals("4", LayoutTest.layoutOf(database).getFirst());
+        assertEquals("5", LayoutTest.layoutOf(database).getFirst());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"main", "layout-3"})
+    @ValueSource(strings = {"main", "layout-3", "layout-4"})
     void everyQuestionAboutSomeOfTheRulesGivesItsPart(String name) throws Exception {
         copy(name);
         try (var store = SqliteStore.open(database)) {
@@ -97,6 +102,77 @@ class UpgradeTest {
             }
         }
         ProposalsTest.assertFits(database);
+    }
+
+    /** issue 28, criterion 9: what was stored before there was a search is found as if it had always been there. */
+    @ParameterizedTest
+    @ValueSource(strings = {"main", "layout-3", "layout-4"})
+    void theRulesAreFoundByTheirWords(String name) throws Exception {
+        copy(name);
+        try (var store = SqliteStore.open(database)) {
+            assertFound(store);
+        }
+        SearchIndexTest.assertAsMadeAgain(database);
+    }
+
+    /** Each rule by each word of each version, and for each project what the same history gives in memory. */
+    private static void assertFound(SqliteStore store) {
+        var texts = new ArrayList<String>();
+        var rules = store.ask(ALICE, OwnerView::rules);
+        for (var rule : rules) {
+            for (var version : rule.versions()) {
+                texts.add(version.content().text() + "\n" + version.content().reason());
+                for (var word : Words.in(texts.getLast())) {
+                    assertTrue(store.ask(ALICE, view -> view.find(word)).contains(rule.id()), word);
+                }
+            }
+        }
+        texts.add(String.join("\n", texts));
+        try (var inMemory = new MemoryStore()) {
+            store.ask(ALICE, OwnerView::history).forEach(entry -> SearchTwins.add(inMemory, entry));
+            assertNotEquals(List.of(), inMemory.ask(SHOP, view -> view.alike(texts.getLast(), SearchTwins.NO_RULE, 9)));
+            assertNotEquals(List.of(), inMemory.ask(DESK, view -> view.alike(texts.getLast(), SearchTwins.NO_RULE, 9)));
+            for (var without : List.of(SearchTwins.NO_RULE, rules.getFirst().id())) {
+                SearchTwins.assertFindTheSame(inMemory, store, List.of(SHOP, DESK), texts, without);
+            }
+        }
+    }
+
+    /** The shop had proposed it before it became public, and it has no permission. The desk is private. */
+    @Test
+    void whatAProjectProposedBeforeItBecamePublicIsNotFoundAfterTheUpgrade() throws Exception {
+        copy("layout-4");
+        try (var store = SqliteStore.open(database)) {
+            var question = "Invoices are never changed.";
+            assertEquals(List.of(), store.ask(SHOP, view -> view.alike(question, SearchTwins.NO_RULE, 10)));
+            assertEquals(1, store.ask(DESK, view -> view.alike(question, SearchTwins.NO_RULE, 10)).size());
+            assertEquals(1, store.ask(SHOP, view -> view.alike("a week for refunds", SearchTwins.NO_RULE, 10)).size());
+        }
+    }
+
+    /** issue 28, criterion 9. */
+    @Test
+    void aBackupOfAnUpgradedDatabaseCanBeRestoredAndSearched() throws Exception {
+        copy("layout-4");
+        SqliteStore.open(database).close();
+        Backup.make(database, temp.resolve("backup.gz"));
+        var restored = temp.resolve("restored.db");
+        Restore.from(temp.resolve("backup.gz"), restored);
+        assertEquals(BackupTest.everyRow(database), BackupTest.everyRow(restored));
+        try (var store = SqliteStore.open(restored)) {
+            assertFound(store);
+        }
+    }
+
+    @Test
+    void theOlderKibletRefusesAnUpgradedDatabaseAndChangesNothing() throws Exception {
+        copy("layout-4");
+        SqliteStore.open(database).close();
+        var upgraded = Files.readAllBytes(database);
+        var olderLayout = LayoutTest.withoutSearch();
+        var refused = assertThrows(DatabaseRefused.class, () -> LayoutTest.open(database, olderLayout));
+        assertTrue(refused.getMessage().contains("this Kiblet knows only up to 4"), refused.getMessage());
+        assertEquals(-1, Arrays.mismatch(upgraded, Files.readAllBytes(database)));
     }
 
     /** With other white space than the proposal that the older Kiblet stored and its owner rejected. */
@@ -144,7 +220,7 @@ class UpgradeTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"main", "layout-3"})
+    @ValueSource(strings = {"main", "layout-3", "layout-4"})
     void aSecondStartChangesNothing(String name) throws Exception {
         copy(name);
         SqliteStore.open(database).close();

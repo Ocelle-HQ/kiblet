@@ -153,6 +153,11 @@ class KibletTest {
             }
 
             @Override
+            public List<RuleId> find(String question) {
+                return List.of();
+            }
+
+            @Override
             public List<KnownSource> sources() {
                 return List.of();
             }

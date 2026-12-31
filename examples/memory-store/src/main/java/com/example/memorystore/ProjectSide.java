@@ -15,6 +15,8 @@ import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.search.Question;
+import dev.ocelle.kiblet.core.search.Ranking;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -33,6 +35,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** What one project reads, proposes and marks, during one call. */
@@ -87,6 +91,38 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
         return rules((version, isOwn) -> version.id().equals(id) && mayRead(version, isOwn)).stream().findFirst();
     }
 
+    /**
+     * What the asker may not find is left out before anything is counted, so that the order does not show it. Search
+     * words count only for the one who sent them.
+     */
+    @Override
+    public List<VisibleRule> alike(String question, RuleId without, int most) {
+        var book = new RuleBook(data.entries());
+        var own = Projects.proposalsOf(asker, data.entries());
+        var isPublic = project().filter(Project::isPublic).isPresent();
+        var versions = book.findable(
+                version -> isForAsker(version) && (own.contains(version.id()) || isGiven(version, isPublic)),
+                version -> own.contains(version.id()));
+        var others = versions.stream().filter(version -> !version.rule().equals(without)).toList();
+        var given = byId(rules(book, own, (version, isOwn) -> isGiven(version, isPublic)));
+        var proposed = byId(rules(book, own, (version, isOwn) -> isOwn));
+        return Ranking.alike(Question.of(question), word -> RuleBook.having(word, others), most).stream()
+                .map(id -> onlyNewest(given.getOrDefault(id, proposed.get(id)))).toList();
+    }
+
+    private static boolean isGiven(Version version, boolean isPublic) {
+        return version.state() == State.IN_FORCE && (!isPublic || version.publicPermission().isPresent());
+    }
+
+    private static Map<RuleId, VisibleRule> byId(List<VisibleRule> rules) {
+        return rules.stream().collect(Collectors.toMap(VisibleRule::id, Function.identity()));
+    }
+
+    private static VisibleRule onlyNewest(VisibleRule rule) {
+        return new VisibleRule(rule.id(), List.of(rule.versions().getLast()), rule.onlyForAsker(),
+                rule.firstProposedByAsker(), rule.everInForce(), rule.newestOfAsker());
+    }
+
     private boolean mayRead(Version version, boolean isOwn) {
         return isOwn || hadAYes(version) || version.content().reach().equals(new Reach.OneProject(asker));
     }
@@ -101,8 +137,10 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
      * so that the time of a reply does not show how much others have.
      */
     private List<VisibleRule> rules(BiPredicate<Version, Boolean> wanted) {
-        var book = new RuleBook(data.entries());
-        var own = Projects.proposalsOf(asker, data.entries());
+        return rules(new RuleBook(data.entries()), Projects.proposalsOf(asker, data.entries()), wanted);
+    }
+
+    private List<VisibleRule> rules(RuleBook book, Set<VersionId> own, BiPredicate<Version, Boolean> wanted) {
         return book.rules().stream()
                 .map(rule -> visible(rule, wanted, own, book.wasEverInForce(rule)))
                 .filter(rule -> !rule.versions().isEmpty())

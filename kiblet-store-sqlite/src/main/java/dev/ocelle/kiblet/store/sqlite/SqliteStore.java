@@ -23,6 +23,7 @@ import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -44,10 +45,12 @@ import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -230,6 +233,8 @@ public final class SqliteStore implements Store {
 
         private final Connection connection;
         private final Thread thread = Thread.currentThread();
+        /** What a project has read in this call, so that no long text is read twice. */
+        final Map<VersionId, StoredVersion> read = new HashMap<>();
         private StoreFailed failed;
         private boolean over;
 
@@ -297,6 +302,11 @@ public final class SqliteStore implements Store {
         }
 
         @Override
+        public List<VisibleRule> alike(String question, RuleId without, int most) {
+            return Proposals.alike(transaction, asker, Question.of(question), without, most);
+        }
+
+        @Override
         public void propose(Instant at, Identity by, Act.Proposed proposed) {
             write(transaction, new Entry(at, by, Optional.of(asker), proposed));
         }
@@ -352,7 +362,7 @@ public final class SqliteStore implements Store {
 
         @Override
         public List<Rule> rules() {
-            return transaction.run(on -> SqliteStore.rules(readVersions(on, "", "")));
+            return transaction.run(on -> SqliteStore.rules(readVersions(on, AskedBy.OWNER, "", "")));
         }
 
         @Override
@@ -378,6 +388,11 @@ public final class SqliteStore implements Store {
         @Override
         public void waiting(Consumer<Rule> each) {
             Proposals.waiting(transaction, each);
+        }
+
+        @Override
+        public List<RuleId> find(String question) {
+            return transaction.run(on -> SearchIndex.find(on, Question.of(question)));
         }
 
         @Override
@@ -452,7 +467,9 @@ public final class SqliteStore implements Store {
             }
             for (var effect : entry.act().effects()) {
                 insert(on, "effect (version, seq, state)", text(effect.version()), seq, effect.state().name());
+                transaction.read.remove(effect.version());
             }
+            SearchIndex.write(on, seq, entry.act());
             return null;
         });
     }
@@ -503,6 +520,11 @@ public final class SqliteStore implements Store {
         for (var path : content.paths()) {
             insert(on, "version_path (version, value)", id, path);
         }
+        try (var statement = on.prepareStatement(insertion("version_search_word (version, position, word)", 3))) {
+            for (var index = 0; index < proposed.searchWords().size(); index++) {
+                insert(statement, id, index + 1, proposed.searchWords().get(index));
+            }
+        }
         var position = 0;
         for (var link : content.links()) {
             position++;
@@ -528,11 +550,15 @@ public final class SqliteStore implements Store {
 
     static void insert(Connection on, String tableAndColumns, Object... values) throws SQLException {
         try (var statement = on.prepareStatement(insertion(tableAndColumns, values.length))) {
-            for (var i = 0; i < values.length; i++) {
-                statement.setObject(i + 1, values[i]);
-            }
-            statement.executeUpdate();
+            insert(statement, values);
         }
+    }
+
+    private static void insert(PreparedStatement statement, Object... values) throws SQLException {
+        for (var i = 0; i < values.length; i++) {
+            statement.setObject(i + 1, values[i]);
+        }
+        statement.executeUpdate();
     }
 
     /** The table and its columns are constants of our code. The values go through "?". */
@@ -560,6 +586,15 @@ public final class SqliteStore implements Store {
     private static final String MADE_PUBLIC = """
             SELECT min(seq) FROM project_entry WHERE project = ?1 AND seq >
                 (SELECT coalesce(max(seq), 0) FROM project_entry WHERE project = ?1 AND is_public = 0)""";
+
+    /** Of the versions in a table that the caller names. */
+    static final String SEARCH_WORDS = "SELECT version, word FROM %s ORDER BY version, position";
+
+    /**
+     * Who asks for versions. A project gets neither their search words nor who answered. So these are not
+     * read for it, and what it does get takes no longer for them.
+     */
+    enum AskedBy { OWNER, PROJECT }
 
     record StoredVersion(long seq, RuleId rule, Version version) {}
 
@@ -614,21 +649,28 @@ public final class SqliteStore implements Store {
     }
 
     /** {@code which} chooses the versions, and {@code whose} the kinds, paths and links of the same versions. */
-    static List<StoredVersion> readVersions(Connection on, String which, String whose, Object... values)
-            throws SQLException {
-        return readVersions(on, "version", which, "SELECT version, value FROM version_kind" + whose,
+    static List<StoredVersion> readVersions(Connection on, AskedBy askedBy, String which, String whose,
+            Object... values) throws SQLException {
+        return readVersions(on, askedBy, "version", which, new PartsOf(
+                "SELECT version, value FROM version_kind" + whose,
                 "SELECT version, value FROM version_path" + whose,
                 "SELECT version, kind, target_rule, target_version, text FROM version_link" + whose
-                        + " ORDER BY version, position", values);
+                        + " ORDER BY version, position",
+                SEARCH_WORDS.formatted("version_search_word" + whose)), values);
     }
 
-    /** {@code from} has the columns of the table version. The first column of the other three queries is its id. */
-    static List<StoredVersion> readVersions(Connection on, String from, String which, String kindsOf, String pathsOf,
-            String linksOf, Object... values) throws SQLException {
-        var kinds = readGroups(on, kindsOf, row -> new WorkKind(row.getString("value")), values);
-        var paths = readGroups(on, pathsOf, row -> row.getString("value"), values);
-        var links = readGroups(on, linksOf, SqliteStore::link, values);
-        return read(on, """
+    /** The queries for what a version has several of. The first column of each is the id of the version. */
+    record PartsOf(String kinds, String paths, String links, String searchWords) {}
+
+    /** {@code from} has the columns of the table version. */
+    static List<StoredVersion> readVersions(Connection on, AskedBy askedBy, String from, String which, PartsOf parts,
+            Object... values) throws SQLException {
+        var kinds = readGroups(on, parts.kinds(), row -> new WorkKind(row.getString("value")), values);
+        var paths = readGroups(on, parts.paths(), row -> row.getString("value"), values);
+        var links = readGroups(on, parts.links(), SqliteStore::link, values);
+        var searchWords = askedBy == AskedBy.PROJECT ? Map.<String, List<String>>of()
+                : readGroups(on, parts.searchWords(), row -> row.getString("word"), values);
+        var versions = read(on, """
                 SELECT version.*, proposal.at, proposal.who, proposal.who_kind, proposal.asker_project,
                     (SELECT state FROM effect WHERE effect.version = version.id ORDER BY seq DESC LIMIT 1) AS state,
                     answer.is_yes, answered.at AS answered_at, answered.who AS answered_who,
@@ -636,11 +678,11 @@ public final class SqliteStore implements Store {
                     allowed.at AS allowed_at, allowed.who AS allowed_who, allowed.who_kind AS allowed_who_kind
                 FROM\s""" + from + """
                 \sJOIN history AS proposal ON proposal.seq = version.seq
-                LEFT JOIN answer ON answer.version = version.id
-                LEFT JOIN history AS answered ON answered.seq = answer.seq
+                LEFT JOIN answer ON answer.version = version.id"""
+                + (askedBy == AskedBy.PROJECT ? " AND FALSE" : "") + """
+                \sLEFT JOIN history AS answered ON answered.seq = answer.seq
                 LEFT JOIN public_permission ON public_permission.version = version.id
-                LEFT JOIN history AS allowed ON allowed.seq = public_permission.seq""" + which
-                + " ORDER BY version.seq", row -> {
+                LEFT JOIN history AS allowed ON allowed.seq = public_permission.seq""" + which, row -> {
             var id = row.getString("id");
             var reach = Optional.ofNullable(row.getString("reach_project")).map(ProjectId::new)
                     .<Reach>map(Reach.OneProject::new).orElseGet(Reach.AllProjects::new);
@@ -652,9 +694,13 @@ public final class SqliteStore implements Store {
             Optional<PublicPermission> permission = row.getString("allowed_who") == null ? Optional.empty()
                     : Optional.of(new PublicPermission(who(row, "allowed_"), at(row, "allowed_")));
             var version = new Version(version(id), row.getInt("number"), content, who(row, ""), at(row, ""),
-                    askerProject(row), State.valueOf(row.getString("state")), answer, permission);
+                    askerProject(row), State.valueOf(row.getString("state")), answer, permission,
+                    group(searchWords, id));
             return new StoredVersion(row.getLong("seq"), new RuleId(UUID.fromString(row.getString("rule"))), version);
         }, values);
+        // Not by SQLite, which would copy every text once more to put the rows in order.
+        versions.sort(Comparator.comparingLong(StoredVersion::seq));
+        return versions;
     }
 
     private static Link link(ResultSet row) throws SQLException {
@@ -671,11 +717,11 @@ public final class SqliteStore implements Store {
     private static List<Entry> readHistory(Connection on) throws SQLException {
         var projects = readProjectEntries(on, "");
         var proposals = new HashMap<Long, StoredVersion>();
-        readVersions(on, "", "").forEach(stored -> proposals.put(stored.seq(), stored));
+        readVersions(on, AskedBy.OWNER, "", "").forEach(stored -> proposals.put(stored.seq(), stored));
         var effects = readGroups(on, "SELECT seq, version, state FROM effect",
-                row -> new Effect(version(row.getString("version")), State.valueOf(row.getString("state"))));
+                row -> new Effect(versionIn(row), State.valueOf(row.getString("state"))));
         var allowed = readGroups(on, "SELECT seq, version FROM public_permission",
-                row -> version(row.getString("version")));
+                SqliteStore::versionIn);
         return read(on, "SELECT seq, at, who, who_kind, asker_project, act FROM history ORDER BY seq", row -> {
             var seq = row.getLong("seq");
             var own = group(effects, row.getString("seq"));
@@ -687,7 +733,7 @@ public final class SqliteStore implements Store {
                     var stored = proposals.get(seq);
                     var version = stored.version();
                     yield new Act.Proposed(stored.rule(), version.id(), version.number(), version.content(),
-                            with(own, State.OUTDATED).stream().findFirst());
+                            with(own, State.OUTDATED).stream().findFirst(), version.searchWords());
                 }
                 case "approved" -> new Act.Approved(only(with(own, State.IN_FORCE)), with(own, State.REPLACED),
                         with(own, State.OUTDATED));
@@ -714,6 +760,10 @@ public final class SqliteStore implements Store {
         return new VersionId(UUID.fromString(id));
     }
 
+    private static VersionId versionIn(ResultSet row) throws SQLException {
+        return version(row.getString("version"));
+    }
+
     static Identity who(ResultSet row, String prefix) throws SQLException {
         return new Identity(row.getString(prefix + "who"), Identity.Kind.valueOf(row.getString(prefix + "who_kind")));
     }
@@ -729,16 +779,21 @@ public final class SqliteStore implements Store {
     static <T> List<T> read(Connection on, String sql, Column<T> column, Object... values)
             throws SQLException {
         try (var statement = on.prepareStatement(sql)) {
-            for (var i = 0; i < values.length; i++) {
-                statement.setObject(i + 1, values[i]);
+            return read(statement, column, values);
+        }
+    }
+
+    /** For a query that is asked many times: SQLite reads its text once. */
+    static <T> List<T> read(PreparedStatement statement, Column<T> column, Object... values) throws SQLException {
+        for (var i = 0; i < values.length; i++) {
+            statement.setObject(i + 1, values[i]);
+        }
+        try (var rows = statement.executeQuery()) {
+            var found = new ArrayList<T>();
+            while (rows.next()) {
+                found.add(column.of(rows));
             }
-            try (var rows = statement.executeQuery()) {
-                var found = new ArrayList<T>();
-                while (rows.next()) {
-                    found.add(column.of(rows));
-                }
-                return found;
-            }
+            return found;
         }
     }
 

@@ -2,6 +2,8 @@
 package dev.ocelle.kiblet.store.tests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Answer;
 import dev.ocelle.kiblet.core.ProjectId;
@@ -26,6 +28,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -36,6 +39,9 @@ public final class Parts {
 
     static final RuleId NO_RULE = new RuleId(new UUID(0, 1));
     static final VersionId NO_VERSION = new VersionId(new UUID(0, 2));
+
+    /** Fewer than there can be, so that it says something. */
+    private static final int MOST_ALIKE = 2;
 
     private final List<Rule> rules;
     private final List<Entry> history;
@@ -72,6 +78,12 @@ public final class Parts {
             assertEquals(only(version -> version.id().equals(id)).stream().findFirst(), view.version(id),
                     () -> "version() of the owner for " + id.value());
         }
+        var known = rules.stream().map(Rule::id).toList();
+        for (var question : questions(named)) {
+            var found = view.find(question);
+            assertTrue(known.containsAll(found), () -> "find() of the owner gives a rule that does not exist");
+            assertEquals(found.size(), new HashSet<>(found).size(), "find() of the owner gives a rule twice");
+        }
     }
 
     void assertProject(ProjectId asker, ProjectView view, Set<RuleId> about, Set<VersionId> named) {
@@ -97,6 +109,26 @@ public final class Parts {
             assertEquals(of.version(id), view.version(id),
                     () -> "version() of " + asker.value() + " for " + id.value());
         }
+        var what = "alike() of " + asker.value();
+        for (var question : questions(named)) {
+            for (var without : Stream.concat(Stream.of(NO_RULE), withText(question, named)).toList()) {
+                var alike = view.alike(question, without, MOST_ALIKE);
+                assertTrue(alike.size() <= MOST_ALIKE, () -> what + " gives too many");
+                assertEquals(alike.size(), alike.stream().map(VisibleRule::id).distinct().count(),
+                        () -> what + " gives a rule twice");
+                for (var rule : alike) {
+                    assertNotEquals(without, rule.id(), () -> what + " gives the rule that it was to leave out");
+                    assertEquals(of.alike(rule.id()), Optional.of(rule), () -> what + " for " + rule.id().value());
+                }
+            }
+        }
+    }
+
+    /** The texts of these versions. Which rules a text must find is not said here: a search may work in its own way. */
+    private Set<String> questions(Set<VersionId> named) {
+        return rules.stream().flatMap(rule -> rule.versions().stream())
+                .filter(version -> named.contains(version.id()))
+                .map(version -> version.content().text()).collect(Collectors.toSet());
     }
 
     private Set<RuleId> everyRule() {
@@ -109,6 +141,12 @@ public final class Parts {
         var all = new HashSet<>(Set.of(NO_VERSION));
         rules.forEach(rule -> rule.versions().forEach(version -> all.add(version.id())));
         return all;
+    }
+
+    /** The rules of the versions that have this text. */
+    private Stream<RuleId> withText(String text, Set<VersionId> named) {
+        return rules.stream().filter(rule -> rule.versions().stream().anyMatch(
+                version -> named.contains(version.id()) && version.content().text().equals(text))).map(Rule::id);
     }
 
     private static boolean waits(Version version) {
@@ -155,30 +193,33 @@ public final class Parts {
     private final class OfProject {
 
         private final ProjectId asker;
+        private final boolean isPublic;
         /** What it proposed, the last one stored first. If it is public now, only since it became public. */
         private final List<VersionId> own = new ArrayList<>();
 
         OfProject(ProjectId asker) {
             this.asker = asker;
             var beforePublic = new ArrayList<VersionId>();
-            var isPublic = false;
+            var isPublicNow = false;
             for (var entry : history) {
                 switch (entry.act()) {
                     case Act.Proposed proposed when entry.project().equals(Optional.of(asker)) ->
                             own.addFirst(proposed.version());
-                    case Act.ProjectMade(var project) when project.id().equals(asker) -> isPublic = project.isPublic();
+                    case Act.ProjectMade(var project) when project.id().equals(asker) ->
+                            isPublicNow = project.isPublic();
                     case Act.ProjectChanged(var project) when project.id().equals(asker) -> {
-                        if (project.isPublic() && !isPublic) {
+                        if (project.isPublic() && !isPublicNow) {
                             beforePublic.addAll(own);
                         }
-                        isPublic = project.isPublic();
+                        isPublicNow = project.isPublic();
                     }
                     default -> { /* Says nothing about whose a proposal is. */ }
                 }
             }
-            if (isPublic) {
+            if (isPublicNow) {
                 own.removeAll(beforePublic);
             }
+            this.isPublic = isPublicNow;
         }
 
         boolean isOwn(Version version) {
@@ -224,6 +265,19 @@ public final class Parts {
                                     .filter(version -> isOwn(version) && version.state() == state
                                             && version.content().digest().equals(digest))
                                     .flatMap(found -> part(rule, version -> version.equals(found)).stream())))
+                    .findFirst();
+        }
+
+        private boolean isGiven(Version version) {
+            return version.state() == State.IN_FORCE && (!isPublic || version.publicPermission().isPresent());
+        }
+
+        /** The one version that a search gives of this rule; nothing if the asker may not find the rule. */
+        Optional<VisibleRule> alike(RuleId id) {
+            return Stream.<Predicate<Version>>of(this::isGiven, this::isOwn).flatMap(wanted -> rules.stream()
+                            .filter(rule -> rule.id().equals(id))
+                            .flatMap(rule -> rule.versions().reversed().stream().filter(this::applies).filter(wanted)
+                                    .limit(1).flatMap(found -> part(rule, version -> version.equals(found)).stream())))
                     .findFirst();
         }
 

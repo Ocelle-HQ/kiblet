@@ -65,6 +65,10 @@ final class Samples {
         return new Act.Proposed(rule(rule), version(version), number, content, Optional.empty());
     }
 
+    static Act.Proposed proposed(int rule, int version, int number, Content content, List<String> searchWords) {
+        return new Act.Proposed(rule(rule), version(version), number, content, Optional.empty(), searchWords);
+    }
+
     static Act.Approved approved(int version) {
         return new Act.Approved(version(version), Set.of(), Set.of());
     }

@@ -22,6 +22,8 @@ final class Layout {
 
     /** The file whose tables need the digest of the core, which SQL cannot make. */
     private static final String PROPOSALS = "0004-proposals.sql";
+    /** The file whose table needs the words of the core. */
+    private static final String SEARCH = "0005-search.sql";
 
     private final List<String> files;
     private final Source source;
@@ -60,6 +62,8 @@ final class Layout {
                 statement.executeUpdate(script);
                 if (file.equals(PROPOSALS)) {
                     Proposals.fill(connection);
+                } else if (file.equals(SEARCH)) {
+                    SearchIndex.fill(connection);
                 }
                 statement.executeUpdate("PRAGMA user_version = " + number);
                 statement.executeUpdate("COMMIT");

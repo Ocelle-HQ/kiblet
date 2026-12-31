@@ -76,6 +76,26 @@ public interface ProjectView {
     Optional<VisibleRule> version(VersionId version);
 
     /**
+     * Shared: rules that may look alike to this text of any kind, most alike first, each once, at most {@code most}.
+     * The rule {@code without} counts for nothing: not in the order, nor in what is left out.
+     * <p>Shared: a rule is found by its given version, that is the one in force for the asker or for all projects, if
+     * the asker is private or the version has a public permission, and by its own versions for the asker or for all
+     * projects. A given version is found by its text and reason, an own one also by its search words. All of these find
+     * the rule together. Nothing else makes a hit: a rule that shares no word with the text, nor the beginning of one,
+     * never comes back. The order and what is left out rest only on these versions and on
+     * the order in which they were stored. So two stores that differ only in what is hidden from the asker give the
+     * same list.
+     * <p>Shared: of each rule one version comes back, whether it has the words or not: the given one, or else the
+     * newest own one for the asker or for all projects.
+     * <p>Adapter: the order itself is not promised, nor how much of what fits less is left out.
+     * {@code core.search} gives one that keeps all this: for equal scores the rule comes first of which the last stored
+     * version that was found is the later one. An entry is stored in the same change as what it is about, and what was
+     * stored before there was a search is found too. The time does not grow with what
+     * others have, nor with what the asker proposed before it became public.
+     */
+    List<VisibleRule> alike(String question, RuleId without, int most);
+
+    /**
      * Shared: each record that has a report, only of sources with the asker's project or with none. In no promised
      * order; the core sorts.
      * <p>Adapter: as for rules, it does not read what cannot concern the asker, so that the time of a reply does not

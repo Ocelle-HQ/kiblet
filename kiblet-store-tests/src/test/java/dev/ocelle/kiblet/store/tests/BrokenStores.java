@@ -6,6 +6,7 @@ import dev.ocelle.kiblet.core.DriftReport;
 import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
+import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
@@ -17,6 +18,8 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.search.Question;
+import dev.ocelle.kiblet.core.search.Words;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -55,6 +58,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /** Stores with one mistake each: a memory store with as little changed as possible. */
@@ -331,6 +335,199 @@ final class BrokenStores {
         });
     }
 
+    /** The search that the broken ones change. The contract finds nothing wrong with it. */
+    static Supplier<Store> searchesAsItShould() {
+        return askedByProjects(Search::new);
+    }
+
+    /** Not broken: most shared words first, however rare they are, then by identifier; and never more than two. */
+    static Supplier<Store> ranksInItsOwnWay() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            List<RuleId> ranked(Hits found, Hits everything, int most) {
+                return found.rules().stream().sorted(Comparator.comparingLong(found::shared).reversed()
+                        .thenComparing(rule -> rule.value().toString())).limit(Math.min(2, most)).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> findsNothingForAProject() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            List<RuleId> ranked(Hits found, Hits everything, int most) {
+                return List.of();
+            }
+        });
+    }
+
+    static Supplier<Store> neverSearchesTheReason() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            Stream<String> texts(Stored version) {
+                return super.texts(version).filter(text -> !text.equals(version.is().content().reason()));
+            }
+        });
+    }
+
+    static Supplier<Store> neverSearchesTheReasonForTheOwner() {
+        return findsForTheOwner((_, version) -> Stream.concat(Stream.of(version.content().text()),
+                version.searchWords().stream()));
+    }
+
+    static Supplier<Store> keepsOnlyTheNewestSearchWords() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            boolean isFoundBySearchWords(Stored version) {
+                return super.isFoundBySearchWords(version) && all.rules().stream()
+                        .anyMatch(rule -> isNewest(rule, version.is()));
+            }
+        });
+    }
+
+    static Supplier<Store> keepsOnlyTheNewestSearchWordsForTheOwner() {
+        return findsForTheOwner((rule, version) -> Stream.concat(
+                Stream.of(version.content().text(), version.content().reason()),
+                isNewest(rule, version) ? version.searchWords().stream() : Stream.empty()));
+    }
+
+    private static boolean isNewest(Rule rule, Version version) {
+        return rule.versions().stream().max(Comparator.comparingInt(Version::number)).orElseThrow().equals(version);
+    }
+
+    /** @param texts what a version of a rule is found by */
+    private static Supplier<Store> findsForTheOwner(BiFunction<Rule, Version, Stream<String>> texts) {
+        return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
+            @Override
+            public List<RuleId> find(String question) {
+                var asked = Question.of(question).words();
+                return view.rules().stream().filter(rule -> rule.versions().stream()
+                        .flatMap(version -> texts.apply(rule, version)).flatMap(text -> Words.in(text).stream())
+                        .anyMatch(word -> asked.stream().anyMatch(one -> one.matches(word)))).map(Rule::id).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> findsAHiddenRule() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            boolean isFound(Stored version) {
+                return true;
+            }
+        });
+    }
+
+    static Supplier<Store> findsAnOwnProposalForAnotherProject() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            boolean applies(Stored version) {
+                return super.applies(version) || isOwn(version);
+            }
+        });
+    }
+
+    static Supplier<Store> findsBySearchWordsOfOthers() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            boolean isFoundBySearchWords(Stored version) {
+                return true;
+            }
+        });
+    }
+
+    static Supplier<Store> findsByTheSource() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            Stream<String> texts(Stored version) {
+                return Stream.concat(super.texts(version), version.is().content().links().stream()
+                        .flatMap(link -> switch (link) {
+                            case Link.ComesFrom(var text) -> Stream.of(text);
+                            case Link.Replaces(_, var part) -> part.stream();
+                            default -> Stream.empty();
+                        }));
+            }
+        });
+    }
+
+    /** A version that ended like this stays in the index as given. */
+    static Supplier<Store> stillFindsWhatWas(State ended) {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            boolean isFound(Stored version) {
+                return super.isFound(version) || !isPublic && version.is().state() == ended;
+            }
+        });
+    }
+
+    /** The permission ends with the version. */
+    static Supplier<Store> stillFindsWhatWasAllowedInPublic() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            boolean isFound(Stored version) {
+                return super.isFound(version) || isPublic && all.history().stream().map(Entry::act)
+                        .anyMatch(new Act.AllowedInPublic(version.is().id())::equals);
+            }
+        });
+    }
+
+    static Supplier<Store> findsWhatWasProposedBeforePublic() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            boolean isOwn(Stored version) {
+                return version.is().proposedFor().equals(Optional.of(asker));
+            }
+        });
+    }
+
+    /** As if the version was stored again with the yes. */
+    static Supplier<Store> movesARuleAfterAHiddenYes() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            long place(Stored version) {
+                return version.is().state() == State.IN_FORCE ? version.place() + all.history().size()
+                        : version.place();
+            }
+        });
+    }
+
+    /** Ranks everything there is and leaves out what is hidden from what comes back. */
+    static Supplier<Store> countsOverAllRules() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            List<RuleId> ranked(Hits found, Hits everything, int most) {
+                return everything.ranked(everything, everything.best()).stream().limit(most)
+                        .filter(found.rules()::contains).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> weighsAWordByHiddenRules() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            List<RuleId> ranked(Hits found, Hits everything, int most) {
+                return found.ranked(everything, found.best(everything)).stream().limit(most).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> measuresByTheBestHiddenRule() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            List<RuleId> ranked(Hits found, Hits everything, int most) {
+                return found.ranked(found, everything.best(found)).stream().limit(most).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> cutsBeforeItLeavesOutWhatIsHidden() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            List<RuleId> ranked(Hits found, Hits everything, int most) {
+                return everything.ranked(found, found.best()).stream().limit(most)
+                        .filter(found.rules()::contains).toList();
+            }
+        });
+    }
+
     /** {@code key}: what a digest is kept under. */
     static Supplier<Store> findsDrift(BiFunction<ProjectId, String, String> key) {
         var digests = new HashSet<String>();
@@ -477,6 +674,22 @@ final class BrokenStores {
         return wrapped(store -> new AskedByProjects(store, mistake));
     }
 
+    /**
+     * The mistake of a store that is {@link #askedByProjects}, also in the changes of a project. There it does not know
+     * what the change itself adds.
+     */
+    static Supplier<Store> alsoInChanges(Supplier<Store> broken) {
+        return () -> {
+            var asked = (AskedByProjects) broken.get();
+            return new Wrapper(asked) {
+                @Override
+                public <T> T change(ProjectId asker, Function<ProjectChanges, T> change) {
+                    return asked.changeWithMistake(asker, change);
+                }
+            };
+        };
+    }
+
     /** {@code mistake} gets what the owner sees and the right answer. */
     private static Supplier<Store> refusing(RefusedMistake mistake) {
         return wrapped(store -> new MistakesTheRefused(store, mistake));
@@ -532,7 +745,7 @@ final class BrokenStores {
             return new Act.Proposed(proposed.rule(), proposed.version(), proposed.number(),
                     new Content(content.text(), content.reason(), content.priority(), content.reach(),
                             content.kinds(), content.paths(), List.of()),
-                    proposed.outdated());
+                    proposed.outdated(), proposed.searchWords());
         }
         return act;
     }
@@ -631,6 +844,11 @@ final class BrokenStores {
         }
 
         @Override
+        public List<VisibleRule> alike(String question, RuleId without, int most) {
+            return view.alike(question, without, most);
+        }
+
+        @Override
         public List<VisibleReport> reports() {
             return view.reports();
         }
@@ -721,6 +939,11 @@ final class BrokenStores {
         @Override
         public void waiting(Consumer<Rule> each) {
             view.waiting(each);
+        }
+
+        @Override
+        public List<RuleId> find(String question) {
+            return view.find(question);
         }
 
         @Override
@@ -1042,6 +1265,11 @@ final class BrokenStores {
                     }
 
                     @Override
+                    public List<RuleId> find(String question) {
+                        return store.ask(asker, later -> later.find(question));
+                    }
+
+                    @Override
                     public List<KnownSource> sources() {
                         return sources;
                     }
@@ -1121,6 +1349,11 @@ final class BrokenStores {
                 }
 
                 @Override
+                public List<VisibleRule> alike(String question, RuleId without, int most) {
+                    return store.ask(asker, view -> view.alike(question, without, most));
+                }
+
+                @Override
                 public List<VisibleReport> reports() {
                     return store.ask(asker, ProjectView::reports);
                 }
@@ -1188,6 +1421,11 @@ final class BrokenStores {
                         view.waiting(each);
                         return null;
                     });
+                }
+
+                @Override
+                public List<RuleId> find(String question) {
+                    return store.ask(asker, view -> view.find(question));
                 }
 
                 @Override
@@ -1540,7 +1778,8 @@ final class BrokenStores {
     }
 
     /** What the owner gets. */
-    private record All(List<ExceptionRequest> requests, Map<ExceptionId, RequestTexts> texts, List<Rule> rules) {
+    private record All(List<ExceptionRequest> requests, Map<ExceptionId, RequestTexts> texts, List<Rule> rules,
+            List<Entry> history) {
 
         Stream<Version> versions() {
             return rules.stream().flatMap(rule -> rule.versions().stream());
@@ -1548,7 +1787,7 @@ final class BrokenStores {
     }
 
     private interface AskedMistake {
-        ProjectView apply(All all, ProjectId asker, ProjectView view);
+        ProjectChanges apply(All all, ProjectId asker, ProjectView view);
     }
 
     /** A question of a project can use what only the owner gets. */
@@ -1563,10 +1802,161 @@ final class BrokenStores {
 
         @Override
         public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
-            var all = store.ask(new Owner(Samples.ALICE), view -> new All(view.exceptions(), view.exceptions().stream()
-                    .collect(Collectors.toMap(ExceptionRequest::id,
-                            request -> view.texts(request.id()).orElseThrow())), view.rules()));
+            var all = all();
             return store.ask(asker, view -> question.apply(mistake.apply(all, asker, view)));
+        }
+
+        <T> T changeWithMistake(ProjectId asker, Function<ProjectChanges, T> change) {
+            var all = all();
+            return store.change(asker, changes -> change.apply(mistake.apply(all, asker, changes)));
+        }
+
+        private All all() {
+            return store.ask(new Owner(Samples.ALICE), view -> new All(view.exceptions(), view.exceptions().stream()
+                    .collect(Collectors.toMap(ExceptionRequest::id,
+                            request -> view.texts(request.id()).orElseThrow())), view.rules(), view.history()));
+        }
+    }
+
+    /** A version, and the place of its entry in the history. */
+    private record Stored(RuleId rule, Version is, long place) {}
+
+    /** What each word of a question finds: the rules, each with the place of its last version that has the word. */
+    private record Hits(List<Map<RuleId, Long>> words) {
+
+        Set<RuleId> rules() {
+            return words.stream().flatMap(found -> found.keySet().stream()).collect(Collectors.toSet());
+        }
+
+        double best() {
+            return best(this);
+        }
+
+        /** The best score; a word weighs less the more rules of {@code counted} have it. */
+        double best(Hits counted) {
+            return rules().stream().filter(this::hasEnough).mapToDouble(rule -> score(rule, counted)).max().orElse(0);
+        }
+
+        /** At least a third of the best, best first, then the one that was stored last. */
+        List<RuleId> ranked(Hits counted, double best) {
+            return rules().stream().filter(this::hasEnough).filter(rule -> score(rule, counted) * 3 >= best)
+                    .sorted(Comparator.<RuleId>comparingDouble(rule -> score(rule, counted)).thenComparingLong(
+                            rule -> with(rule).mapToLong(index -> words.get(index).get(rule)).max().orElseThrow())
+                            .reversed()).toList();
+        }
+
+        private boolean hasEnough(RuleId rule) {
+            return shared(rule) >= Math.min(2, words.size());
+        }
+
+        long shared(RuleId rule) {
+            return with(rule).count();
+        }
+
+        /** Rounded, so that the order of adding does not show. */
+        private double score(RuleId rule, Hits counted) {
+            return Math.rint(1e9 * with(rule).mapToDouble(
+                    index -> 1 / (1 + Math.log(Math.max(1, counted.words().get(index).size())))).sum());
+        }
+
+        private IntStream with(RuleId rule) {
+            return IntStream.range(0, words.size()).filter(index -> words.get(index).containsKey(rule));
+        }
+    }
+
+    /** A right search over all that the owner gets. Each broken store changes one step. */
+    private static class Search extends ProjectWrapper {
+
+        final boolean isPublic;
+        private final ProjectId asker;
+        private final List<Stored> versions = new ArrayList<>();
+        private final int since;
+
+        Search(All all, ProjectId asker, ProjectView view) {
+            super(view);
+            this.asker = asker;
+            isPublic = view.project().filter(Project::isPublic).isPresent();
+            since = isPublic ? becamePublic(all.history(), asker).getLast() : 0;
+            for (var rule : all.rules()) {
+                for (var version : rule.versions()) {
+                    versions.add(new Stored(rule.id(), version, IntStream.range(0, all.history().size())
+                            .filter(index -> all.history().get(index).act() instanceof Act.Proposed proposed
+                                    && proposed.version().equals(version.id())).findFirst().orElseThrow()));
+                }
+            }
+        }
+
+        @Override
+        public List<VisibleRule> alike(String text, RuleId without, int most) {
+            var words = Question.of(text).words();
+            var telling = words.stream().filter(word -> !word.isSmall()).toList();
+            var asked = telling.isEmpty() ? words : telling;
+            var others = versions.stream().filter(version -> !version.rule().equals(without)).toList();
+            return ranked(hits(asked, others.stream().filter(this::applies).filter(this::isFound).toList()),
+                    hits(asked, others), most).stream().map(this::shown).toList();
+        }
+
+        /**
+         * What the project gets.
+         *
+         * @param found what the project may find
+         * @param everything also what is hidden from it: only a store with a mistake looks at this
+         */
+        List<RuleId> ranked(Hits found, Hits everything, int most) {
+            return found.ranked(found, found.best()).stream().limit(most).toList();
+        }
+
+        boolean isFound(Stored version) {
+            return isOwn(version) || isGiven(version);
+        }
+
+        boolean isFoundBySearchWords(Stored version) {
+            return isOwn(version);
+        }
+
+        boolean isOwn(Stored version) {
+            return version.is().proposedFor().equals(Optional.of(asker)) && version.place() >= since;
+        }
+
+        long place(Stored version) {
+            return version.place();
+        }
+
+        Stream<String> texts(Stored version) {
+            var texts = Stream.of(version.is().content().text(), version.is().content().reason());
+            return isFoundBySearchWords(version) ? Stream.concat(texts, version.is().searchWords().stream()) : texts;
+        }
+
+        private boolean isGiven(Stored version) {
+            return version.is().state() == State.IN_FORCE
+                    && (!isPublic || version.is().publicPermission().isPresent());
+        }
+
+        boolean applies(Stored version) {
+            var reach = version.is().content().reach();
+            return reach.equals(new Reach.AllProjects()) || reach.equals(new Reach.OneProject(asker));
+        }
+
+        private Hits hits(List<Question.Word> asked, List<Stored> among) {
+            return new Hits(asked.stream().map(word -> among.stream()
+                    .filter(version -> texts(version).flatMap(text -> Words.in(text).stream()).anyMatch(word::matches))
+                    .collect(Collectors.toMap(Stored::rule, this::place, Math::max))).toList());
+        }
+
+        /** The given version, else the newest own one, else, by a mistake, the newest of all. */
+        private VisibleRule shown(RuleId rule) {
+            return Stream.<Predicate<Stored>>of(this::isGiven, this::isOwn, _ -> true)
+                    .flatMap(wanted -> versions.stream().filter(version -> version.rule().equals(rule))
+                            .filter(this::applies).filter(wanted)
+                            .max(Comparator.comparingInt(version -> version.is().number())).stream())
+                    .findFirst().map(this::shown).orElseThrow();
+        }
+
+        private VisibleRule shown(Stored version) {
+            var is = version.is();
+            return view.version(is.id()).orElseGet(() -> new VisibleRule(version.rule(), List.of(new VisibleVersion(
+                    is.id(), is.number(), is.content(), is.state(), false, false)), false, false, false,
+                    Optional.empty()));
         }
     }
 

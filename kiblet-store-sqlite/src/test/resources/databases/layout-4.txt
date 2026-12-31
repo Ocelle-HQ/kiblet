@@ -1,0 +1,131 @@
+# What the owner could read in layout-4.sqlite, taken from the Kiblet that made it. Everything in it is made up.
+project example-desk: Example desk, private, none
+project example-shop: Example shop, public, code
+version 06b5d771-42c0-336a-a5f1-e155dd0e41da of rule dbe886f0-1538-36ab-9169-1941ecdf5ef7, number 1: waiting
+  for project example-shop, P2, kinds none, paths none
+  text: Orders keep their number.
+  reason: Customers name it.
+  source: none
+  proposed by Example agent at 2026-12-20T08:03:03.021Z
+  answer: none
+  for the public: none
+version 5c54e566-e512-3ac5-9cfa-9e202a5e31d5 of rule 5c983657-498a-3764-b6ff-7fc54824610a, number 2: waiting
+  for project example-shop, P2, kinds none, paths none
+  text: Parcels leave before eleven.
+  reason: The van is earlier.
+  source: none
+  proposed by Example agent at 2026-12-20T08:14:14.098Z
+  answer: none
+  for the public: none
+version 6ef5a75e-18c2-30fe-a96a-91884e8dc19c of rule 44d21a26-936d-3445-b74a-d0dc5f07227a, number 1: waiting
+  for project example-desk, P2, kinds none, paths none
+  text: Chairs have five wheels.
+  reason: Four fall over.
+  source: none
+  proposed by Example agent at 2026-12-20T08:17:17.119Z
+  answer: none
+  for the public: none
+version 74b3a4e1-98a7-3b8d-8c13-ac476b489b24 of rule 398ba7cc-72ac-3b3d-b1f5-749419883904, number 2: in-force
+  for all projects, P2, kinds none, paths none
+  text: Paint walls light grey.
+  reason: White gets dirty.
+  source: none
+  proposed by Alice at 2026-12-20T08:28:28.196Z
+  answer: yes by Alice at 2026-12-20T08:29:29.203Z
+  for the public: Alice at 2026-12-20T08:30:30.210Z
+version 7d23798d-032d-31c7-a5e5-e63dfe552b57 of rule 5c983657-498a-3764-b6ff-7fc54824610a, number 1: outdated
+  for project example-shop, P2, kinds none, paths none
+  text: Parcels leave before noon.
+  reason: The van is early.
+  source: none
+  proposed by Example agent at 2026-12-20T08:13:13.091Z
+  answer: none
+  for the public: none
+version 7d2634f2-49fa-3f7c-a467-93bdec70d69d of rule 0346f28b-0fd0-3737-9758-f53f9974d4f8, number 1: in-force
+  for project example-shop, P2, kinds none, paths none
+  text: Count the stock each evening.
+  reason: Shelves look full.
+  source: none
+  proposed by Example agent at 2026-12-20T08:06:06.042Z
+  answer: yes by Alice at 2026-12-20T08:07:07.049Z
+  for the public: Alice at 2026-12-20T08:08:08.056Z
+version 7de96f17-08de-3003-8775-0b7de8770990 of rule 398ba7cc-72ac-3b3d-b1f5-749419883904, number 1: replaced
+  for all projects, P2, kinds none, paths none
+  text: Paint walls white.
+  reason: White is bright.
+  source: none
+  proposed by Alice at 2026-12-20T08:25:25.175Z
+  answer: yes by Alice at 2026-12-20T08:26:26.182Z
+  for the public: Alice at 2026-12-20T08:27:27.189Z
+version 80413aff-3089-3076-a44b-64811bdb232b of rule b22d2bd8-7fae-3ae9-bf31-39d2eb58330e, number 1: replaced
+  for project example-desk, P2, kinds none, paths none
+  text: Water plants on Monday.
+  reason: They dry out.
+  source: none
+  proposed by Alice at 2026-12-20T08:31:31.217Z
+  answer: yes by Alice at 2026-12-20T08:32:32.224Z
+  for the public: none
+version 8e269bc8-6162-32dd-8462-8d641806df81 of rule b1a47c86-ef03-368a-8536-608827f9528e, number 1: in-force
+  for all projects, P2, kinds none, paths none
+  text: Invoices are never changed.
+  reason: The law says so.
+  source: none
+  proposed by Example agent at 2026-12-20T08:04:04.028Z
+  answer: yes by Alice at 2026-12-20T08:05:05.035Z
+  for the public: none
+version b2d44cc9-3af5-3a7d-9248-422831784036 of rule 69637541-568b-32fd-932d-a6bba75a0757, number 1: waiting
+  for project example-desk, P2, kinds none, paths none
+  text: Lamps are switched off at night.
+  reason: Power is dear.
+  source: none
+  proposed by Example agent at 2026-12-20T08:19:19.133Z
+  answer: none
+  for the public: none
+version b430ef8b-8f8a-30da-8854-22593947e0b9 of rule d7b38fba-6977-30d5-b713-5f54dc6f1991, number 1: in-force
+  for project example-shop, P2, kinds none, paths none
+  text: Refunds take a week.
+  reason: The bank is slow.
+  source: none
+  proposed by Example agent at 2026-12-20T08:15:15.105Z
+  answer: yes by Alice at 2026-12-20T08:16:16.112Z
+  for the public: none
+version b4c15c3b-6be7-311c-beeb-0d0bc6949789 of rule 5a16dad2-ff32-39b5-8780-d713d06bbb68, number 1: withdrawn
+  for all projects, P2, kinds none, paths none
+  text: Drawers are locked.
+  reason: Keys get lost.
+  source: none
+  proposed by Example agent at 2026-12-20T08:20:20.140Z
+  answer: yes by Alice at 2026-12-20T08:21:21.147Z
+  for the public: Alice at 2026-12-20T08:22:22.154Z
+version b6a93016-0d37-3c51-b24e-e3e25bfab148 of rule 6e09b8fd-b63f-3fa4-93a5-ee6187fb1ff0, number 1: in-force
+  for project example-desk, P2, kinds none, paths none
+  text: Keep only a cactus.
+  reason: It needs no water.
+  source: Replaces[version=VersionId[value=80413aff-3089-3076-a44b-64811bdb232b], part=Optional.empty] the garden meeting
+  proposed by Alice at 2026-12-20T08:33:33.231Z
+  answer: yes by Alice at 2026-12-20T08:34:34.238Z
+  for the public: none
+version b9078c45-1278-3daf-b275-02f91d75cd0a of rule b1b51961-5b9d-380f-a25c-21495b891669, number 1: waiting
+  for project example-shop, P2, kinds none, paths none
+  text: Prices have two decimals.
+  reason: Rounding is seen.
+  source: none
+  proposed by Example agent at 2026-12-20T08:10:10.070Z
+  answer: none
+  for the public: none
+version cf13117d-88cc-3688-bccb-b74aca5eea61 of rule 86e497e6-de37-3c4c-a20e-608768941788, number 1: rejected
+  for all projects, P2, kinds none, paths none
+  text: Say "no" to coupons, it's C++ & naïve: 日本 ключ.
+  reason: They cost.
+  source: none
+  proposed by Example agent at 2026-12-20T08:11:11.077Z
+  answer: no by Alice at 2026-12-20T08:12:12.084Z
+  for the public: none
+version dd0082c5-100e-3aa4-ad98-77c2bd77f005 of rule 398ba7cc-72ac-3b3d-b1f5-749419883904, number 3: waiting
+  for all projects, P2, kinds none, paths none
+  text: Paint walls green.
+  reason: It is calm.
+  source: none
+  proposed by Alice at 2026-12-20T08:35:35.245Z
+  answer: none
+  for the public: none

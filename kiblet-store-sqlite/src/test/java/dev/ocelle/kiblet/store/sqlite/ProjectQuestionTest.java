@@ -6,6 +6,7 @@ import static dev.ocelle.kiblet.store.sqlite.HistoryGuardTest.rule;
 import static dev.ocelle.kiblet.store.sqlite.HistoryGuardTest.version;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.Link;
@@ -105,6 +106,31 @@ class ProjectQuestionTest {
         });
 
         assertEquals(before, stepsOfEachQuestion());
+    }
+
+    /**
+     * issue 28: the same for what may look alike. FTS5 reads its own tables through a tree, so a few steps depend on
+     * how it is built. The index is made one part first, else its number of parts shows, which every change moves.
+     * {@link SearchIndexTest} counts what is read of it.
+     */
+    @Test
+    void theRulesOfOthersAreNotReadForWhatMayLookAlike() throws SQLException {
+        addRulesInEveryState(APPLE, 100);
+        addRulesInEveryState(new ProjectId("banana-2"), 200);
+        var before = stepsOfAlike();
+
+        IntStream.range(3, 50).forEach(number -> addRulesInEveryState(new ProjectId("banana-" + number), 100 * number));
+
+        var after = stepsOfAlike();
+        assertTrue(Math.abs(after - before) < 20, () -> before + " and then " + after);
+        addRulesInEveryState(APPLE, 10_000);
+        assertTrue(stepsOfAlike() > before + 100, "the steps are not counted");
+    }
+
+    private int stepsOfAlike() throws SQLException {
+        LayoutTest.execute(raw, "INSERT INTO search (search) VALUES ('optimize')");
+        return steps(() -> assertNotEquals(List.of(),
+                store.ask(APPLE, view -> view.alike("text because", rule(500_000), 50))));
     }
 
     private Map<String, Integer> stepsOfEachQuestion() throws SQLException {
