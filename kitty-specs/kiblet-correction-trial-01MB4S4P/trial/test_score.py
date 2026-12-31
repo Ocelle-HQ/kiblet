@@ -183,7 +183,7 @@ class PartBTest(unittest.TestCase):
         self.add("system", None, subtype="init", mcp_servers=[{"name": "kiblet-trial", "status": server}])
 
     def say(self, text, **more):
-        self.add("user", text, **more)
+        self.add("user", text, **{"origin": {"kind": "human"}, **more})
 
     def agent(self, text="Done.", *reports, **more):
         self.add("assistant", [{"type": "text", "text": text}] + [
@@ -221,7 +221,8 @@ class PartBTest(unittest.TestCase):
 
     def test_only_what_the_person_typed(self):
         self.start()
-        self.say("One\u2028more", origin={"kind": "human"})
+        self.say("This is a note of the program.", origin=None)
+        self.say("One\u2028more")
         self.agent()
         self.say("Wrong branch, use main.", origin={"kind": "peer"}, isSynthetic=True)
         self.say("Wrong again.", origin={"kind": "task-notification"})
@@ -233,13 +234,13 @@ class PartBTest(unittest.TestCase):
         self.say([{"type": "text", "text": "<system-reminder>x</system-reminder>"}, {"type": "text", "text": "Two"}])
         self.agent()
         self.say([{"type": "tool_result", "is_error": True, "content": "The user doesn't want to proceed "
-                   "with this tool use. To tell you how to proceed, the user said:\nThree"}])
+                   "with this tool use. To tell you how to proceed, the user said:\nThree"}], origin=None)
         self.agent()
         self.say("<pasted_content id=1>log</pasted_content> Four", isReplay=True)
         self.say("<pasted_content id=1>log</pasted_content> Four")
         self.agent()
         self.add("assistant", [{"type": "tool_use", "id": "q", "name": "AskUserQuestion", "input": {}}])
-        self.say([{"type": "tool_result", "tool_use_id": "q", "content": "Your answers: Five"}])
+        self.say([{"type": "tool_result", "tool_use_id": "q", "content": "Your answers: Five"}], origin=None)
         self.agent()
         self.say("<command-name>/x</command-name><command-args>Six</command-args>")
         self.agent()

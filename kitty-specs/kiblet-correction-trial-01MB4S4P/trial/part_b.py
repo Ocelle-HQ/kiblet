@@ -74,8 +74,11 @@ def typed(body, questions):
     texts = [p["text"] for p in parts if p.get("type") == "text"]
     if body.get("parent_tool_use_id") or body.get("agent_id"):
         return "", None
-    if body.get("isSynthetic") or kind not in ("none", "human"):
+    if body.get("isSynthetic") or body.get("isMeta") or kind not in ("none", "human"):
         return "", kind if texts else None
+    if kind == "none":  # a summary or a note of the program; answers to tools below have no sender either
+        texts = []
+        kind = "none" if any(p.get("type") == "text" for p in parts) else None
     mine = [t for t in texts if not NOT_TYPED.match(t)]
     mine += [a.strip() for t in texts for a in re.findall(r"<command-args>(.+?)</command-args>", t, re.S) if a.strip()]
     for p in parts:
@@ -86,7 +89,7 @@ def typed(body, questions):
                 mine.append(c.split("the user said:", 1)[1].strip())
             elif p.get("tool_use_id") in questions and not p.get("is_error"):
                 mine.append(c)
-    return "\n".join(mine).strip(), kind if texts else None
+    return "\n".join(mine).strip(), kind if texts or kind == "none" else None
 
 
 def share(said, text):
@@ -179,7 +182,8 @@ def collect(folder, home, chosen):
     (folder / "readers" / "turns.txt").write_text("\n".join(show(i, t) for i, t in enumerate(all_turns, 1)),
                                                   encoding="utf-8")
     print(f"{number} conversations, {len(all_turns)} turns. Senders of messages: {dict(senders)}")
-    print("Only 'none' and 'human' count as the person. Another name for a person here: stop and repair the script.")
+    print("Only 'human' counts as the person, with refusals and answers to questions. "
+          "Many 'none', or a new name: stop and look.")
 
 
 def show(number, turn):

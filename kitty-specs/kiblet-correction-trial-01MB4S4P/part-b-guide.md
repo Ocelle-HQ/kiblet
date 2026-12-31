@@ -34,8 +34,8 @@ The lines load two small files of this trial from a fixed commit, check their su
 | Is a user's `CLAUDE.md` from a setup script loaded? | Yes, by the documentation |
 | Is a user's server from a setup script loaded? | **Not documented.** With the same lines in an empty home folder in a cloud container it loaded over two repositories, and four corrections out of four were reported. That was `claude -p`, not a new cloud session. |
 | May the agent call the tool without a question? | In the mode "auto" yes. In modes that ask, no. |
-| Can another session read the conversation with all reports? | Yes. The script read all 10 pages of the session that wrote this, and took no message of a tool, helper or other session for a typed one, except that session's start message. That one came from another session, and such sessions do not count. |
-| How is a message marked that the owner typed? | **Not seen yet.** |
+| Can another session read the conversation with all reports? | Yes. The script read all 10 pages of the session that wrote this, and took no message of a tool, helper or other session for a typed one. |
+| How is a message marked that the owner typed, or a button that they pressed? | In the session's own files: sender `human`. Only that counts, with refusals and answers to question forms. In the list of events, and for a message typed while the agent works: **not seen yet.** |
 | Does the server stay after a pause, a rebuilt machine or an added repository? | **Not seen yet** |
 
 **The try-out** has two new conversations in the trial environment, on several repositories without private content, in the mode "auto". The second one starts after the first, because only then does it start from the saved copy of the machine, like most later ones.
