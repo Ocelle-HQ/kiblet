@@ -48,7 +48,7 @@ More limits are in [the plan](plan.md#what-this-cannot-show).
 
 ## Outcome
 
-**Not decidable yet.** The owner has not chosen the limits. With the recommended ones, part A would be in the row "go", but those limits are meant for real corrections, and part A alone is never a "go".
+**Not decidable yet.** With [the limits of the owner](spec.md#decisions-of-the-owner-for-part-b), part A would be in the row "go". But those limits are for real corrections, and part A alone is never a "go".
 
 | Issue | Now |
 |---|---|
@@ -59,7 +59,7 @@ There is no reason in part A to stop or to change the text. If #29 is built, its
 
 ## Part B
 
-Waits for the owner: the clients, the projects and who may read, and the limits. See [the guide](part-b-guide.md). Part A can be repeated from [trial](trial/README.md). Part B cannot, because its conversations stay with the owner.
+The owner chose the client, the projects, the readers and the limits after part A. The set-up is shown to the owner before it starts. Part A can be repeated from [trial](trial/README.md). Part B cannot, because its conversations stay with the owner.
 
 ## How it was done
 

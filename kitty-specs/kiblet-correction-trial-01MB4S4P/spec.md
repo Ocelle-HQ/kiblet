@@ -12,7 +12,7 @@ Kiblet is going to count corrections that come back. That works only if agents r
 
 - **In scope:** a throwaway server with one tool, part A with made-up conversations, a guide for part B with real work, and a report.
 - **Out of scope:** a tool in Kiblet, finding matches, counting, a way without reports, and scan findings. The tool accepts scan findings, but nothing here measures them.
-- **Not started:** part B. It waits for the decisions below.
+- **Not started:** part B. The owner answered the questions below; the set-up is shown to the owner before anything is switched on.
 
 **The result** is used by the owner to decide whether #29 is built as planned, changed or stopped. Part A alone can never be a "go", because made-up corrections are clearer than real ones.
 
@@ -41,10 +41,21 @@ Kiblet is going to count corrections that come back. That works only if agents r
 - SC-001: The owner can read from the report what part A shows and what it does not show.
 - SC-002: The numbers in the report come out of `trial/score.py` and the stored sessions, without counting by hand.
 
-## Open decisions of the owner
+## Decisions of the owner for part B
 
-All come before part B. The recommendations are those of the issue. None is decided.
+Answered on 31 December 2026, before any session of part B. The orchestrator of the programme passed them on.
 
-1. **Which clients?** Recommendation: Claude Code on a computer and in the cloud.
-2. **Which projects, and who may read the conversations?** Recommendation: one or two private projects of the owner.
-3. **Which limits?** Recommendation, for real corrections: go at 70% or more with at most 1 in 10 reports wrong; change the text once and repeat at 40 to 70%, or with more wrong reports; stop under 40%.
+| Id | Question | Answer |
+|---|---|---|
+| BD-1 | Which client? | Claude Code in the cloud |
+| BD-2 | Which projects? | Two private projects of the owner. Only new conversations count, from the start of part B. |
+| BD-3 | Who reads? | Two AI readers, each alone and without seeing the reports. The owner decides the doubtful cases. |
+| BD-4 | Which limits, for real corrections? | See below |
+
+| Reported | What follows |
+|---|---|
+| 70% or more, and at most 1 in 10 reports is wrong | Go |
+| 40 to 70%, or more wrong reports | Change the text once and repeat. If it is still not enough, the owner decides |
+| Under 40% | Stop the counting and look for another way |
+
+Part B runs until there are about 30 real corrections.
