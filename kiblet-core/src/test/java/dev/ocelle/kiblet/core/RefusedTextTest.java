@@ -40,7 +40,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Agents never get words that stand only in a text that the owner refused. W1 to W7 are the ways of the
- * specification; W7 is tested where agents read. A refused text has the word "zebra" wherever it can: no report of a
+ * specification; W7 is tested where agents read. A text can also be refused in a source whose answers count here too:
+ * {@link AskAgainTest} has those stories. A refused text has the word "zebra" wherever it can: no report of a
  * project may have it, and the owner still sees it.
  */
 class RefusedTextTest {
@@ -571,14 +572,28 @@ class RefusedTextTest {
         assertWhole(text(TWO), told(1).record());
     }
 
-    /** The known limit of BD-4: nothing is unclear any more, so nobody is asked, and the text counts. */
+    // A refused text that would count again waits for a new answer; AskAgainTest has the other stories
+
+    private void assertAskedAgain() {
+        assertEquals(List.of("1: whole"), source.questions());
+        assertEquals(List.of("whole: You left out this text, or a sentence in it, before, here or in a source "
+                        + "whose answers also count here. So Kiblet asks before it counts again. A yes lets it "
+                        + "count, a no leaves it out again."),
+                source.reasons(1));
+        for (var desk : List.of(source.apple, source.banana)) {
+            assertFalse(desk.reports().toString().contains("We may."), desk.reports().toString());
+        }
+    }
+
     @Test
-    void aRefusedTextThatIsRepairedCountsAndIsGiven() {
+    void aRefusedTextThatIsRepairedIsGivenOnlyAfterAYes() {
         read(text("We do."));
         read(text("Rule 1", "draft", "We may.", ""));
         answer(1, false);
 
         read(text("We may."));
+        assertAskedAgain();
+        answer(1, true);
 
         assertEquals("1 NEW: whole COUNTS", says(told(1)));
         assertEquals(List.of(), source.questions());
@@ -587,41 +602,45 @@ class RefusedTextTest {
         assertWhole(text("We may."), ofTheOwner(1).record());
     }
 
-    /** A known limit: the record that made it unclear no longer says so. */
+    /** The record that made it unclear no longer says so. */
     @Test
-    void aRefusedTextCountsWhenTheOtherRecordNoLongerMakesItUnclear() {
+    void aRefusedTextThatNoOtherRecordMakesUnclearIsGivenOnlyAfterAYes() {
         source.put(2, "Accepted. Reverses ADR-0001 for now.", "We do.");
         read(text("We may."));
         answer(1, false);
         assertEquals(List.of("2 NEW: whole COUNTS"), source.reports());
 
         source.put(2, "Accepted.", "We do.").read();
+        assertAskedAgain();
+        answer(1, true);
 
         assertEquals(List.of(), source.questions());
         assertWhole(text("We may."), told(1).record());
     }
 
-    /** A known limit: the no was to the missing file, also after a yes to it before. */
+    /** The no was to the missing file, also after a yes to it before. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void aTextThatWasRefusedWhileItsFileWasMissingCountsWhenTheFileIsBack(boolean yesBefore) {
-        read(text("We do."));
+    void aTextThatWasRefusedWhileItsFileWasMissingIsGivenOnlyAfterAYes(boolean yesBefore) {
+        read(text("We may."));
         if (yesBefore) {
             source.remove(1).read();
             answer(1, true);
-            read(text("We do."));
+            read(text("We may."));
         }
         source.remove(1).read();
         answer(1, false);
         assertNarrow(told(1));
 
-        read(text("We do."));
+        read(text("We may."));
+        assertAskedAgain();
+        answer(1, true);
 
         assertEquals(List.of(), source.questions());
-        assertWhole(text("We do."), told(1).record());
+        assertWhole(text("We may."), told(1).record());
     }
 
-    /** What the guide says makes a no last: also a changed source, which has no answers, gives no text then. */
+    /** What the guide says makes a no last in every case: then a changed source gives no text and asks nothing. */
     @Test
     void aRecordThatSaysItIsWithdrawnStaysWithoutTextAlsoInAChangedSource() {
         read(text("We do."));

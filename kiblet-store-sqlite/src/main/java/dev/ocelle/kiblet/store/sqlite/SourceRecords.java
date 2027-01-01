@@ -17,6 +17,7 @@ import dev.ocelle.kiblet.core.store.KnownRecord;
 import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
+import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.ReportKind;
 import dev.ocelle.kiblet.core.store.SourceChanges;
 import dev.ocelle.kiblet.core.store.SourceState;
@@ -35,6 +36,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** What {@link SqliteStore} keeps about sources: writes and reads it inside the transaction of a call. */
 final class SourceRecords {
@@ -50,6 +53,31 @@ final class SourceRecords {
                 SELECT max(seq) FROM record_entry WHERE source = ?1 AND report IS NOT NULL GROUP BY number)
             ORDER BY seq""";
 
+    /**
+     * For the sources whose rows are listed in ?1: each number that ever got a no, with the last entry added for it in
+     * all of them. Of an entry only the id is read.
+     */
+    private static final String LEFT_OUT = """
+            SELECT n.number AS number, e.id AS id FROM (
+                SELECT r.number AS number, max(r.seq) AS seq
+                  FROM json_each(?1) AS s CROSS JOIN record_entry AS r ON r.source = s.value
+                 WHERE r.number IN (
+                    SELECT q.number FROM json_each(?1) AS t CROSS JOIN record_entry AS q
+                        INDEXED BY record_entry_with_question ON q.source = t.value
+                     WHERE q.question IS NOT NULL AND q.is_yes = 0)
+                 GROUP BY r.number) AS n
+            CROSS JOIN record_entry AS e ON e.seq = n.seq""";
+
+    /**
+     * The entries of one number in the sources whose rows are listed in ?1, in the order added. The inner query finds
+     * their rows by an index alone; written as a join, SQLite sorts whole rows with their texts first.
+     */
+    private static final String PAST = """
+            SELECT * FROM record_entry WHERE seq IN (
+                SELECT r.seq FROM json_each(?1) AS s CROSS JOIN record_entry AS r ON r.source = s.value
+                 WHERE r.number = ?2)
+            ORDER BY seq""";
+
     private SourceRecords() {}
 
     record ForReader(Transaction transaction, SourceKey reader) implements SourceChanges {
@@ -61,6 +89,33 @@ final class SourceRecords {
                 return seq.isPresent() ? readSource(on, seq.get(), reader)
                         : new KnownSource(reader, Optional.empty(), List.of());
             });
+        }
+
+        @Override
+        public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+            return transaction.run(on -> {
+                var left = new HashMap<Integer, EntryId>();
+                read(on, LEFT_OUT, row -> left.put(row.getInt("number"),
+                        new EntryId(UUID.fromString(row.getString("id")))), list(siblings(on, which).keySet()));
+                return left;
+            });
+        }
+
+        @Override
+        public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+            var siblings = transaction.run(on -> siblings(on, which));
+            transaction.forEach(PAST, row -> new Past(siblings.get(row.getLong("source")), entry(row), yes(row)), each,
+                    list(siblings.keySet()), number);
+        }
+
+        private Map<Long, SourceKey> siblings(Connection on, Predicate<SourceKey> which) throws SQLException {
+            var siblings = readKeys(on, " WHERE project = ?", text(reader.project()));
+            siblings.values().removeIf(which.negate());
+            return siblings;
+        }
+
+        private static String list(Set<Long> sources) {
+            return sources.toString();
         }
 
         @Override
@@ -259,6 +314,12 @@ final class SourceRecords {
         return new Noticed(new EntryId(UUID.fromString(row.getString("id"))), row.getInt("number"),
                 row.getString("file"), row.getString("revision"), row.getString("text"), row.getString("standings"),
                 Optional.ofNullable(row.getString("report")).map(ReportKind::valueOf), question(row));
+    }
+
+    /** Empty for an entry that no answer of the owner added. */
+    private static Optional<Boolean> yes(ResultSet row) throws SQLException {
+        var yes = row.getBoolean("is_yes");
+        return row.wasNull() ? Optional.empty() : Optional.of(yes);
     }
 
     private static Optional<QuestionId> question(ResultSet row) throws SQLException {

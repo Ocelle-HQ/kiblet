@@ -561,7 +561,9 @@ class BrokenStoresTest {
     void noticesAStoreThatMixesTwoSources() {
         assertSourceFailures(BrokenStores::mixesTwoSources, Map.ofEntries(
                 Map.entry("sourcesThatDifferInOnePartOfTheKeyShareNothing",
-                        "a reader does not see exactly its own source")));
+                        "a reader does not see exactly its own source"),
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "known() is only about the reader's own source")));
     }
 
     @Test
@@ -712,6 +714,249 @@ class BrokenStoresTest {
         assertSourceFailures(BrokenStores::givesTheTimeOfTheNewestEntry, Map.ofEntries(
                 Map.entry("aReportHasTheTimeOfItsEntryAndAQuestionTheTimeItWasFirstAsked",
                         "the time of the report")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesOnlyTheOwnPast() {
+        assertSourceFailures(BrokenStores::givesOnlyTheOwnPast, Map.ofEntries(
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "a sibling does not see the no"),
+                Map.entry("theValueOfALeftOutRecordIsItsLastEntryInAllSiblings",
+                        "a later entry of a sibling"),
+                Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
+                        "past() of the record differs from what was added"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatForgetsALeftOutRecordAfterAYes() {
+        assertSourceFailures(BrokenStores::forgetsALeftOutRecordAfterAYes, Map.ofEntries(
+                Map.entry("theValueOfALeftOutRecordIsItsLastEntryInAllSiblings",
+                        "a later yes of a sibling"),
+                Map.entry("aLeftOutRecordIsOneThatEverGotANo",
+                        "the left out records are those that ever got a no, also after a later yes")));
+    }
+
+    @Test
+    void noticesAStoreThatLeavesARecordOutAfterAYes() {
+        assertSourceFailures(BrokenStores::leavesARecordOutAfterAYes, Map.ofEntries(
+                Map.entry("aLeftOutRecordIsOneThatEverGotANo",
+                        "the left out records are those that ever got a no, also after a later yes")));
+    }
+
+    @Test
+    void noticesAStoreThatLeavesARecordOutForAQuestion() {
+        assertSourceFailures(BrokenStores::leavesARecordOutForAQuestion, Map.ofEntries(
+                Map.entry("aLeftOutRecordIsOneThatEverGotANo",
+                        "an open question leaves no record out")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheFirstEntryAsTheValue() {
+        assertSourceFailures(BrokenStores::givesTheFirstEntryAsTheValue, Map.ofEntries(
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "a sibling does not see the no"),
+                Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
+                        "the value is from another project setting"),
+                Map.entry("theValueOfALeftOutRecordIsItsLastEntryInAllSiblings",
+                        "the no"),
+                Map.entry("aReadingSeesInThePastWhatItHasAdded",
+                        "a reading does not see its entry in leftOutRecords()"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheNoAsTheValue() {
+        assertSourceFailures(BrokenStores::givesTheNoAsTheValue, Map.ofEntries(
+                Map.entry("theValueOfALeftOutRecordIsItsLastEntryInAllSiblings",
+                        "a later entry of a sibling"),
+                Map.entry("aReadingSeesInThePastWhatItHasAdded",
+                        "a reading does not see its entry in leftOutRecords()"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheLastOfItsOwnSourceAsTheValue() {
+        assertSourceFailures(BrokenStores::givesTheLastOfItsOwnSourceAsTheValue, Map.ofEntries(
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "a sibling does not see the no"),
+                Map.entry("theValueOfALeftOutRecordIsItsLastEntryInAllSiblings",
+                        "a later entry of a sibling")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesANewValueAtEveryCall() {
+        assertSourceFailures(BrokenStores::givesANewValueAtEveryCall, Map.ofEntries(
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "a sibling does not see the no"),
+                Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
+                        "the value is from another project setting"),
+                Map.entry("theValueOfALeftOutRecordIsItsLastEntryInAllSiblings",
+                        "the no"),
+                Map.entry("aReadingSeesInThePastWhatItHasAdded",
+                        "a reading does not see its entry in leftOutRecords()"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesOnlyTheLastOfEachSource() {
+        assertSourceFailures(BrokenStores::givesOnlyTheLastOfEachSource, Map.ofEntries(
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "a sibling does not see the whole past"),
+                Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
+                        "past() of another project setting"),
+                Map.entry("aReadingSeesInThePastWhatItHasAdded",
+                        "a reading does not see its entry in past()"),
+                Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
+                        "past() of the record differs from what was added"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesThePastSourceBySource() {
+        assertSourceFailures(BrokenStores::givesThePastSourceBySource, Map.ofEntries(
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "a sibling does not see the whole past"),
+                Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
+                        "past() of the record differs from what was added")));
+    }
+
+    @Test
+    void noticesAStoreThatOrdersThePastByIdentifier() {
+        assertSourceFailures(BrokenStores::ordersThePastByIdentifier, Map.ofEntries(
+                Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
+                        "past() of the record differs from what was added")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesThePastWithoutTheAnswers() {
+        assertSourceFailures(BrokenStores::givesThePastWithoutTheAnswers, Map.ofEntries(
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "a sibling does not see the whole past"),
+                Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
+                        "past() of another project setting"),
+                Map.entry("aReadingSeesInThePastWhatItHasAdded",
+                        "a reading does not see its entry in past()"),
+                Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
+                        "past() of the record differs from what was added"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesThePastAsThatOfTheReader() {
+        assertSourceFailures(BrokenStores::givesThePastAsThatOfTheReader, Map.ofEntries(
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "a sibling does not see the whole past"),
+                Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
+                        "past() of the record differs from what was added"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesThePastOfAllNumbers() {
+        assertSourceFailures(BrokenStores::givesThePastOfAllNumbers, Map.ofEntries(
+                Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
+                        "past() of another project setting"),
+                Map.entry("aReadingSeesInThePastWhatItHasAdded",
+                        "a reading does not see its entry in past()"),
+                Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
+                        "past() of the record differs from what was added"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatHidesFromAReadingWhatItAddedToThePast() {
+        assertSourceFailures(BrokenStores::hidesFromAReadingWhatItAddedToThePast, Map.ofEntries(
+                Map.entry("aReadingSeesInThePastWhatItHasAdded",
+                        "a reading does not see its entry in leftOutRecords()")));
+    }
+
+    @Test
+    void noticesAStoreThatWrapsWhatTheConsumerOfThePastThrows() {
+        assertSourceFailures(BrokenStores::wrapsWhatTheConsumerOfThePastThrows, Map.ofEntries(
+                Map.entry("whatIsThrownWhileGoingThroughThePastReachesTheCaller",
+                        "what the consumer of past() threw must reach the caller unchanged")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheLeftOutRecordsOfSourcesThatAreNotAccepted() {
+        assertSourceFailures(BrokenStores::givesTheLeftOutRecordsOfSourcesThatAreNotAccepted, Map.ofEntries(
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheLastEntryOfASourceThatIsNotAcceptedAsTheValue() {
+        assertSourceFailures(BrokenStores::givesTheLastEntryOfASourceThatIsNotAcceptedAsTheValue, Map.ofEntries(
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesThePastOfSourcesThatAreNotAccepted() {
+        assertSourceFailures(BrokenStores::givesThePastOfSourcesThatAreNotAccepted, Map.ofEntries(
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatAsksAboutTheSourcesOfOtherProjects() {
+        assertSourceFailures(BrokenStores::asksAboutTheSourcesOfOtherProjects, Map.ofEntries(
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "asked about a source of another project setting")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheLeftOutRecordsOfAllProjects() {
+        assertSourceFailures(BrokenStores::givesTheLeftOutRecordsOfAllProjects, Map.ofEntries(
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "a sibling does not see the no"),
+                Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
+                        "leftOutRecords() of another project setting")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesThePastOfAllProjects() {
+        assertSourceFailures(BrokenStores::givesThePastOfAllProjects, Map.ofEntries(
+                Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
+                        "past() of another project setting"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatTakesASourceForAllForASiblingOfEveryProject() {
+        assertSourceFailures(BrokenStores::takesASourceForAllForASiblingOfEveryProject, Map.ofEntries(
+                Map.entry("sourcesOfOneProjectSettingAreSiblings",
+                        "a sibling does not see the no"),
+                Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
+                        "leftOutRecords() of another project setting")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesAPastToANumberWithoutOne() {
+        assertSourceFailures(BrokenStores::givesAPastToANumberWithoutOne, Map.ofEntries(
+                Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
+                        "past() of another project setting"),
+                Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
+                        "a number without entries has no past"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatTakesTheValueFromASourceForAll() {
+        assertSourceFailures(BrokenStores::takesTheValueFromASourceForAll, Map.ofEntries(
+                Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
+                        "the value is from another project setting")));
     }
 
     @Test

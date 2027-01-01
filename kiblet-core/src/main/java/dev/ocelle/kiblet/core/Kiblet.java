@@ -60,7 +60,7 @@ public final class Kiblet {
         if (!records.has(source)) {
             throw new Refused(new Reason.UnknownSource(source));
         }
-        return new ReadingDesk(store, clock, ids, source);
+        return new ReadingDesk(store, clock, ids, source, other -> records.sharesAnswers(source, other));
     }
 
     /**

@@ -116,6 +116,8 @@ mv kiblet.db* newer/
 java -jar old/kiblet-server.jar restore backups/before-upgrade.kiblet.gz kiblet.db
 ```
 
+This is also the only way back from the first Kiblet that asks again about a [text that was left out](sources.md#after-a-no), also if both have the same database layout. **Do not use an older Kiblet on this database.** With an older layout it refuses to start. With the same one it starts, but it does not know what this one notes about such a text. So its requests about records fail, or it gives agents a text again that you left out.
+
 Then start the old jar. **Everything after the backup is lost**, as with any [restore](#restore). The access file stays as it is.
 
 ## Restore

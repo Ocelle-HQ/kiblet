@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.Failure;
 import dev.ocelle.kiblet.core.source.FileAt;
 import dev.ocelle.kiblet.core.source.FileFault;
@@ -25,6 +26,7 @@ import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
 import dev.ocelle.kiblet.core.store.OwnerView;
+import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.SourceChanges;
@@ -37,8 +39,11 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -485,6 +490,16 @@ class SourceStoriesTest {
                     @Override
                     public KnownSource known() {
                         return changes.known();
+                    }
+
+                    @Override
+                    public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+                        return changes.leftOutRecords(which);
+                    }
+
+                    @Override
+                    public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+                        changes.past(number, which, each);
                     }
 
                     @Override

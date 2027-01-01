@@ -54,7 +54,8 @@ public interface Store extends AutoCloseable {
     <T> T change(Owner asker, Function<OwnerChanges, T> change);
 
     /**
-     * A reading of one source: a change like the two above, which sees and adds only what is kept about that source.
+     * A reading of one source: a change like the two above, which adds only what is kept about that source. It sees
+     * that, and of the sources that share their answers with it what {@link SourceChanges} says of the past of records.
      * A source needs no making first: its key is all there is, and it is another source if any part of it differs.
      */
     <T> T change(SourceKey reader, Function<SourceChanges, T> change);

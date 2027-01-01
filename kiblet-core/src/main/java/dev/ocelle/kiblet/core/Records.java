@@ -65,6 +65,24 @@ final class Records {
         return sources.containsKey(source);
     }
 
+    /**
+     * Whether an answer in the other source counts in this configured one too. Both have the same project setting, and
+     * a source over other files shares its answers only when it is no longer configured. A source that is open to
+     * public projects takes nothing from one that is, or can have been, closed to them. Only over the same files the
+     * answers of a source that is no longer configured stay. So public projects can notice a no of a closed source
+     * that is gone: they can read its text in these files anyway.
+     */
+    boolean sharesAnswers(SourceKey source, SourceKey other) {
+        if (source.equals(other)) {
+            return true;
+        }
+        boolean isOpen = sources.get(source).publicProjects();
+        boolean sameFiles = source.address().equals(other.address()) && source.branch().equals(other.branch())
+                && source.folder().equals(other.folder());
+        return source.project().equals(other.project()) && (has(other)
+                ? sameFiles && (!isOpen || sources.get(other).publicProjects()) : sameFiles || !isOpen);
+    }
+
     /** An entry with its text read. */
     record Kept(Noticed entry, StandingsText says) {
 
@@ -192,8 +210,9 @@ final class Records {
     private static Optional<ReportKind> due(Differs differs, Stand now, Set<Point> given, Optional<Kept> reported) {
         boolean words = differs.title() || differs.pageStatus()
                 || !differs.sections().isEmpty() || !differs.decisions().isEmpty();
-        if (words && now.hasNoFile() && now.hows().get(Point.WHOLE) == How.COUNTS) {
-            // After a yes agents keep the last report with its words: nobody was asked about others.
+        if (words && now.hasNoFile() && now.hows().get(Point.WHOLE) != How.LEFT_OUT) {
+            // After a yes agents keep the last report with its words: nobody was asked about others. So it stays the
+            // last one while they are asked about it again.
             return Optional.empty();
         }
         long ended = given.stream().filter(now::hasEnded).count();
@@ -231,11 +250,18 @@ final class Records {
      */
     List<WaitingReport> reports(Project project, List<VisibleReport> visible, Map<SourceKey, Set<Integer>> refused) {
         var order = List.copyOf(sources.keySet());
+        var withheld = new HashMap<SourceKey, Withheld>();
         return visible.stream().filter(report -> !report.dealtWith() && isListed(project, report))
                 .sorted(Comparator.comparing((VisibleReport report) -> order.indexOf(report.source()))
                         .thenComparing(report -> report.reported().number()))
-                .map(report -> toProject(report, new Withheld(refused.getOrDefault(report.source(), Set.of()))))
+                .map(report -> toProject(report, withheld.computeIfAbsent(report.source(),
+                        source -> withheld(source, refused))))
                 .toList();
+    }
+
+    private Withheld withheld(SourceKey source, Map<SourceKey, Set<Integer>> refused) {
+        return new Withheld(refused.entrySet().stream().filter(entry -> sharesAnswers(source, entry.getKey()))
+                .flatMap(entry -> entry.getValue().stream()).collect(Collectors.toSet()));
     }
 
     private WaitingReport toProject(VisibleReport report, Withheld withheld) {
@@ -355,7 +381,7 @@ final class Records {
 
     /**
      * Why a point was unclear that counts all the same, which only a person's yes can do. A point that waits or was
-     * left out gives nothing.
+     * left out gives nothing. That it was left out before was never unclear.
      *
      * <p>The entry can have another list than the point is from. A decision that is not in it stands as the whole
      * record does, so it gets the reasons of the whole record. The whole record gets those of each decision that
@@ -368,7 +394,8 @@ final class Records {
         return entry.standings().stream()
                 .filter(standing -> standing.how() == How.COUNTS && (standing.point().equals(Point.WHOLE)
                         || shown.point().equals(Point.WHOLE) || standing.point().equals(shown.point())))
-                .flatMap(standing -> standing.reasons().stream()).distinct()
+                .flatMap(standing -> standing.reasons().stream())
+                .filter(cause -> cause.kind() != Cause.Kind.LEFT_OUT_BEFORE).distinct()
                 .map(cause -> why(cause, entry.entry().number())).toList();
     }
 
@@ -391,12 +418,14 @@ final class Records {
         for (var standing : about) {
             for (var cause : standing.reasons()) {
                 var words = cause.kind().words(cause.other());
-                if (cause.kind() == Cause.Kind.NO_FILE) {
-                    reasons.add(new SourceView.Why(standing.point(), words + whatAYesDoes(record, newest),
-                            cause.sentence()));
-                } else if (allOpen) {
-                    reasons.add(new SourceView.Why(standing.point(), words, cause.sentence()));
-                }
+                var shown = switch (cause.kind()) {
+                    case NO_FILE -> Optional.of(words + whatAYesDoes(record, newest));
+                    // Without a file it is said once, about the last report: only that comes back with a yes.
+                    case LEFT_OUT_BEFORE -> newest.hasNoFile() ? Optional.of(Cause.REPORT_LEFT_OUT)
+                            .filter(_ -> standing.point().equals(Point.WHOLE)) : Optional.of(words);
+                    default -> Optional.of(words).filter(_ -> allOpen);
+                };
+                shown.ifPresent(why -> reasons.add(new SourceView.Why(standing.point(), why, cause.sentence())));
             }
         }
         var differs = record.reported().map(reported -> differs(Kept.of(reported), newest.page(), newest.standings()))

@@ -3,17 +3,40 @@ package dev.ocelle.kiblet.core.source;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
-/** Where code, comments, links, marks of emphasis and no-break spaces are in the text of one block. */
+/**
+ * Where code, comments, links, marks of emphasis and no-break spaces are in the text of one block. To compare what two
+ * texts say, more marks are dropped: see {@link #withoutMarks}.
+ */
 final class Inline {
 
     /** A link from "open" to "end" whose own text is from "from" to "to". */
     record Span(int open, int from, int to, int end, String target) {}
 
     private static final String NO_BREAK_SPACE = "&nbsp;";
+    /** The tags that only change how words look. */
+    private static final Set<String> LOOKS = Set.of("b", "strong", "i", "em", "u", "ins", "s", "del", "strike", "mark",
+            "kbd", "code", "samp", "tt", "var", "small", "big", "sub", "sup", "span", "font", "dfn", "cite", "q",
+            "abbr", "wbr");
+    private static final Set<String> STRIKING = Set.of("s", "del", "strike");
+    /** The tags that also part words. */
+    private static final Set<String> PARTS = Set.of("br", "p", "div", "center", "blockquote", "h1", "h2", "h3", "h4",
+            "h5", "h6");
+    /** What the usual names of characters stand for. */
+    private static final Map<String, Integer> NAMES = Map.ofEntries(Map.entry("nbsp", 0xa0), Map.entry("ensp", 0x2002),
+            Map.entry("emsp", 0x2003), Map.entry("thinsp", 0x2009), Map.entry("shy", 0xad), Map.entry("zwnj", 0x200c),
+            Map.entry("zwj", 0x200d), Map.entry("amp", (int) '&'), Map.entry("lt", (int) '<'),
+            Map.entry("gt", (int) '>'), Map.entry("quot", (int) '"'), Map.entry("apos", (int) '\''),
+            Map.entry("ndash", 0x2013), Map.entry("mdash", 0x2014), Map.entry("hellip", 0x2026),
+            Map.entry("lsquo", 0x2018), Map.entry("rsquo", 0x2019), Map.entry("ldquo", 0x201c),
+            Map.entry("rdquo", 0x201d));
+    private static final int LONGEST_NAME = 10;
 
     final String source;
     private final Map<String, String> definitions;
@@ -21,8 +44,15 @@ final class Inline {
     /** A backslash that only takes the meaning from the next character. */
     private final boolean[] escape;
     private final boolean[] code;
-    /** Where {@value #NO_BREAK_SPACE} stands for a space. */
-    private final boolean[] entity;
+    /** The text with a space where {@value #NO_BREAK_SPACE} starts, and the like. */
+    private final char[] shownAs;
+    private final boolean marksGo;
+    /** What stands between marks of strike-through. */
+    final BitSet struck = new BitSet();
+    /** Whether a "~" or "~~" is open. */
+    private boolean isStriking;
+    /** How many tags for strike-through are open, by name. Only they reach into the next block. */
+    private final Map<String, Integer> openStrikes;
     final ArrayList<Span> links = new ArrayList<>();
     /** Where the "[" stand that are not closed yet, and the last "[" at all. */
     private final Deque<Integer> brackets = new ArrayDeque<>();
@@ -34,12 +64,30 @@ final class Inline {
     private int shown;
 
     Inline(String source, Map<String, String> definitions) {
+        this(source, definitions, false, Map.of());
+    }
+
+    /**
+     * Also without strike-through, the backticks of code and the usual tags for the look of words, and with the
+     * characters that names and numbers such as {@code &amp;} stand for.
+     *
+     * @param openStrikes how many tags for strike-through are open at the start, by name
+     */
+    static Inline withoutMarks(String source, Map<String, String> definitions,
+            Map<String, Integer> openStrikes) {
+        return new Inline(source, definitions, true, openStrikes);
+    }
+
+    private Inline(String source, Map<String, String> definitions, boolean marksGo,
+            Map<String, Integer> openStrikes) {
         this.source = source;
+        this.openStrikes = new HashMap<>(openStrikes);
+        this.marksGo = marksGo;
         this.definitions = definitions;
         dropped = new boolean[source.length()];
         escape = new boolean[source.length()];
         code = new boolean[source.length()];
-        entity = new boolean[source.length()];
+        shownAs = source.toCharArray();
         for (int i = 0; i < source.length(); i += Math.max(1, run(i))) {
             if (source.charAt(i) == '`') {
                 ticks.computeIfAbsent(run(i), length -> new ArrayDeque<>()).add(i);
@@ -47,8 +95,15 @@ final class Inline {
         }
         int i = 0;
         while (i < source.length()) {
-            i = step(i);
+            int next = step(i);
+            struck.set(i, next, isStriking || !this.openStrikes.isEmpty());
+            i = next;
         }
+    }
+
+    /** How many tags for strike-through are open at the end, by name. */
+    Map<String, Integer> openStrikes() {
+        return openStrikes;
     }
 
     /** Whether the character at "i" is not part of the text that a reader sees. */
@@ -66,7 +121,7 @@ final class Inline {
     }
 
     char charAt(int i) {
-        return entity[i] ? ' ' : source.charAt(i);
+        return shownAs[i];
     }
 
     /** A space of any kind, also one that does not break a line. */
@@ -88,7 +143,7 @@ final class Inline {
 
     /** How often the character at "i" stands there in a row. */
     private int run(int i) {
-        if ("`*_".indexOf(source.charAt(i)) < 0) {
+        if ("`*_~".indexOf(source.charAt(i)) < 0) {
             return 1;
         }
         int end = i;
@@ -102,8 +157,9 @@ final class Inline {
         return switch (source.charAt(i)) {
             case '\\' -> escaped(i);
             case '`' -> code(i);
-            case '<' -> comment(i);
-            case '&' -> noBreakSpace(i);
+            case '<' -> marksGo && !source.startsWith("<!--", i) ? tag(i) : comment(i);
+            case '&' -> marksGo ? character(i) : noBreakSpace(i);
+            case '~' -> strike(i);
             case 'h' -> address(i);
             case '[' -> {
                 brackets.push(i);
@@ -138,10 +194,94 @@ final class Inline {
             return i + length;
         }
         int end = starts.poll() + length;
+        if (marksGo) {
+            drop(i, i + length);
+            drop(end - length, end);
+            return end;
+        }
         for (int at = i; at < end; at++) {
             code[at] = true;
         }
         return end;
+    }
+
+    private void drop(int from, int to) {
+        for (int at = from; at < to; at++) {
+            dropped[at] = true;
+        }
+    }
+
+    /** Drops one or two "~". One that stands alone in the text means "about". */
+    private int strike(int i) {
+        int end = i + run(i);
+        if (marksGo && end - i <= 2 && source.indexOf('~') != source.lastIndexOf('~')) {
+            drop(i, end);
+            isStriking = !isStriking;
+        }
+        return end;
+    }
+
+    /** Drops a tag that only changes how words look, with all that stands in it. */
+    private int tag(int i) {
+        int from = source.startsWith("/", i + 1) ? i + 2 : i + 1;
+        int to = from;
+        while (to < source.length() && Character.isLetterOrDigit(source.charAt(to))) {
+            to++;
+        }
+        var name = source.substring(from, to).toLowerCase(Locale.ROOT);
+        boolean parts = PARTS.contains(name);
+        int end = tagEnd(to);
+        if (!parts && !LOOKS.contains(name) || !source.startsWith(">", end)
+                || to < end && source.charAt(to) != '/' && !isGap(source.charAt(to))) {
+            return i + 1;
+        }
+        drop(parts ? i + 1 : i, end + 1);
+        if (STRIKING.contains(name)) {
+            // A closing tag closes only a tag of its own name.
+            openStrikes.merge(name, from == i + 1 ? 1 : -1, Integer::sum);
+            openStrikes.values().removeIf(open -> open <= 0);
+        }
+        if (parts) {
+            shownAs[i] = ' ';
+        }
+        return end + 1;
+    }
+
+    /** The next "<" or ">" that does not stand in quotes, or the end. */
+    private int tagEnd(int i) {
+        while (i < source.length() && "<>".indexOf(source.charAt(i)) < 0) {
+            int close = "\"'".indexOf(source.charAt(i)) < 0 ? i : source.indexOf(source.charAt(i), i + 1);
+            i = close < 0 ? source.length() : close + 1;
+        }
+        return i;
+    }
+
+    /** A character that is written as its name or number. */
+    private int character(int i) {
+        int end = source.substring(i, Math.min(source.length(), i + LONGEST_NAME)).indexOf(';') + i;
+        int found = end < i ? -1 : character(source.substring(i + 1, end));
+        if (found < 0) {
+            return i + 1;
+        }
+        var signs = isHidden(found) ? new char[0] : Character.toChars(found);
+        System.arraycopy(signs, 0, shownAs, i, signs.length);
+        drop(i + signs.length, end + 1);
+        return end + 1;
+    }
+
+    /** The character for "amp", "#38" or "#x26", or -1. */
+    private static int character(String name) {
+        if (!name.startsWith("#")) {
+            return NAMES.getOrDefault(name, -1);
+        }
+        boolean hex = name.startsWith("x", 1) || name.startsWith("X", 1);
+        try {
+            int found = Integer.parseInt(name.substring(hex ? 2 : 1), hex ? 16 : 10);
+            return found > 0 && Character.isValidCodePoint(found)
+                    && Character.getType(found) != Character.SURROGATE ? found : -1;
+        } catch (NumberFormatException _) {
+            return -1;
+        }
     }
 
     private int comment(int i) {
@@ -168,7 +308,7 @@ final class Inline {
         if (!source.startsWith(NO_BREAK_SPACE, i)) {
             return i + 1;
         }
-        entity[i] = true;
+        shownAs[i] = ' ';
         for (int at = i + 1; at < i + NO_BREAK_SPACE.length(); at++) {
             dropped[at] = true;
         }
@@ -186,7 +326,7 @@ final class Inline {
             end++;
         }
         int last = end;
-        while (".,;:!?)'\"*_".indexOf(source.charAt(last - 1)) >= 0) {
+        while (".,;:!?)'\"*_~".indexOf(source.charAt(last - 1)) >= 0) {
             last--;
         }
         links.add(new Span(i, i, last, last, source.substring(i, last)));

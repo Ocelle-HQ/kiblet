@@ -33,6 +33,7 @@ import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
 import dev.ocelle.kiblet.core.store.OwnerView;
+import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.SourceChanges;
@@ -530,6 +531,16 @@ public final class MemoryStore implements Store {
         @Override
         public KnownSource known() {
             return MemoryRecords.known(records, reader);
+        }
+
+        @Override
+        public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+            return MemoryRecords.leftOut(records, reader, which);
+        }
+
+        @Override
+        public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+            MemoryRecords.past(records, reader, number, which).forEach(each);
         }
 
         @Override

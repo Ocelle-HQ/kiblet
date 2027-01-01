@@ -48,7 +48,7 @@ Environment variables work too, for example `KIBLET_SOURCES_0_NAME`, `KIBLET_SOU
 
 With `public-projects`, agents of public projects can see the address of the source in the link of a record, so a path on your server or the name of a host, unless you set `links`.
 
-**A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again.
+**A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. A no still holds for it in most cases, but not after a change of the project ([more](#which-sources-share-answers)). What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again.
 
 ## Keys and the branch
 
@@ -130,18 +130,19 @@ Supersedes [ADR-0001](0001-logs.md).
 - A record that counted is gone or cannot be read, or two files have its number.
 - A record that had replaced another one is gone, broken, no longer accepted, or no longer says so. The older one does not count again by itself.
 - A record has more than 20 reasons.
+- You left out the same text before, here or in a source whose [answers also count here](#which-sources-share-answers), and it would count again ([more](#after-a-no)).
 
 Some harmless sentences under "Status" ask too, for example "We rejected XML", "The script is replaced by a task" or "Superseded by: none".
 
 The question about a missing file also shows the reasons that were still open before. One deleted file can open two questions: its own, and one about a record that says it replaces the deleted one. After a yes to a missing file, a decision that was said to wait is said to be left out only when the file is back.
 
-After a yes, the project gets the reasons with their sentences: also a sentence of another record of the same source, and one that is no longer in the files, because Kiblet keeps a reason until it ends. If a record ever got a no, [some sentences are not shown](#after-a-no). Public projects get them too if the source is open to public projects.
+After a yes, the project gets the reasons with their sentences: also a sentence of another record of the same source, and one that is no longer in the files, because Kiblet keeps a reason until it ends. That you left the text out before is not among them. If a record ever got a no, [some sentences are not shown](#after-a-no). Public projects get them too if the source is open to public projects.
 
 While a file is gone and a person has said that its record still counts, a new record that says it replaces it makes a question about the new record only. The old one is judged again when its file is back.
 
 ### After a no
 
-From the first no about a record, agents get of it only what counts, also in a report that waited already:
+From the first no about a record, agents get of it only what counts, also in a report that waited already. This also holds for the reports about the same number in every other source [where this no counts too](#which-sources-share-answers): they, too, show only what counts, even if you refused another text there.
 
 | What counts | What agents get |
 |---|---|
@@ -151,24 +152,75 @@ From the first no about a record, agents get of it only what counts, also in a r
 
 In reasons, the project then no longer gets these sentences:
 
-- In the report of another record: every sentence of the record that got the no, also if that record counts now. The kind of the reason and the number stay.
+- In the report of another record: every sentence of the record that got the no, in this source or in one whose answers count here, also if that record counts now. The kind of the reason and the number stay.
 - In its own report: its own sentences. They come back when all of the record counts and the report shows its newest text. Until then only the kind of the reason stays, and if nothing counts, no reason at all.
 
 You still see the whole text. The file stays in the repository, and an agent that can read it there can open it. A no does not take back what an agent has read before, for example while the question about one decision waited.
 
-**A text that you left out can count again without a new question,** and then agents get it:
+**A text that you left out counts again only after a yes.** When nothing else keeps it from counting any more, for example because its status is repaired, the other record is changed or its missing file is back, Kiblet asks: "You left out this text, or a sentence in it, before." Until you answer, agents get nothing of it. The last answer holds: after a yes Kiblet does not ask about the same text again, and after a no it stays left out.
 
-- The record is repaired, so that nothing in it is unclear any more.
-- Another record made it unclear, and that one is changed and no longer says so.
-- Its file was missing when you left it out, and the file comes back.
-- Its list is numbered anew. Kiblet knows a decision by its number only.
-- It gets another record number. To Kiblet it is then a new record.
+**There is one question for each record and each source,** and no way to answer several at once. If you repair 40 records that you left out, you get 40 questions. To avoid that, first [withdraw them in their files](#to-make-a-no-last).
 
-**A no holds only for the source that asked.** If you change the name, address, branch, folder or project of a source, your answers are not carried over. A second source over the same files does not have them either. So answer the questions of such a source again. Until then agents can see text you left out, if another decision of the record counts. Kiblet does not ask again where the reason is no longer in the files, for example when the record that replaced this one is gone: that text then counts, and agents get it.
+*The same text*: a decision has no sentence that "Decision" did not have when you said no, and at least one of those that you left out. Link targets and lines of code belong to it. These do not matter:
 
-**To make a no to a whole record last, say it in the file too:** write "Withdrawn." under "Status" and set `doc_status` to `deprecated`.
+- the order, a repeated sentence, the mark at the end of a sentence, and the number of a decision
+- emphasis, strike-through, and backticks around words
+- these HTML tags, with or without attributes: `abbr`, `b`, `big`, `blockquote`, `br`, `center`, `cite`, `code`, `del`, `dfn`, `div`, `em`, `font`, `h1` to `h6`, `i`, `ins`, `kbd`, `mark`, `p`, `q`, `s`, `samp`, `small`, `span`, `strike`, `strong`, `sub`, `sup`, `tt`, `u`, `var`, `wbr`
+- whether a sign is written as itself, as its number (`&#38;`, `&#x26;`), or as one of these names: `&amp;`, `&apos;`, `&emsp;`, `&ensp;`, `&gt;`, `&hellip;`, `&ldquo;`, `&lsquo;`, `&lt;`, `&mdash;`, `&nbsp;`, `&ndash;`, `&quot;`, `&rdquo;`, `&rsquo;`, `&shy;`, `&thinsp;`, `&zwj;`, `&zwnj;`
+- the marks of lists, tables and quotations, the box of a task, and the language name of a code block (inside a quotation, that name does matter)
+
+Any other tag or name makes a new text, and so does a number with more than ten signs from `&` to `;`.
+
+So a list that is numbered anew, a decision that lost a sentence, and two that were joined are still found. Two joined ones are found if both stood there at the same no. A text that counted before you refused a change of it can come back without a question.
+
+Strike-through can turn the meaning: "We may ~~not~~ paint". So Kiblet finds a refused text with and without it, but a yes to a text with struck-out words ends only a no to exactly that form.
+
+**To change your mind after a no,** change a word of the decision in the file. That makes a new text, and Kiblet treats it as one: it counts, or there is a new question. Kiblet itself has no way to take back an answer.
+
+These ways stay open. The text then counts without a question:
+
+| What happens | What you can do |
+|---|---|
+| A word of the text is changed, or a sentence is added to a decision. To Kiblet this is a new text. | Withdraw the record in the file, see below. |
+| You said yes to a longer text with the refused one in it, and later the rest is removed. Your yes was about these sentences too. | Say no to the longer text, or withdraw the record. |
+| The record gets another number. To Kiblet it is then a new record. | The same. |
+| You left out the whole record, and later its list changes. What stood beside the list already is then not kept back. | Take that text out of the file, or withdraw the record. |
+| Two decisions are joined that you left out at different times. | Withdraw the record in the file, see below. |
+| A decision has no sentence that can be read, only a comment or a link without a text. | The same. |
+| Marks of strike-through do not belong together, as in `<del></del x>not</del>` or `zebras ~~ ~~not~~`. Kiblet can then take the wrong words as struck out. So a yes to the text with struck-out words can also count for the text without them, or the other way round. | Write each mark with its partner, or withdraw the record. |
+| The `project` of the source is changed, or a source with another `project` setting, such as `all`, reads the same files. A question there would tell one project something about another. | The same, before you change the setting or add the source. |
+| A sentence moves out of the decisions: beside the list, or into another section. It counts as other text of the record. | The same, or take the sentence out of the file. |
+| A source that is open to public projects gets another address, branch or folder. Kiblet does not know whether the old one was closed to them. | Set `public-projects` to `false` and restart, change the source, answer the questions, and open it again. If there is no question about a record that you left out, for example because it is deprecated now, withdraw it in the file. |
+| Two sources in the settings read other branches or folders of one repository. They do not share answers. | Answer in both, or withdraw the record. |
+| Another source, or a database from an older Kiblet, already gives agents the text. They keep it until the next commit of that source or the next start. | Restart the server, or make a commit. |
+| Kiblet can no longer read the old text, because a newer version of Kiblet reads records in another way. | Withdraw the record in the file. |
+
+#### To make a no last
+
+To make a no to a whole record last in every case, say it in the file too: write "Withdrawn." under "Status" and set `doc_status` to `deprecated`.
 
 A rule that an agent makes from such a text still needs the owner's yes.
+
+### Which sources share answers
+
+A no or a yes can also count in another source, for the record with the same number. Both need the same `project` setting. Then it depends on the settings of today:
+
+| The other source | Its answers count in a source with `public-projects: false` | Its answers count in a source with `public-projects: true` |
+|---|---|---|
+| is in the settings and has the same address, branch and folder | yes | only if it has `true` too |
+| is in the settings and differs in one of these | no | no |
+| is no longer in the settings, and had the same address, branch and folder | yes | yes |
+| is no longer in the settings, and differed in one of these | yes | no |
+
+So a closed source that you rename or move keeps its answers, and a public project notices nothing of a source in the settings that is closed to it. This has three consequences:
+
+- If you remove a source from the settings, its answers count from then on for the closed sources with the same `project` setting that stay, also if it was about something else.
+- Two sources in the settings that read other branches or folders of one repository do not share answers.
+- If you remove a closed source and an open one reads the same address, branch and folder, the answers of the closed one count there too. So a public project can notice that you left out a text. It can read that text in the files anyway.
+
+After a no, the reports of the other source show at once only what counts there, and sentences of that record are left out of reasons. Whether the text itself still counts there, Kiblet decides only after the next commit on its branch, or after a restart of the server: not when it looks again after a few minutes and finds nothing new.
+
+A later yes in the other source ends only the reason that the text was left out before. If you also said no here, for example because the two statuses did not agree, that no can stay until the text or the reason changes.
 
 ## What Kiblet does not notice
 
@@ -219,7 +271,7 @@ While a source cannot be read, nothing that is known of it changes, and the othe
 - Over HTTPS one fetch may bring 1,000,000 objects (files, folders and commits), none larger than 100 MB. This counts for the whole repository, also outside the folder.
 - A reading needs memory of Java (the heap, by default a quarter of the memory of the computer). Small folders do not matter: four with 1.6 MB each passed with 64 MB. A folder with 2,000 files and about 30 MB passed with 256 MB, also when every file had changed. Four of them at once passed the first time with 512 MB. But then nobody else was connected: with 166 agents at the same moment, one such folder filled 255 of 256 MB. Kiblet leaves half of the heap to the readings when it has a source, and the other half to connections. So leave room, and give it 1 GB for one full folder (`java -Xmx1g -jar kiblet-server.jar`) and 2 GB for four.
 - With too little memory, a reading ends with `TOO_MUCH`, or it takes minutes while other requests wait. If many visitors connect at the same time, and seldom without them, the server itself can run out of memory. Then it ends with a message, and systemd or Docker starts it again if you set it up as in [Access](access.md#first-start).
-- At the start and after each commit on the branch, Kiblet compares all records with what it knows, and other requests wait. With 100 records that took under a second, with a full folder in which everything had changed 20 seconds on a busy machine. There is no fixed upper limit. If you stop the server meanwhile, nothing of it is stored, and the next start does it again.
+- At the start and after each commit on the branch, Kiblet compares all records with what it knows, and other requests wait. With 100 records that took under a second, with a full folder in which everything had changed 20 seconds on a busy machine. There is no fixed upper limit. The worst case is that you once left out all records of a full folder, several times, and all are repaired in one commit: Kiblet then goes through all that was ever said about each. On our computer, with 256 MB for Java and 2,000 records of 15 KB, this took 13 seconds with 5 old answers for each, and 31 seconds with 20; a slower computer needs more. The time grows in a straight line with the answers, and those from other sources [that count here](#which-sources-share-answers) are added. Two starts are slow too. The first one after a source got a new name took 8 seconds, with 2,000 records that had 5 old answers each, all of which Kiblet asked about. One with eight sources that read the same folder of 500 records, with one old answer each, took 3 seconds. If you stop the server meanwhile, nothing of it is stored, and the next start does it again.
 - A repository on this computer is only read: Kiblet sees what is committed. If files in it are pipes, or it is on a network folder that does not answer, its reading can hang for ever. Kiblet reads up to four sources at a time, so up to three such sources stop no other. While a source hangs or a large folder is compared, the server takes up to nine seconds to stop. `docker stop` ends it by force after ten, so on a slow computer give it more time, for example `docker stop -t 30`.
 - While git packs such a repository, one reading may fail, and the next is right.
 

@@ -196,7 +196,7 @@ public record Standings(SortedMap<Integer, Found> records, List<Message> message
                         && !now.getOrDefault(point, List.of()).contains(cause);
             }
             case MANY -> true;
-            case STATUSES, ITSELF, NO_FILE -> false;
+            case STATUSES, ITSELF, NO_FILE, LEFT_OUT_BEFORE -> false;
         };
     }
 

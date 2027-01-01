@@ -251,9 +251,29 @@ public final class SqliteStore implements Store {
                 return work.on(connection);
             } catch (Throwable e) {
                 // An Error too: the function may catch it and go on, and half an act must not be stored.
-                failed = new StoreFailed("the database failed; nothing was stored", false, e);
-                throw failed;
+                throw fail(e);
             }
+        }
+
+        /**
+         * Hands over the rows of a query one after the other and never holds them all. {@code each} runs outside of
+         * {@link #run}: what it throws is no failure of the database.
+         */
+        <T> void forEach(String sql, Column<T> column, Consumer<T> each, Object... values) {
+            try (var statement = run(on -> prepare(on, sql, values));
+                    var rows = run(_ -> statement.executeQuery())) {
+                while (run(_ -> rows.next())) {
+                    each.accept(run(_ -> column.of(rows)));
+                }
+            } catch (SQLException e) {
+                // From closing the query; everything else went through run.
+                throw fail(e);
+            }
+        }
+
+        private StoreFailed fail(Throwable cause) {
+            failed = new StoreFailed("the database failed; nothing was stored", false, cause);
+            return failed;
         }
 
         private void throwIfFailed() {
@@ -785,15 +805,30 @@ public final class SqliteStore implements Store {
 
     /** For a query that is asked many times: SQLite reads its text once. */
     static <T> List<T> read(PreparedStatement statement, Column<T> column, Object... values) throws SQLException {
-        for (var i = 0; i < values.length; i++) {
-            statement.setObject(i + 1, values[i]);
-        }
+        set(statement, values);
         try (var rows = statement.executeQuery()) {
             var found = new ArrayList<T>();
             while (rows.next()) {
                 found.add(column.of(rows));
             }
             return found;
+        }
+    }
+
+    private static void set(PreparedStatement statement, Object... values) throws SQLException {
+        for (var i = 0; i < values.length; i++) {
+            statement.setObject(i + 1, values[i]);
+        }
+    }
+
+    private static PreparedStatement prepare(Connection on, String sql, Object... values) throws SQLException {
+        var statement = on.prepareStatement(sql);
+        try {
+            set(statement, values);
+            return statement;
+        } catch (SQLException | RuntimeException e) {
+            statement.close();
+            throw e;
         }
     }
 

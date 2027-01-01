@@ -1,0 +1,109 @@
+{
+  "mission_slug": "kiblet-ask-again-01MB68MP",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AskAgainTest.aRepairedStatusAsksAndAYesIsTheLastWord, aRecordThatNoLongerMakesItUnclearAsks, aFileThatComesBackAsks, aRefusedTextWithAnotherReasonGivesOneQuestionWithBoth",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T18:49:12.788969+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AskAgainTest.aRefusedDecisionIsFoundUnderAnotherNumber, aSentenceOfAnotherDecisionTakesNothingFromTheNo, marksMakeNoNewText, whatAReaderSeesMakesANewText, aRefusedSentenceIsFoundBesideTheSameOneWithStruckOutWords, aNewTextIsTreatedAsOnMain",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T18:49:16.090031+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AskAgainTest.theLastAnswerCounts, aYesToAPartHoldsForWhatIsLeftOfIt, aNoEndsWhenEachSentenceOfItGotAYes, aYesToALongerTextIsAlsoAboutTheRefusedSentenceInIt",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T18:49:19.374099+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AskAgainTest.aChangedSourceAsksAtItsFirstReading, aNoCountsOnlyInASourceThatSharesAnswers, aPublicProjectNoticesNothingOfANoInAClosedSource, aNoOfAClosedSourceHoldsWhenItIsOpened, aRestartWithOtherSettingsFindsTheNoOfASourceThatIsGone; SourceRecordsContract.aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T18:49:22.627497+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AskAgainTest.theTextThatCountedReturnsWithoutAQuestion, aListReturnsAsAWhole, aListBringsBackNoWordsThatHadCountedAndGotANo",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T18:49:26.006017+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AskAgainTest.aLaterNoHidesTheWordsOfAnOldReport, ofAChangedSourceAgentsGetOnlyWhatCounts, aSentenceOfARecordThatOnlyASiblingRefusedIsNotGiven",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T18:49:29.461679+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AskAgainTest.afterAnotherNoNobodyAsksAboutTheSameText, aListReturnsAfterAYesToTheDecisionThatWasRefusedAlone; RandomReadingsTest; the reviewer compared 6,000 histories without a no with main",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T18:49:32.634984+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "AskAgainTest.aRefusedTextThatCountsInAnOldDatabaseIsAskedAbout; run of the new server on a database of main",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T18:49:35.987047+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "QuestionAddressesTest checks the question over the web against openapi/owner.yaml",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T18:49:39.393624+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "code_review",
+      "evidence": "docs/sources.md, approving-app.md, agents.md, adapters.md, operating.md and openapi/owner.yaml, read by reviewers",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2026-12-31T18:49:42.811070+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

@@ -277,6 +277,28 @@ class RecordToolsTest {
                 > https://git.example/r2/adr/0003-r.md""".formatted(idOf(3), Quoted.FROM_A_RECORD), report(3));
     }
 
+    /** While the question about the repaired record waits, agents read nothing new of it; after a yes they get it. */
+    @Test
+    void aTextThatWasLeftOutIsShownAgainOnlyAfterAYes() {
+        put(3, "Accepted.", "We use cents.");
+        read(OF_SHOP);
+        put(3, "Accepted. Withdrawn in part.", "The zebra may.");
+        read(OF_SHOP);
+        answer(3, false);
+        var before = List.of(ask(), report(3));
+
+        put(3, "Accepted.", "The zebra may.");
+        read(OF_SHOP);
+
+        assertEquals(before, List.of(ask(), report(3)));
+
+        answer(3, true);
+
+        var answer = report(3);
+        assertTrue(answer.contains("> The zebra may."), answer);
+        assertFalse(answer.contains("not clear"), answer);
+    }
+
     /** The form "part", in the list and in the report, with a reason whose sentence is left out. */
     @Test
     void ofARecordThatCountsInPartAgentsReadOnlyTheDecisionsThatCount() {
@@ -455,6 +477,9 @@ class RecordToolsTest {
                 ADR-12 says:
                 > s
                 There are very many reasons.
+                > s
+                A person left out the same text before.
+                ADR-12 says:
                 > s
                 A person said that this record counts, although this was not clear:
                 The two statuses of the record do not agree.

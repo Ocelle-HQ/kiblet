@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-31T14:39:47.183535Z",
+      "decision_id": "01MB68NVZF411EA7QMET1RX9H7",
+      "final_answer": "only those of sources with the same project setting (recommended)",
+      "input_key": "changed-project",
+      "mission_id": "01MB68MPG5Q8MG3WKHJ5EGNQMZ",
+      "mission_slug": "kiblet-ask-again-01MB68MP",
+      "opened_by": "orchestrator",
+      "options": [
+        "only those of sources with the same project setting (recommended)",
+        "also those of the same name, address, branch and folder, if the old setting is gone from the configuration",
+        "as the first, and those of a source for all projects also for a source of one project"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Which earlier answers count for a source whose project setting is changed?",
+      "rationale": "Projects stay apart is the older and stronger decision, and moving a source to another project is rare. The guide names it with the way out. Decided by the orchestrator of the programme; the operator is told and may turn it.",
+      "resolved_at": "2026-12-31T14:40:01.913386Z",
+      "resolved_by": "orchestrator of the programme",
+      "slot_key": "specify.changed-project",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MB68MPG5Q8MG3WKHJ5EGNQMZ",
+  "version": 1
+}
