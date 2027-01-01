@@ -6,6 +6,7 @@ import dev.ocelle.kiblet.core.DriftReport;
 import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
+import dev.ocelle.kiblet.core.Offer;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
@@ -22,7 +23,9 @@ import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
+import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.Mark;
+import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.VisibleReport;
 import dev.ocelle.kiblet.core.store.VisibleRule;
@@ -167,7 +170,8 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
 
     /**
      * The sources of other projects are left out before their records are read, so that the time of a reply does not
-     * show how much others have. A database asks only for the rows of the asker.
+     * show how much others have. A database asks only for the rows of the asker. Nor does it read the text or the
+     * standings of a report that may not be named: it looks first at the answer that it keeps with the last entry.
      */
     @Override
     public List<VisibleReport> reports() {
@@ -175,6 +179,30 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
                 .filter(source -> source.getKey().project().map(asker::equals).orElse(true))
                 .flatMap(source -> reports(source.getKey(), source.getValue()))
                 .toList();
+    }
+
+    /**
+     * It looks only in the sources that are named, and gives the first last report of them if it does not find this
+     * one. A database looks for both each time, with an index that has the source first, then the report. And it asks
+     * the rule when it stores an entry and keeps the answer: here the standings are at hand, there reading them would
+     * show in the time.
+     */
+    @Override
+    public Optional<LastReport> report(Set<SourceKey> among, EntryId report) {
+        var reports = data.sources().entrySet().stream().filter(source -> among.contains(source.getKey()))
+                .flatMap(source -> lastReports(source.getKey(), source.getValue())).toList();
+        return reports.stream().filter(last -> last.id().equals(report)).findFirst()
+                .or(() -> reports.stream().findFirst());
+    }
+
+    private static Stream<LastReport> lastReports(SourceKey source, Records records) {
+        var newest = records.newest();
+        return records.reported().entrySet().stream().map(reported -> new LastReport(source, reported.getKey(),
+                reported.getValue().id(), mayBeNamed(reported.getValue(), newest.get(reported.getKey()))));
+    }
+
+    private static boolean mayBeNamed(Noticed reported, Noticed newest) {
+        return Offer.holds(reported.standings(), newest.standings());
     }
 
     @Override
@@ -196,6 +224,7 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
     private Stream<VisibleReport> reports(SourceKey source, Records records) {
         var newest = records.newest();
         return records.reported().entrySet().stream()
+                .filter(reported -> mayBeNamed(reported.getValue(), newest.get(reported.getKey())))
                 .map(reported -> new VisibleReport(source, reported.getValue(), newest.get(reported.getKey()),
                         isDealtWith(reported.getValue().id())));
     }

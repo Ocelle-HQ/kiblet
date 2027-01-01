@@ -60,6 +60,10 @@ final class AdapterJar {
                             return List.of();
                         }
                         public List<VisibleReport> reports() { return List.of(); }
+                        public Optional<LastReport> report(Set<dev.ocelle.kiblet.core.source.SourceKey> among,
+                                dev.ocelle.kiblet.core.source.EntryId report) {
+                            return Optional.empty();
+                        }
                         public Map<dev.ocelle.kiblet.core.source.SourceKey, Set<Integer>> refusedRecords() {
                             return Map.of();
                         }

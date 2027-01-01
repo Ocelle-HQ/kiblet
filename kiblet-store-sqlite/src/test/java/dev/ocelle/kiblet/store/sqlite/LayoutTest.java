@@ -66,6 +66,11 @@ class LayoutTest {
         return new Layout(realFiles().subList(0, 4), file -> resource("layout/" + file));
     }
 
+    /** The layout before the tables about what rules are made from. */
+    static Layout withoutOrigin() {
+        return new Layout(realFiles().subList(0, 5), file -> resource("layout/" + file));
+    }
+
     /**
      * Makes a database of an older layout with these changes in it. The store of today cannot write into one, so it
      * writes into a database of its own, and the rows of the tables that the older layout has are copied, except where

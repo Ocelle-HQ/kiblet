@@ -15,6 +15,7 @@ import dev.ocelle.kiblet.core.source.QuestionId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.KnownRecord;
 import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.Past;
@@ -24,6 +25,7 @@ import dev.ocelle.kiblet.core.store.SourceState;
 import dev.ocelle.kiblet.core.store.VisibleReport;
 import dev.ocelle.kiblet.store.sqlite.SqliteStore.Transaction;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -54,6 +56,23 @@ final class SourceRecords {
             ORDER BY seq""";
 
     /**
+     * The same, but only of the records whose last report may be named. Of the others only the identifier is read,
+     * which is before the text.
+     */
+    private static final String NEWEST_AND_REPORTED_IF_NAMED = """
+            WITH named AS MATERIALIZED (
+                SELECT r.seq AS reported, n.seq AS newest FROM (
+                    SELECT number, max(seq) AS seq FROM record_entry INDEXED BY record_entry_with_report
+                     WHERE source = ?1 AND report IS NOT NULL GROUP BY number) AS r
+                CROSS JOIN record_entry AS n ON n.seq = (
+                    SELECT max(seq) FROM record_entry INDEXED BY record_entry_by_record
+                     WHERE source = ?1 AND number = r.number)
+                CROSS JOIN record_offer AS o ON o.entry = n.id
+                WHERE o.may_be_named = 1)
+            SELECT * FROM record_entry WHERE seq IN (SELECT reported FROM named UNION ALL SELECT newest FROM named)
+            ORDER BY seq""";
+
+    /**
      * For the sources whose rows are listed in ?1: each number that ever got a no, with the last entry added for it in
      * all of them. Of an entry only the id is read.
      */
@@ -77,6 +96,32 @@ final class SourceRecords {
                 SELECT r.seq FROM json_each(?1) AS s CROSS JOIN record_entry AS r ON r.source = s.value
                  WHERE r.number = ?2)
             ORDER BY seq""";
+
+    /**
+     * For each source whose row is listed in ?1 the first number that has a report, and the number of the report ?2 if
+     * it is one of this source. The identifier is only ever compared for being equal, and both are looked for each
+     * time: a row comes, with the same steps, whether ?2 is there or not. The index must be named, or SQLite
+     * may choose another way.
+     */
+    static final String FIRST_AND_NAMED = """
+            SELECT s.value AS source, (SELECT min(number) FROM record_entry INDEXED BY record_entry_with_report
+                     WHERE source = s.value AND report IS NOT NULL) AS first, r.number AS named
+              FROM json_each(?1) AS s LEFT JOIN record_entry AS r INDEXED BY record_entry_by_report
+                ON r.source = s.value AND r.id = ?2 AND r.report IS NOT NULL
+             ORDER BY s.value""";
+
+    /**
+     * The last report of record ?2 of source ?1, and what is kept with its last entry. Of a row only the identifier is
+     * read, which is before the text. Without the plus signs SQLite looks at the values when it plans, and for some of
+     * them it plans twice.
+     */
+    static final String LAST_REPORT = """
+            SELECT r.id AS id, o.may_be_named AS may_be_named
+              FROM record_entry AS r CROSS JOIN record_entry AS n CROSS JOIN record_offer AS o ON o.entry = n.id
+             WHERE r.seq = (SELECT max(seq) FROM record_entry INDEXED BY record_entry_with_report
+                     WHERE source = +?1 AND number = +?2 AND report IS NOT NULL)
+               AND n.seq = (SELECT max(seq) FROM record_entry INDEXED BY record_entry_by_record
+                     WHERE source = +?1 AND number = +?2)""";
 
     private SourceRecords() {}
 
@@ -114,10 +159,6 @@ final class SourceRecords {
             return siblings;
         }
 
-        private static String list(Set<Long> sources) {
-            return sources.toString();
-        }
-
         @Override
         public void noticed(Instant at, Noticed entry) {
             add(transaction, at, reader, entry, null, null);
@@ -136,6 +177,11 @@ final class SourceRecords {
         }
     }
 
+    /** As an array in JSON. */
+    private static String list(Set<Long> sources) {
+        return sources.toString();
+    }
+
     // Writing
 
     static void answer(Transaction transaction, SourceKey source, Noticed now, Answer answer) {
@@ -148,12 +194,15 @@ final class SourceRecords {
     private static void add(Transaction transaction, Instant at, SourceKey source, Noticed entry, Boolean yes,
             String answeredBy) {
         transaction.run(on -> {
+            var seq = findOrAdd(on, source);
             insert(on, "record_entry (id, source, number, at, file, revision, text, standings, report, question,"
                             + " is_yes, answered_by)",
-                    entry.id().value().toString(), findOrAdd(on, source), entry.number(), at.toEpochMilli(),
+                    entry.id().value().toString(), seq, entry.number(), at.toEpochMilli(),
                     entry.file(), entry.revision(), entry.text(), entry.standings(),
                     entry.report().map(ReportKind::name).orElse(null),
                     entry.question().map(question -> question.value().toString()).orElse(null), yes, answeredBy);
+            Items.add(on, seq, source, entry.number());
+            Offers.add(on, seq, entry);
             return null;
         });
     }
@@ -204,22 +253,71 @@ final class SourceRecords {
         });
     }
 
-    /** Reads only what may concern the asker, so that the time of a reply does not show what others have. */
+    /**
+     * Reads only what may concern the asker, so that the time of a reply does not show what others have, and no text
+     * or standings of a report that is held back.
+     */
     static List<VisibleReport> reports(Transaction transaction, ProjectId asker) {
         return transaction.run(on -> {
             var reports = new ArrayList<VisibleReport>();
-            for (var source : readKeysFor(on, asker).entrySet()) {
-                var dealtWith = new HashSet<EntryId>();
-                for (var project : List.of(NO_PROJECT, asker.value())) {
-                    dealtWith.addAll(readMarks(on, " AND project = ?2", source.getKey(), project).keySet());
-                }
-                for (var latest : readLatest(on, source.getKey())) {
-                    latest.reported().ifPresent(reported -> reports.add(new VisibleReport(source.getValue(), reported,
-                            latest.newest(), dealtWith.contains(reported.id()))));
+            try (var entries = on.prepareStatement(NEWEST_AND_REPORTED_IF_NAMED)) {
+                for (var source : readKeysFor(on, asker).entrySet()) {
+                    var dealtWith = new HashSet<EntryId>();
+                    for (var project : List.of(NO_PROJECT, asker.value())) {
+                        dealtWith.addAll(readMarks(on, " AND project = ?2", source.getKey(), project).keySet());
+                    }
+                    readLatest(entries, source.getKey()).forEach(latest -> latest.reported()
+                            .ifPresent(reported -> reports.add(new VisibleReport(source.getValue(), reported,
+                                    latest.newest(), dealtWith.contains(reported.id())))));
                 }
             }
             return reports;
         });
+    }
+
+    /** A record of a source that has a report. */
+    private record Place(long source, int number) {}
+
+    /** The record that comes first, and that of the identifier. Empty if it has none. */
+    private record Places(Optional<Place> first, Optional<Place> named) {
+
+        static Places of(ResultSet row) throws SQLException {
+            return new Places(place(row, "first"), place(row, "named"));
+        }
+
+        private static Optional<Place> place(ResultSet row, String column) throws SQLException {
+            var number = row.getInt(column);
+            return row.wasNull() ? Optional.empty() : Optional.of(new Place(row.getLong("source"), number));
+        }
+    }
+
+    /**
+     * The same statements and the same steps for every identifier: what comes in its place is read each time. That is
+     * the record with the lowest number in the source that was stored first.
+     */
+    static Optional<LastReport> report(Transaction transaction, Set<SourceKey> among, EntryId report) {
+        return transaction.run(on -> {
+            var sources = new HashMap<Long, SourceKey>();
+            for (var source : among) {
+                find(on, source).ifPresent(seq -> sources.put(seq, source));
+            }
+            var places = read(on, FIRST_AND_NAMED, Places::of, list(sources.keySet()), report.value().toString());
+            var first = places.stream().flatMap(place -> place.first().stream()).findFirst();
+            if (first.isEmpty()) {
+                return Optional.empty();
+            }
+            var other = lastReport(on, sources, first.get());
+            var named = lastReport(on, sources,
+                    places.stream().flatMap(place -> place.named().stream()).findFirst().orElse(first.get()));
+            return Optional.of(named.id().equals(report) ? named : other);
+        });
+    }
+
+    private static LastReport lastReport(Connection on, Map<Long, SourceKey> sources, Place place)
+            throws SQLException {
+        return read(on, LAST_REPORT, row -> new LastReport(sources.get(place.source()), place.number(),
+                new EntryId(UUID.fromString(row.getString("id"))), row.getBoolean("may_be_named")),
+                place.source(), place.number()).getFirst();
     }
 
     /** The numbers of the records that ever got a no, by source. As for the reports, nothing of others is read. */
@@ -243,7 +341,7 @@ final class SourceRecords {
         return readKeys(on, " WHERE project IN (?, ?)", NO_PROJECT, asker.value());
     }
 
-    private static Map<Long, SourceKey> readKeys(Connection on, String which, Object... values) throws SQLException {
+    static Map<Long, SourceKey> readKeys(Connection on, String which, Object... values) throws SQLException {
         var keys = new LinkedHashMap<Long, SourceKey>();
         read(on, "SELECT * FROM source" + which, row -> keys.put(row.getLong("seq"),
                 new SourceKey(row.getString("name"), row.getString("address"), row.getString("branch"),
@@ -271,7 +369,11 @@ final class SourceRecords {
                     return null;
                 }, source);
         var marks = readMarks(on, "", source);
-        var records = readLatest(on, source).stream()
+        List<Latest> newest;
+        try (var entries = on.prepareStatement("SELECT *" + NEWEST_AND_REPORTED)) {
+            newest = readLatest(entries, source);
+        }
+        var records = newest.stream()
                 .map(latest -> new KnownRecord(latest.newest(), latest.reported(), latest.reportedAt(),
                         latest.newest().question().map(asked::get),
                         answers.getOrDefault(latest.newest().number(), Map.of()),
@@ -284,10 +386,9 @@ final class SourceRecords {
 
     private record Timed(Noticed entry, Instant at) {}
 
-    private static List<Latest> readLatest(Connection on, long source) throws SQLException {
+    private static List<Latest> readLatest(PreparedStatement entries, long source) throws SQLException {
         var latest = new LinkedHashMap<Integer, Latest>();
-        for (var timed : read(on, "SELECT *" + NEWEST_AND_REPORTED,
-                row -> new Timed(entry(row), at(row, "")), source)) {
+        for (var timed : read(entries, row -> new Timed(entry(row), at(row, "")), source)) {
             var entry = timed.entry();
             if (entry.report().isPresent()) {
                 latest.put(entry.number(), new Latest(entry, Optional.of(entry), Optional.of(timed.at())));

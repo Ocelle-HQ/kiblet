@@ -42,11 +42,11 @@ class HistoryGuardTest {
 
     /** Every other column seq refers to history. */
     private static final Set<String> NUMBER_THEMSELVES = Set.of("history", "source", "source_state", "record_entry",
-            "exception_request", "drift_report");
+            "exception_request", "drift_report", "item");
 
     /**
-     * Every kind of act. Together with {@link SourceRecordsTest#CHANGES} and {@link ExceptionRecordsTest#CHANGES} they
-     * fill every table, so a new table needs its act or change there.
+     * Every kind of act. Together with {@link SourceRecordsTest#CHANGES}, {@link ExceptionRecordsTest#CHANGES} and
+     * {@link ItemsTest#MADE_FROM_A_RECORD} they fill every table, so a new table needs its act or change there.
      */
     static final List<Act> ACTS = List.of(
             new Act.ProjectMade(project("Apple")),
@@ -113,6 +113,7 @@ class HistoryGuardTest {
             addAll(store, ACTS_OF_TODAY);
             SourceRecordsTest.CHANGES.forEach(change -> change.accept(store));
             ExceptionRecordsTest.CHANGES.forEach(change -> change.accept(store));
+            addAll(store, List.of(ItemsTest.MADE_FROM_A_RECORD));
         }
 
         try (var foreign = LayoutTest.foreign(database)) {
@@ -218,6 +219,12 @@ class HistoryGuardTest {
         }
         if (columns.contains("version")) {
             assertTrue(references.contains("version version id"), table + ".version does not refer to version");
+        }
+        if (table.equals("item")) {
+            assertTrue(references.contains("place source seq"), table + ".place does not refer to source");
+        }
+        if (columns.contains("item")) {
+            assertTrue(references.contains("item item seq"), table + ".item does not refer to item");
         }
         if (columns.contains("exception")) {
             assertTrue(references.contains("exception exception_request id"),

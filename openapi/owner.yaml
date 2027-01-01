@@ -1745,8 +1745,21 @@ components:
       type: object
       required: [id, rule, number, state, text, reason, priority, allProjects, project, appliesToPublicProject, kinds,
         paths, source, links, proposedBy, proposedAt, answer, publicApproval, hiddenCharacters, searchWords,
-        searchWordsHiddenCharacters]
+        searchWordsHiddenCharacters, madeFrom]
       properties:
+        madeFrom:
+          type: array
+          description: |
+            What the version was proposed from, as the agent said: a record, by the identifier that it keeps when its
+            text or the name of its source changes. It is no part of the rule, and no agent gets it. Empty if the agent
+            named none. Other values of `kind` can come.
+          items:
+            type: object
+            required: [kind, item]
+            properties:
+              kind: {type: string, example: record}
+              item: {type: string, format: uuid, example: a1b2c3d4-0000-3000-8000-00000000000a}
+          example: []
         searchWords:
           type: array
           items: {type: string}

@@ -7,6 +7,7 @@ import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Link;
+import dev.ocelle.kiblet.core.Offer;
 import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
@@ -27,6 +28,7 @@ import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.KnownRecord;
 import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
 import dev.ocelle.kiblet.core.store.OwnerView;
@@ -80,6 +82,10 @@ final class BrokenStores {
 
     static Supplier<Store> forgetsLinks() {
         return wrapped(store -> new Rewrites(store, BrokenStores::withoutLinks));
+    }
+
+    static Supplier<Store> forgetsWhatAVersionWasMadeFrom() {
+        return wrapped(store -> new Rewrites(store, BrokenStores::withoutItems));
     }
 
     static Supplier<Store> mixesProjects() {
@@ -304,6 +310,78 @@ final class BrokenStores {
 
     static Supplier<Store> showsAnotherProjectsReport() {
         return wrapped(ShowsAnotherProjectsReport::new);
+    }
+
+    static Supplier<Store> findsAReportOfASourceThatWasNotNamed() {
+        return finding((_, _, isLast) -> isLast);
+    }
+
+    static Supplier<Store> findsAnOlderReport() {
+        return finding((among, source, _) -> among.contains(source));
+    }
+
+    static Supplier<Store> givesNoOtherReportInPlaceOfOneThatIsNotThere() {
+        return viewed(view -> new ProjectWrapper(view) {
+            @Override
+            public Optional<LastReport> report(Set<SourceKey> among, EntryId report) {
+                return view.report(among, report).filter(last -> last.id().equals(report));
+            }
+        }, OwnerWrapper::new);
+    }
+
+    /** What comes in place must not depend on what was asked. */
+    static Supplier<Store> givesTheNextReportInPlaceOfOneThatIsNotThere() {
+        return judging((others, report, right) -> right.id().equals(report) ? right : others.stream()
+                .filter(last -> last.id().value().compareTo(report.value()) > 0)
+                .min(Comparator.comparing(last -> last.id().value())).orElse(right));
+    }
+
+    static Supplier<Store> saysOfEveryReportThatItMayBeNamed() {
+        return judging((_, _, right) -> new LastReport(right.source(), right.number(), right.id(), true));
+    }
+
+    /** As one that stores the answer of the core with the report and never again. */
+    static Supplier<Store> keepsWhatWasSaidOfTheEntryWithTheReport() {
+        return wrapped(store -> new KnowsTheSources(store, (view, sources) -> new ProjectWrapper(view) {
+            @Override
+            public Optional<LastReport> report(Set<SourceKey> among, EntryId report) {
+                return view.report(among, report).map(right -> sources.stream()
+                        .flatMap(source -> source.records().stream()).flatMap(record -> record.reported().stream())
+                        .filter(reported -> reported.id().equals(right.id())).findFirst()
+                        .map(reported -> new LastReport(right.source(), right.number(), right.id(),
+                                Offer.holds(reported.standings(), reported.standings()))).orElse(right));
+            }
+        }));
+    }
+
+    /** As the port once asked for: the core leaves them out too. */
+    static Supplier<Store> givesReportsThatMayNotBeNamed() {
+        return wrapped(store -> new KnowsTheSources(store, (view, sources) -> new ProjectWrapper(view) {
+            @Override
+            public List<VisibleReport> reports() {
+                var held = sources.stream().filter(source -> source.key().project().isEmpty())
+                        .flatMap(source -> source.records().stream().flatMap(record -> record.reported().stream()
+                                .filter(last -> !Offer.holds(last.standings(), record.newest().standings()))
+                                .map(last -> new VisibleReport(source.key(), last, record.newest(), false))));
+                return Stream.concat(view.reports().stream(), held).toList();
+            }
+        }));
+    }
+
+    private interface Judged {
+        LastReport instead(List<LastReport> others, EntryId report, LastReport right);
+    }
+
+    private static Supplier<Store> judging(Judged judged) {
+        return viewed(view -> new ProjectWrapper(view) {
+            @Override
+            public Optional<LastReport> report(Set<SourceKey> among, EntryId report) {
+                var others = view.reports().stream().filter(other -> among.contains(other.source()))
+                        .flatMap(other -> view.report(among, other.reported().id()).stream()).toList();
+                return view.report(among, report)
+                        .map(right -> judged.instead(others, report, right));
+            }
+        }, OwnerWrapper::new);
     }
 
     static Supplier<Store> passesOverTheProjectOfASource() {
@@ -916,6 +994,11 @@ final class BrokenStores {
         return wrapped(store -> new MistakesTheRefused(store, mistake));
     }
 
+    private static Supplier<Store> finding(FoundMistake mistake) {
+        var kept = new LinkedHashMap<Noticed, SourceKey>();
+        return wrapped(store -> new FindsMoreReports(store, kept, mistake));
+    }
+
     private static Supplier<Store> drifting(Drift mistake) {
         return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
             @Override
@@ -966,9 +1049,16 @@ final class BrokenStores {
             return new Act.Proposed(proposed.rule(), proposed.version(), proposed.number(),
                     new Content(content.text(), content.reason(), content.priority(), content.reach(),
                             content.kinds(), content.paths(), List.of()),
-                    proposed.outdated(), proposed.searchWords());
+                    proposed.outdated(), proposed.searchWords(), proposed.madeFrom());
         }
         return act;
+    }
+
+    private static Act withoutItems(Act act) {
+        return act instanceof Act.Proposed proposed
+                ? new Act.Proposed(proposed.rule(), proposed.version(), proposed.number(), proposed.content(),
+                        proposed.outdated(), proposed.searchWords())
+                : act;
     }
 
     private static Act withoutReplaced(Act act) {
@@ -1242,6 +1332,11 @@ final class BrokenStores {
         @Override
         public List<VisibleReport> reports() {
             return view.reports();
+        }
+
+        @Override
+        public Optional<LastReport> report(Set<SourceKey> among, EntryId report) {
+            return view.report(among, report);
         }
 
         @Override
@@ -1750,6 +1845,11 @@ final class BrokenStores {
                 }
 
                 @Override
+                public Optional<LastReport> report(Set<SourceKey> among, EntryId report) {
+                    return store.ask(asker, view -> view.report(among, report));
+                }
+
+                @Override
                 public Map<SourceKey, Set<Integer>> refusedRecords() {
                     return store.ask(asker, ProjectView::refusedRecords);
                 }
@@ -2009,6 +2109,55 @@ final class BrokenStores {
         }
     }
 
+    private interface FoundMistake {
+        boolean finds(Set<SourceKey> among, SourceKey source, boolean isLast);
+    }
+
+    /** Keeps every report, and finds some of them where there is nothing to find. */
+    private static final class FindsMoreReports extends Wrapper {
+
+        private final Map<Noticed, SourceKey> kept;
+        private final FoundMistake mistake;
+
+        FindsMoreReports(Store store, Map<Noticed, SourceKey> kept, FoundMistake mistake) {
+            super(store);
+            this.kept = kept;
+            this.mistake = mistake;
+        }
+
+        @Override
+        public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+            return store.change(reader, changes -> change.apply(new SourceWrapper(changes) {
+                @Override
+                public void noticed(Instant at, Noticed entry) {
+                    changes.noticed(at, entry);
+                    entry.report().ifPresent(_ -> kept.put(entry, reader));
+                }
+            }));
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            return store.ask(asker, view -> question.apply(new ProjectWrapper(view) {
+                @Override
+                public Optional<LastReport> report(Set<SourceKey> among, EntryId report) {
+                    var right = view.report(among, report);
+                    return right.filter(last -> last.id().equals(report)).or(() -> kept.entrySet().stream()
+                            .filter(entry -> entry.getKey().id().equals(report)
+                                    && mistake.finds(among, entry.getValue(), isLast(entry)))
+                            .map(entry -> new LastReport(entry.getValue(), entry.getKey().number(), report, true))
+                            .findFirst()).or(() -> right);
+                }
+            }));
+        }
+
+        private boolean isLast(Map.Entry<Noticed, SourceKey> report) {
+            return kept.entrySet().stream().filter(other -> other.getValue().equals(report.getValue())
+                    && other.getKey().number() == report.getKey().number()).reduce((_, later) -> later)
+                    .equals(Optional.of(report));
+        }
+    }
+
     /** Shows a project the reports of every source that differs from one of its own only in the project. */
     private static final class PassesOverTheProjectOfASource extends Wrapper {
 
@@ -2044,6 +2193,23 @@ final class BrokenStores {
 
         private static SourceKey withoutProject(SourceKey key) {
             return new SourceKey(key.name(), key.address(), key.branch(), key.folder(), Optional.empty());
+        }
+    }
+
+    /** Gives a project something that only the owner can know. */
+    private static final class KnowsTheSources extends Wrapper {
+
+        private final BiFunction<ProjectView, List<KnownSource>, ProjectView> mistake;
+
+        KnowsTheSources(Store store, BiFunction<ProjectView, List<KnownSource>, ProjectView> mistake) {
+            super(store);
+            this.mistake = mistake;
+        }
+
+        @Override
+        public <T> T ask(ProjectId asker, Function<ProjectView, T> question) {
+            var sources = store.ask(new Owner(Samples.ALICE), OwnerView::sources);
+            return store.ask(asker, view -> question.apply(mistake.apply(view, sources)));
         }
     }
 

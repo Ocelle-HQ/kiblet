@@ -328,7 +328,9 @@ final class Proposals {
                 SELECT version, link.value ->> 0 AS kind, link.value ->> 1 AS target_rule,
                     link.value ->> 2 AS target_version, link.value ->> 3 AS text
                 FROM\s""" + copy + ", json_each(links) AS link" + which + " ORDER BY version, link.key",
-                SEARCH_WORDS.formatted(copy + " CROSS JOIN version_search_word USING (version)" + which)), values);
+                SEARCH_WORDS.formatted(copy + " CROSS JOIN version_search_word USING (version)" + which),
+                Items.OF_VERSIONS.formatted(copy + " CROSS JOIN version_item USING (version)" + Items.OF_LINKS
+                        + which)), values);
     }
 
     private static List<StoredVersion> texts(Connection on, AskedBy askedBy, List<String> versions)

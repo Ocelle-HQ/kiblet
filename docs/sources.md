@@ -121,6 +121,21 @@ Accepted.
 Supersedes [ADR-0001](0001-logs.md).
 ```
 
+## The rules that come from a record
+
+An agent can name the report that a rule [comes from](agents.md#decision-records). Kiblet then keeps with that version of the rule which record it was. A record is known by its place (the address, branch and folder of the source, and its `project` setting) and its number.
+
+| What happens | What the rule keeps |
+|---|---|
+| The file changes, or its record is approved again | the same record |
+| You say no to the record | the same record. The rule stays as it is, and no agent gets text of the record by it |
+| The source gets another name | the same record |
+| You take the source out of the settings | the same record |
+| The address, branch, folder or `project` changes | the old record. The files are new records, without a rule |
+| The record gets another number | the old number. It is a new record |
+| Two sources read the same place, for the same project | one record |
+| You restore a backup | the same record |
+
 ## When Kiblet asks a person
 
 - The two statuses do not agree. One exception: a record with "Superseded by" that is still `active` is not asked about if the newer record replaces it exactly. It simply no longer counts.

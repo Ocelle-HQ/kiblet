@@ -258,6 +258,12 @@ What the port promises, and who checks it:
 | `alike` and `find` give only rules that share a word with the question, or the beginning of one. | shared tests |
 | Search words come back to the owner as given, with every version and in the history. For a project they find only its own proposals. | shared tests |
 | A project that becomes public starts afresh: what it proposed before does not count as its own while it is public. The order of the entries decides, not their time. | shared tests |
+| What a version was proposed from comes back to the owner with it, in every state, and in the history. | shared tests |
+| `report` gives the last report with this identifier of a record of a source that was named, also if someone is done with it. For every other identifier it gives some last report of these sources, the same one whatever was asked, and nothing only if they have none. | shared tests |
+| `reports` gives each record with a last report that may be named, as `report` says it, also if someone is done with it. It leaves out a report that is held back. | shared tests |
+| `reports` reads no text and no standings of a record that it leaves out, so that the list takes the same time whatever the size of what is held back. | **you** |
+| `LastReport.mayBeNamed` is what `Offer` of the core says for the standings of the report and of the last entry of the record. It changes with every entry, also with that of an answer. | shared tests |
+| `report` does the same work whether the identifier is there or not, looks only for one that is equal, and reads no text and no standings. | **you** |
 | A reading stores only what is kept about its own source, and `known()` gives only that. Sources whose keys differ in any part share nothing there. | shared tests |
 | `leftOutRecords` and `past` cover the sources with the same project setting as the reader that `which` accepts. `which` is never asked about a source with another setting. | shared tests |
 | `leftOutRecords` gives the numbers that ever got a no in these sources, also after a later yes, each with the identifier of the last entry added for it there. | shared tests |
@@ -395,6 +401,15 @@ So that Kiblet can ask again about a text that the owner said no to, a reading a
 - `SourceChanges.past`: every entry of these sources about one record, in the order added
 
 The record `Past` is new. A store needs the order of the entries over all sources. The example keeps one list of them for that ([`Memory`](../examples/memory-store/src/main/java/com/example/memorystore/Memory.java)), and [`SourceSide`](../examples/memory-store/src/main/java/com/example/memorystore/SourceSide.java) shows the two methods.
+
+So that a rule can name the record that it comes from, the port has one more method and two values. An adapter without the method does not build. An old build of it starts, but every new proposal that names a report fails and stores nothing. Add them:
+
+- `ProjectView.report`: the last report of a record, by its identifier, and only among the sources that the core names. It is a `LastReport`: which record it is, and whether a proposal may name it. If there is none with this identifier, give a last report of these sources that does not depend on what was asked, such as the first one. The core looks at it in the same way and then compares the identifier. Do the same work in both cases: look for the report and for the one in its place every time, and choose afterwards. Look only in those sources, never by the identifier alone, and only for one that is equal. How long the answer takes must not tell an agent that a report is there which it may not know, or that one is held back.
+- `Offer.holds` in the package `dev.ocelle.kiblet.core` says whether a report may be named, from the `standings` of the last entry with a report and of the last entry of the record. Ask it when you store an entry, also that of an answer, and keep what it says with the entry. Do not read standings when you are asked for a report: they have no limit. For records from before, ask it once in your upgrade. If a new Kiblet changes the rule, make the answers anew. The example asks it each time, as it holds everything in memory.
+- `ProjectView.reports` leaves out the reports that may not be named. Look first at the answer that you keep with the last entry of the record, and only then read the text and the standings of the others. An adapter that still gives them all builds, and the shared tests fail. The core leaves them out too.
+- `madeFrom`, the last part of `Act.Proposed` and of `Version`: the records that a version was proposed from. Store them with the proposal, and give them back to the owner and in the history, never to a project. Their order is not promised. Both values can still be made without them, and a proposal from before has none.
+
+An adapter that forgets `madeFrom` builds, and the shared tests fail. `ItemId.ofRecord` of the package `dev.ocelle.kiblet.core.map` gives the identifier of a record. Its form never changes, so you can store it.
 
 The comments of all these methods say what they must do. In the example, [`ProjectSide`](../examples/memory-store/src/main/java/com/example/memorystore/ProjectSide.java) and [`OwnerSide`](../examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java) show one way for the rules, and [`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) for the exceptions. Then run [the shared tests](#the-shared-tests), with `ExceptionsContract` among them.
 

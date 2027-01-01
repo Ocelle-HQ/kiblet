@@ -54,6 +54,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatForgetsTheHistory() {
         assertFailures(BrokenStores::forgetsTheHistory, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "has the wrong number"),
                 Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
                         "waiting() of apple"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
@@ -125,8 +127,19 @@ class BrokenStoresTest {
     }
 
     @Test
+    void noticesAStoreThatForgetsWhatAVersionWasMadeFrom() {
+        assertFailures(BrokenStores::forgetsWhatAVersionWasMadeFrom, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "history() differs at entry 2"),
+                Map.entry("aVersionMadeFromSeveralRecordsNamesEach",
+                        "what the version was made from")));
+    }
+
+    @Test
     void noticesAStoreThatMixesProjects() {
         assertFailures(BrokenStores::mixesProjects, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "rule() of banana"),
                 Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
                         "rule() of banana"),
                 Map.entry("anOwnProposalForAnotherProjectIsNotFoundByIt",
@@ -225,6 +238,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatGivesAVersionOfAnotherProject() {
         assertFailures(BrokenStores::givesAVersionOfAnotherProject, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "version() of"),
                 Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
                         "version() of banana"),
                 Map.entry("anOwnProposalForAnotherProjectIsNotFoundByIt",
@@ -270,6 +285,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatGivesTheOldestSettledFirst() {
         assertFailures(BrokenStores::givesTheOldestSettledFirst, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "settled("),
                 Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
                         "the last one stored is first"),
                 Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
@@ -320,6 +337,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatGivesTheOwnerEveryVersionOfAnApprovedRule() {
         assertFailures(BrokenStores::givesTheOwnerEveryVersionOfAnApprovedRule, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "approved() of the owner"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
                         "approved() of the owner"),
                 Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
@@ -335,6 +354,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatGivesTheOwnerNothingOfAClosedRule() {
         assertFailures(BrokenStores::givesTheOwnerNothingOfAClosedRule, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "now() of the owner"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
                         "now() of the owner"),
                 Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
@@ -569,6 +590,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatForgetsAMark() {
         assertSourceFailures(BrokenStores::forgetsAMark, Map.ofEntries(
+                Map.entry("aProjectGetsOnlyReportsThatMayBeNamed",
+                        "reports() of project apple differs"),
                 Map.entry("everyAskerHasAMarkOfItsOwn",
                         "reports() of project apple differs"),
                 Map.entry("aRuleEntryAndAMarkAreStoredTogetherOrNotAtAll",
@@ -593,6 +616,10 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatShowsAnotherProjectsReport() {
         assertSourceFailures(BrokenStores::showsAnotherProjectsReport, Map.ofEntries(
+                Map.entry("aProjectGetsOnlyReportsThatMayBeNamed",
+                        "reports() of project banana differs"),
+                Map.entry("whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList",
+                        "reports() of project apple differs"),
                 Map.entry("aProjectSeesTheReportsOfItsSourcesAndOfThoseForAll",
                         "reports() of project banana differs"),
                 Map.entry("dealtWithIsTrueForAMarkOfTheAskerOrOfTheOwner",
@@ -604,8 +631,74 @@ class BrokenStoresTest {
     }
 
     @Test
+    void noticesAStoreThatFindsAReportOfASourceThatWasNotNamed() {
+        assertSourceFailures(BrokenStores::findsAReportOfASourceThatWasNotNamed, Map.ofEntries(
+                Map.entry("aReportIsGivenIfItIsTheLastOneOfARecordOfTheNamedSources",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000006"),
+                Map.entry("aReportOfAPlaceWithTwoNamesIsGivenUnderItsOwnName",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001")));
+    }
+
+    @Test
+    void noticesAStoreThatFindsAnOlderReport() {
+        assertSourceFailures(BrokenStores::findsAnOlderReport, Map.ofEntries(
+                Map.entry("whatComesInPlaceOfAReportIsTheSameWhateverWasAsked",
+                        "what comes in place depends on what was asked"),
+                Map.entry("aReportIsGivenIfItIsTheLastOneOfARecordOfTheNamedSources",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001")));
+    }
+
+    /** Nothing else would notice it: its answers are right, and only their time tells. */
+    @Test
+    void noticesAStoreThatGivesNoOtherReportInPlaceOfOneThatIsNotThere() {
+        assertSourceFailures(BrokenStores::givesNoOtherReportInPlaceOfOneThatIsNotThere, Map.ofEntries(
+                Map.entry("aReportIsGivenIfItIsTheLastOneOfARecordOfTheNamedSources",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001"),
+                Map.entry("whatComesInPlaceOfAReportIsTheSameWhateverWasAsked",
+                        "nothing comes in place"),
+                Map.entry("aReportOfAPlaceWithTwoNamesIsGivenUnderItsOwnName",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheNextReportInPlaceOfOneThatIsNotThere() {
+        assertSourceFailures(BrokenStores::givesTheNextReportInPlaceOfOneThatIsNotThere, Map.ofEntries(
+                Map.entry("whatComesInPlaceOfAReportIsTheSameWhateverWasAsked",
+                        "what comes in place depends on what was asked")));
+    }
+
+    @Test
+    void noticesAStoreThatSaysOfEveryReportThatItMayBeNamed() {
+        assertSourceFailures(BrokenStores::saysOfEveryReportThatItMayBeNamed, Map.ofEntries(
+                Map.entry("whetherAReportMayBeNamedFollowsEveryEntryOfItsRecord",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001"),
+                Map.entry("whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList",
+                        "report() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatKeepsWhatWasSaidOfTheEntryWithTheReport() {
+        assertSourceFailures(BrokenStores::keepsWhatWasSaidOfTheEntryWithTheReport, Map.ofEntries(
+                Map.entry("whetherAReportMayBeNamedFollowsEveryEntryOfItsRecord",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001"),
+                Map.entry("whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList",
+                        "report() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesReportsThatMayNotBeNamed() {
+        assertSourceFailures(BrokenStores::givesReportsThatMayNotBeNamed, Map.ofEntries(
+                Map.entry("aProjectGetsOnlyReportsThatMayBeNamed",
+                        "reports() of project apple differs"),
+                Map.entry("whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList",
+                        "reports() of project apple differs")));
+    }
+
+    @Test
     void noticesAStoreThatPassesOverTheProjectOfASource() {
         assertSourceFailures(BrokenStores::passesOverTheProjectOfASource, Map.ofEntries(
+                Map.entry("whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList",
+                        "reports() of project apple differs"),
                 Map.entry("sourcesThatDifferInOnePartOfTheKeyShareNothing",
                         "reports() of project apple differs")));
     }

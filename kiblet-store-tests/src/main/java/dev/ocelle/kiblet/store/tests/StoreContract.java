@@ -15,10 +15,12 @@ import static dev.ocelle.kiblet.store.tests.Samples.at;
 import static dev.ocelle.kiblet.store.tests.Samples.byOwner;
 import static dev.ocelle.kiblet.store.tests.Samples.byProject;
 import static dev.ocelle.kiblet.store.tests.Samples.content;
+import static dev.ocelle.kiblet.store.tests.Samples.entry;
 import static dev.ocelle.kiblet.store.tests.Samples.kinds;
 import static dev.ocelle.kiblet.store.tests.Samples.no;
 import static dev.ocelle.kiblet.store.tests.Samples.project;
 import static dev.ocelle.kiblet.store.tests.Samples.proposed;
+import static dev.ocelle.kiblet.store.tests.Samples.record;
 import static dev.ocelle.kiblet.store.tests.Samples.rule;
 import static dev.ocelle.kiblet.store.tests.Samples.version;
 import static dev.ocelle.kiblet.store.tests.Samples.yes;
@@ -42,6 +44,8 @@ import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.map.Item;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.OwnerView;
@@ -1096,6 +1100,64 @@ public abstract class StoreContract {
         assertParts();
     }
 
+    private static final SourceKey NOTES =
+            new SourceKey("notes", "https://example.org/notes.git", "main", "docs", Optional.empty());
+
+    /** issue 32, criterion 1: every answer to the owner that has a version says what it was made from. */
+    @Test
+    void whatAVersionWasMadeFromComesBackWithItInEveryState() {
+        var renamed = new SourceKey("renamed", NOTES.address(), NOTES.branch(), NOTES.folder(), NOTES.project());
+        store.change(NOTES, changes -> {
+            changes.noticed(at(1), entry(1, 7));
+            changes.noticed(at(1), entry(2, 7));
+            return null;
+        });
+        store.change(renamed, changes -> {
+            changes.noticed(at(1), entry(3, 7));
+            changes.noticed(at(1), entry(4, 8));
+            return null;
+        });
+        var seven = record(renamed, 7);
+        var eight = record(NOTES, 8);
+        var inForce = byProject(APPLE, 2, proposed(1, 11, 1, content("one", IN_APPLE), seven));
+        var yes = byOwner(3, approved(11));
+        var ended = byOwner(4, proposed(1, 12, 2, content("one again", IN_APPLE), eight));
+        var waits = byOwner(5, new Act.Proposed(rule(1), version(13), 3, content("one, later", IN_APPLE),
+                Optional.of(version(12)), List.of("first"), List.of(seven)));
+        var rejected = byProject(APPLE, 6, proposed(2, 21, 1, content("two", EVERYWHERE), eight));
+        var no = byOwner(7, new Act.Rejected(version(21)));
+        var without = byProject(APPLE, 8, proposed(3, 31, 1, content("three", IN_APPLE)));
+        var history = List.of(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false))), inForce, yes, ended,
+                waits, rejected, no, without);
+        history.forEach(this::write);
+        reopen();
+
+        assertHistory(history);
+        assertRules(
+                new Rule(rule(1), List.of(seenByOwner(inForce, State.IN_FORCE, yes(yes), Optional.empty()),
+                        seenByOwner(ended, State.OUTDATED, Optional.empty(), Optional.empty()),
+                        seenByOwner(waits, State.WAITING, Optional.empty(), Optional.empty()))),
+                new Rule(rule(2), List.of(seenByOwner(rejected, State.REJECTED, no(no), Optional.empty()))),
+                new Rule(rule(3), List.of(seenByOwner(without, State.WAITING, Optional.empty(), Optional.empty()))));
+        assertParts();
+    }
+
+    @Test
+    void aVersionMadeFromSeveralRecordsNamesEach() {
+        var items = new Item[] {record(NOTES, 3), record(NOTES, 1), record(NOTES, 2)};
+        store.change(NOTES, changes -> {
+            List.of(1, 2, 3).forEach(number -> changes.noticed(at(1), entry(number, number)));
+            return null;
+        });
+        write(byOwner(1, proposed(1, 11, 1, content("one", EVERYWHERE), items)));
+        reopen();
+
+        var rule = store.ask(new Owner(ALICE), view -> view.rule(rule(1))).orElseThrow();
+        var madeFrom = rule.versions().getFirst().madeFrom();
+        assertEquals(Set.of(items), Set.copyOf(madeFrom), "what the version was made from, in any order");
+        assertEquals(items.length, madeFrom.size(), "each record once");
+    }
+
     @Test
     @Tag("search")
     void aChangeFindsWhatItHasAddedAndAChangeThatThrowsLeavesNothingToFind() {
@@ -1335,7 +1397,7 @@ public abstract class StoreContract {
             Optional<PublicPermission> permission) {
         var act = (Act.Proposed) entry.act();
         return new Version(act.version(), act.number(), act.content(), entry.by(), entry.at(), entry.project(),
-                state, answer, permission, act.searchWords());
+                state, answer, permission, act.searchWords(), act.madeFrom());
     }
 
     private void assertHistory(List<Entry> expected) {

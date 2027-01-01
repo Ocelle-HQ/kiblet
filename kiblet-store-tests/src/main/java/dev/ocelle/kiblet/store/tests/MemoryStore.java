@@ -29,6 +29,7 @@ import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Effect;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
@@ -303,12 +304,18 @@ public final class MemoryStore implements Store {
 
         @Override
         public void propose(Instant at, Identity by, Act.Proposed proposed) {
+            MemoryRecords.checkItems(data.records(), proposed);
             data.entries().add(new Entry(at, by, Optional.of(asker), proposed));
         }
 
         @Override
         public List<VisibleReport> reports() {
             return MemoryRecords.reports(data.records(), asker);
+        }
+
+        @Override
+        public Optional<LastReport> report(Set<SourceKey> among, EntryId report) {
+            return MemoryRecords.report(data.records(), among, report);
         }
 
         @Override
@@ -453,6 +460,7 @@ public final class MemoryStore implements Store {
 
         @Override
         public void add(Instant at, Act act) {
+            MemoryRecords.checkItems(data.records(), act);
             data.entries().add(new Entry(at, owner, Optional.empty(), act));
         }
 
@@ -641,7 +649,7 @@ public final class MemoryStore implements Store {
                 var id = proposed.version();
                 var version = new Version(id, proposed.number(), proposed.content(), entry.by(), entry.at(),
                         entry.project(), states.get(id), Optional.ofNullable(answers.get(id)),
-                        Optional.ofNullable(permissions.get(id)), proposed.searchWords());
+                        Optional.ofNullable(permissions.get(id)), proposed.searchWords(), proposed.madeFrom());
                 versions.computeIfAbsent(proposed.rule(), rule -> new ArrayList<>()).add(version);
             }
         }

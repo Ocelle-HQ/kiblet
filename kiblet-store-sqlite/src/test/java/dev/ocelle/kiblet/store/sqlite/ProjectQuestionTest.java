@@ -18,6 +18,7 @@ import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
+import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.ProjectView;
@@ -34,9 +35,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +65,7 @@ class ProjectQuestionTest {
 
     private Connection raw;
     private SqliteStore store;
+    private final Statements statements = new Statements();
     private final Map<SourceKey, List<EntryId>> reports = new HashMap<>();
     private int nextEntry = 1;
 
@@ -69,7 +73,7 @@ class ProjectQuestionTest {
     @BeforeEach
     void openAStoreWithAppleAndOneOtherProject() throws Exception {
         store = new SqliteStore(Database.open(temp.resolve("kiblet.db"), new Files(), LayoutTest.layoutWith(),
-                real -> raw = real));
+                real -> statements.apply(raw = real)));
         addProjectWithARule(APPLE, 1);
         addProjectWithARule(new ProjectId("banana-2"), 2);
     }
@@ -305,6 +309,80 @@ class ProjectQuestionTest {
         assertEquals(toKnown, steps(() -> store.change(ofApple, SourceChanges::known)), "steps for a reading");
         assertEquals(toMark, steps(() -> mark(APPLE, reports.get(shared).get(1))), "steps for a mark");
         assertNotEquals(ofTheOwner, steps(() -> store.ask(ALICE, OwnerView::sources)), "the steps are not counted");
+    }
+
+    /**
+     * issue 32, criterion 2: by the time of a reply nobody can tell that an identifier belongs to a report that the
+     * core does not ask for, also when others are done with it, nor that one is there and held back. Every identifier
+     * that is not there is as much work too.
+     */
+    @Test
+    void everyReportTakesAsLongAsOneThatDoesNotExist() throws SQLException {
+        var shared = source(Optional.empty());
+        var ofApple = source(Optional.of(APPLE));
+        var closed = new SourceKey("closed", "https://example.org/closed.git", "main", "docs", Optional.empty());
+        var ofBanana = source(Optional.of(new ProjectId("banana-2")));
+        for (var source : List.of(shared, ofApple, closed, ofBanana)) {
+            addRecords(source);
+        }
+        mark(new ProjectId("banana-2"), reports.get(ofBanana).getFirst());
+        mark(new ProjectId("banana-2"), reports.get(closed).getFirst());
+        // A longer text, so that a look at it shows. The first report of record 1 is an older one then.
+        var held = noticed(shared, 2, null, 77);
+        var changed = noticed(shared, 1, ReportKind.CHANGED, null);
+        reports.get(shared).addAll(List.of(held, changed));
+        var named = Set.of(shared, ofApple);
+        var madeUp = workOfReport(named, SourceRecordsTest.id(999_999));
+
+        for (var source : List.of(shared, ofApple, closed, ofBanana)) {
+            for (var report : reports.get(source)) {
+                assertEquals(madeUp, workOfReport(named, report), source + " " + report);
+            }
+        }
+        var beside = reports.values().stream().flatMap(List::stream).map(EntryId::value)
+                .flatMap(id -> Stream.of(new UUID(id.getMostSignificantBits(), id.getLeastSignificantBits() - 1),
+                        new UUID(id.getMostSignificantBits(), id.getLeastSignificantBits() + 1)));
+        for (var id : Stream.concat(beside, Stream.of(new UUID(0, 0), new UUID(-1, -1))).toList()) {
+            assertEquals(madeUp, workOfReport(named, new EntryId(id)), id.toString());
+        }
+        assertNotEquals(madeUp, workOfReport(Set.of(shared, ofApple, closed), SourceRecordsTest.id(999_999)),
+                "the work is not counted");
+    }
+
+    private EntryId noticed(SourceKey source, int number, ReportKind report, Integer question) {
+        var entry = SourceRecordsTest.entry(nextEntry++, number, report, question);
+        store.change(source, changes -> {
+            changes.noticed(Instant.EPOCH, new Noticed(entry.id(), number, entry.file(), entry.revision(),
+                    "long ".repeat(10_000), entry.standings(), entry.report(), entry.question()));
+            return null;
+        });
+        return entry.id();
+    }
+
+    @Test
+    void howManyReportsThereAreDoesNotMatterForOne() throws SQLException {
+        var shared = source(Optional.empty());
+        addRecords(shared);
+        addRecords(source(Optional.of(new ProjectId("banana-2"))));
+        var report = reports.get(shared).getFirst();
+        var before = workOfReport(Set.of(shared), report);
+
+        store.change(shared, changes -> {
+            for (var number = 10; number < 60; number++) {
+                changes.noticed(Instant.EPOCH, SourceRecordsTest.entry(nextEntry++, number, ReportKind.NEW, null));
+            }
+            return null;
+        });
+
+        assertEquals(before, workOfReport(Set.of(shared), SourceRecordsTest.id(999_999)), "made up");
+        assertEquals(before, workOfReport(Set.of(shared), report), "found");
+    }
+
+    /** The statements and the steps of SQLite. */
+    private List<Object> workOfReport(Set<SourceKey> named, EntryId report) throws SQLException {
+        statements.restart();
+        var steps = steps(() -> assertTrue(store.ask(APPLE, view -> view.report(named, report)).isPresent()));
+        return List.of(statements.seen(), steps);
     }
 
     @Test

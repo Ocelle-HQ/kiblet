@@ -297,6 +297,31 @@ class ProposalToolsTest {
         assertEquals(Set.of(), Set.copyOf(desk.proposals().newest()));
     }
 
+    /** issue 32, criterion 2: a text that is no identifier is looked for as one, and never counts as no report. */
+    @Test
+    void aReportThatIsNotThereIsRefusedInTheSameWordsWhateverWasSent() {
+        propose(rule("Use cents."));
+        var words = "Nothing was stored. This report is not there. Call waiting_records for the list as it is now.";
+        for (var report : List.of(id(99), "x", "", " ", "1-2-3-4-5", id(0))) {
+            assertEquals(words, refused(rule("A.", "report", report)));
+            assertEquals(words, refused(rule("A.", "report", report, "for_all_projects", true)));
+            assertEquals(words, refused(rule("A.", "report", report, "new_version_of", id(1))));
+        }
+    }
+
+    /** issue 32, criterion 2. */
+    @Test
+    void aRepeatIsAnsweredAsWithoutAReport() {
+        propose(rule("Use cents."));
+        propose(rule("Use euros.", "new_version_of", id(1)));
+        var ofTheRule = propose(rule("Use cents."));
+        var ofTheVersion = propose(rule("Use euros.", "new_version_of", id(1)));
+        for (var report : List.of(id(99), "x", "", " ", "1-2-3-4-5")) {
+            assertEquals(ofTheRule, propose(rule("Use cents.", "report", report)));
+            assertEquals(ofTheVersion, propose(rule("Use euros.", "report", report, "new_version_of", id(1))));
+        }
+    }
+
     @Test
     void anArgumentThatIsWrongOrMissingSaysSoToo() {
         var checker = new Tools.FirstMistake();

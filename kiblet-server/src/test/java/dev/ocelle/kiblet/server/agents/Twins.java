@@ -23,6 +23,7 @@ import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.FileAt;
 import dev.ocelle.kiblet.core.source.FolderAt;
 import dev.ocelle.kiblet.core.source.Source;
@@ -63,6 +64,8 @@ final class Twins {
     static final SourceKey CLOSED = source("closed", Optional.empty());
     static final SourceKey CLOSED_OF_SHOP = source("closed-of-shop", Optional.of(SHOP));
     static final SourceKey OF_OTHER = source("of-other", Optional.of(OTHER));
+    /** For all, and no longer in the settings: only {@link Server#readSecretly} knows it. */
+    static final SourceKey OUT_OF_SETTINGS = source("gone", Optional.empty());
 
     private static final Instant NOW = Instant.parse("2030-01-01T00:00:00Z");
     private static final Pattern MORE = Pattern.compile(" and more=\"([^\"]*)\"\\.$");
@@ -75,6 +78,7 @@ final class Twins {
     static final String NO_VERSION = "This project has no such version.";
     static final String ALIKE = "These rules and proposals may look alike.";
     private static final String NO_LIST = "The list of rules that may look alike comes only with the first answer";
+    static final String NO_REPORT = "This report is not there.";
     static final String NO_REQUEST = "This project has no such request.";
 
     /**
@@ -176,10 +180,10 @@ final class Twins {
 
         Server(boolean isPublic, Consumer<Server> story, Leak leak) {
             this.leak = leak;
-            var sources = Stream.of(OPEN, CLOSED, CLOSED_OF_SHOP, OF_OTHER)
-                    .map(key -> new Source(key, key.equals(OPEN) || key.equals(OF_OTHER), Optional.empty())).toList();
-            var visible = new Kiblet(store, () -> NOW, () -> new UUID(1, ++lastId), sources);
-            hidden = new Kiblet(store, () -> NOW.minusSeconds(hiddenIds.size()), this::hiddenId, sources);
+            var visible = new Kiblet(store, () -> NOW, () -> new UUID(1, ++lastId),
+                    configured(OPEN, CLOSED, CLOSED_OF_SHOP, OF_OTHER));
+            hidden = new Kiblet(store, () -> NOW.minusSeconds(hiddenIds.size()), this::hiddenId,
+                    configured(OPEN, CLOSED, CLOSED_OF_SHOP, OF_OTHER, OUT_OF_SETTINGS));
             tools = Tools.all(() -> now);
             var person = new Identity("Robin Example", Identity.Kind.PERSON);
             var agent = new Identity("key of the shop", Identity.Kind.AGENT);
@@ -213,6 +217,11 @@ final class Twins {
             // Two parts of the list: each beginning has 100 characters, and these count twice.
             IntStream.range(0, 65).forEach(number -> call(shop, "propose_rule",
                     Map.of("text", FILLER + number + "\ud83d\ude80".repeat(100), "reason", "Because.")));
+        }
+
+        private static List<Source> configured(SourceKey... keys) {
+            var closed = Set.of(CLOSED, CLOSED_OF_SHOP);
+            return Stream.of(keys).map(key -> new Source(key, !closed.contains(key), Optional.empty())).toList();
         }
 
         /** Through the desk, so it does not count for the limit of a key. */
@@ -336,8 +345,23 @@ final class Twins {
 
     /** @param expected a part of the answer, so that two equal failures do not pass */
     String same(String expected, String tool, Map<String, Object> sent) {
+        return same(expected, tool, sent, sent);
+    }
+
+    /** One server gets a report with the proposal, and the other none. */
+    String sameWithAReport(String expected, EntryId report, Map<String, Object> sent) {
+        return same(expected, "propose_rule", with(sent, report.value().toString()), sent);
+    }
+
+    private static Map<String, Object> with(Map<String, Object> sent, String report) {
+        var with = new LinkedHashMap<>(sent);
+        with.put("report", report);
+        return with;
+    }
+
+    private String same(String expected, String tool, Map<String, Object> sent, Map<String, Object> toTheOther) {
         var answer = one.ask(tool, sent);
-        var second = other.ask(tool, sent);
+        var second = other.ask(tool, toTheOther);
         if (!answer.equals(second)) {
             throw new Difference(tool + " " + sent, answer, second);
         }
@@ -437,7 +461,15 @@ final class Twins {
         }
     }
 
-    private void look() {
+    /** What a charter is made from, for the shop and for the other project. */
+    void sameCharters() {
+        for (var desk : List.<Function<Server, ProjectDesk>>of(server -> server.shop, server -> server.otherSeen)) {
+            assertEquals(desk.apply(other).rules(), desk.apply(one).rules());
+            assertEquals(desk.apply(other).project().kinds(), desk.apply(one).project().kinds());
+        }
+    }
+
+    void look() {
         parts("approved rules apply.", "get_rules", Map.of());
         parts("approved rules apply.", "get_rules", Map.of("kinds", List.of("server"), "files", List.of("src/A.java")));
         same("approved rules apply.", "get_rules", Map.of("kinds", List.of("server"), "files", List.of("docs/a.md")));
@@ -476,8 +508,11 @@ final class Twins {
         var ids = Stream.of(one, other).flatMap(server -> server.hiddenIds.stream().limit(30)).distinct()
                 .map(UUID::toString).toList();
         for (var id : ids) {
-            same("This report is not there.", "waiting_records", Map.of("report", id));
-            same("This report is not there.", "record_done", Map.of("report", id));
+            same(NO_REPORT, "waiting_records", Map.of("report", id));
+            same(NO_REPORT, "record_done", Map.of("report", id));
+            same(NO_REPORT, "propose_rule", Map.of("text", "New.", "reason", "Because.", "report", id));
+            same(NO_REPORT, "propose_rule", Map.of("text", "New.", "reason", "Because.", "report", id,
+                    "new_version_of", one.first.rule().value().toString()));
             same(UNKNOWN_RULE + id, "propose_rule",
                     Map.of("text", "New.", "reason", "Because.", "new_version_of", id));
             same(UNKNOWN_RULE + id, "propose_rule",
