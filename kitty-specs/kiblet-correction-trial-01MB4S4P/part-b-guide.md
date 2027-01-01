@@ -1,6 +1,8 @@
 # Part B: count real corrections in the cloud
 
-**Part B has not started.** The owner approved the set-up on 31 December 2026. The first way to bring in the tool did not work, the second one does. Both [try-outs passed](#result-of-the-try-outs) on 1 January 2027. The count starts when the owner says so. The [decisions of the owner](spec.md#decisions-of-the-owner-for-part-b) are the basis. One reviewer attacked the design before the first check: [the findings](reviews/part-b.review.md).
+**Part B runs since 1 January 2027, 18:14:31 UTC.** The owner said "Start trial count". Only conversations that the owner started after that count. The four weeks end on 29 January 2027. The count uses the trial files of commit `6c76249c1886741e569688df65903ba36253a277`. From the begin on, the set-up and the rules of the count change only if the owner says so.
+
+The owner approved the set-up on 31 December 2026. The first way to bring in the tool did not work, the second one does. Both [try-outs passed](#result-of-the-try-outs) on 1 January 2027. The [decisions of the owner](spec.md#decisions-of-the-owner-for-part-b) are the basis. One reviewer attacked the design before the first check: [the findings](reviews/part-b.review.md).
 
 ## The way to bring in the tool
 
@@ -110,7 +112,7 @@ Not passed means that part B does not start. The set-up is changed and tried aga
 
 The session that counts starts **without a repository**, in the owner's normal environment, so it has nowhere to push. Its helpers and readers work inside it. Its conversation holds private text: the owner does not share it, and deletes it when the numbers are accepted. The owner starts it with this message:
 
-> Count part B of the Kiblet trial. Begin: `<date and time>`. Trial environment: `<name>`. Projects: `<two names>`. Load `part-b-count.md` from the folder `kitty-specs/kiblet-correction-trial-01MB4S4P/trial` of the public repository Ocelle-HQ/kiblet at the commit `<commit>`, and follow it exactly.
+> Count part B of the Kiblet trial. Begin: 2027-01-01T18:14:31Z. Trial environment: `<name>`. Projects: `<two names>`. Load `part-b-count.md` from the folder `kitty-specs/kiblet-correction-trial-01MB4S4P/trial` of the public repository Ocelle-HQ/kiblet at the commit `6c76249c1886741e569688df65903ba36253a277`, and follow it exactly.
 
 **The risk that remains:** an agent in the trial could quote a report in a commit, issue or pull request of a public repository. Once a week the orchestrator of the programme searches the public repositories for `kiblet-trial` and `report_correction`. A quote without these words is not found that way.
 
