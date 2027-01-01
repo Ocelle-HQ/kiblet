@@ -6,6 +6,7 @@ import dev.ocelle.kiblet.core.WaitingReport.Shown;
 import dev.ocelle.kiblet.core.map.Item;
 import dev.ocelle.kiblet.core.map.ItemId;
 import dev.ocelle.kiblet.core.map.ItemKind;
+import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.source.Cause;
 import dev.ocelle.kiblet.core.source.Compare;
 import dev.ocelle.kiblet.core.source.EntryId;
@@ -25,6 +26,7 @@ import dev.ocelle.kiblet.core.store.KnownSource;
 import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
+import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.ReportKind;
@@ -64,6 +66,11 @@ final class Records {
                 throw new IllegalArgumentException("Two sources are the same: " + source.key().name());
             }
         }
+    }
+
+    /** In the order of the settings. */
+    List<SourceKey> configured() {
+        return List.copyOf(sources.keySet());
     }
 
     boolean has(SourceKey source) {
@@ -394,8 +401,30 @@ final class Records {
      */
     private static Shown shown(Source source, Kept kept, Optional<RecordReader.Adr> text, Kept reasons) {
         var entry = kept.entry();
+        return new Shown(source.key().name(), entry.number(), Optional.of(Page.title(text, entry.number())),
+                decisions(kept, reasons), entry.revision(), entry.file(), Optional.of(entry.text()),
+                source.link(entry.revision(), entry.file()));
+    }
+
+    /**
+     * An item of the overview as its newest entry says. The link is made by a source that reads the place now, also if
+     * the entry came by a source with another name.
+     */
+    OverviewItem item(OwnerView view, MapView.ItemRow row, boolean withText) {
+        var newest = Kept.of(view.newest(row.shownFrom(), row.number()).orElseThrow());
+        var entry = newest.entry();
+        var link = sources.values().stream()
+                .filter(source -> ItemId.ofRecord(source.key(), row.number()).equals(row.item().id())).findFirst()
+                .map(source -> source.link(entry.revision(), entry.file()));
+        return new OverviewItem(row.item(), row.rules(), new OverviewItem.OfRecord(row.number(),
+                row.shownFrom().name(), row.inSettings(), Page.title(newest.page().adr(), row.number()), entry.file(),
+                link, decisions(newest, newest), entry.revision(), Optional.of(entry.text()).filter(_ -> withText)));
+    }
+
+    /** How the decisions of {@code kept} stand, or the whole record if it has none. */
+    private static List<Decision> decisions(Kept kept, Kept reasons) {
         var standings = kept.standings();
-        var decisions = standings.stream().skip(standings.size() > 1 ? 1 : 0).map(standing -> {
+        return standings.stream().skip(standings.size() > 1 ? 1 : 0).map(standing -> {
             var replacedBy = new TreeSet<Integer>();
             if (standing.how() == How.NO_LONGER_COUNTS) {
                 for (var from : List.of(standings.getFirst(), standing)) {
@@ -406,8 +435,6 @@ final class Records {
             return new Decision(standing.point(), standing.how(), List.copyOf(replacedBy),
                     unclear(standing, reasons), Optional.empty());
         }).toList();
-        return new Shown(source.key().name(), entry.number(), Optional.of(Page.title(text, entry.number())), decisions,
-                entry.revision(), entry.file(), Optional.of(entry.text()), source.link(entry.revision(), entry.file()));
     }
 
     /**

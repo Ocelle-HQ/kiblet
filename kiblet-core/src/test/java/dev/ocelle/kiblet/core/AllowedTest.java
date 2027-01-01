@@ -12,6 +12,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.ocelle.kiblet.core.map.Choice;
+import dev.ocelle.kiblet.core.map.ItemId;
+import dev.ocelle.kiblet.core.map.MapView.By;
 import dev.ocelle.kiblet.core.source.EntryId;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -93,7 +96,24 @@ class AllowedTest {
         known.put("endedRules()", OwnerDesk::endedRules);
         known.put("waitingProposals(Predicate,Comparator,int)", desk ->
                 desk.waitingProposals(_ -> true, Comparator.comparing(rule -> rule.id().value()), 1));
+        overview(known);
         return known;
+    }
+
+    private void overview(Map<String, Consumer<OwnerDesk>> known) {
+        var record = ItemId.ofRecord(SourceFixture.TEAM, 1);
+        known.put("mapGroups(Choice,By,Optional,int)",
+                desk -> desk.mapGroups(Choice.EVERYTHING, By.REACH, Optional.empty(), 1));
+        known.put("mapConnections(Choice,By,Optional,int)",
+                desk -> desk.mapConnections(Choice.EVERYTHING, By.KIND, Optional.empty(), 1));
+        known.put("mapRules(Choice,Optional,int)", desk -> desk.mapRules(Choice.EVERYTHING, Optional.empty(), 1));
+        known.put("mapRule(RuleId)", desk -> desk.mapRule(inForce.rule()));
+        known.put("mapItemsOf(RuleId,Optional,int)", desk -> desk.mapItemsOf(inForce.rule(), Optional.empty(), 1));
+        known.put("mapClashesOf(RuleId,Optional,int)", desk -> desk.mapClashesOf(inForce.rule(), Optional.empty(), 1));
+        known.put("mapItemsWithoutRule(Optional,Optional,Optional,int)",
+                desk -> desk.mapItemsWithoutRule(Optional.empty(), Optional.empty(), Optional.empty(), 1));
+        known.put("mapItem(ItemId)", desk -> desk.mapItem(record));
+        known.put("mapRulesFrom(ItemId,Optional,int)", desk -> desk.mapRulesFrom(record, Optional.empty(), 1));
     }
 
     private static Set<String> methods() {

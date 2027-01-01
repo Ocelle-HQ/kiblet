@@ -43,7 +43,7 @@ GET /owner/versions/c7617e4e-4d44-4125-947b-fac227988181
        "source":"docs/style.md, line 12","links":[],
        "proposedBy":{"name":"Example agent (8ca9bec5-9b11-4693-922b-39a481a55167)","agent":true},
        "proposedAt":"2026-12-30T06:55:02.015Z","answer":null,"publicApproval":null,
-       "hiddenCharacters":[],"searchWords":[],"searchWordsHiddenCharacters":false},
+       "hiddenCharacters":[],"searchWords":[],"searchWordsHiddenCharacters":false,"madeFrom":[]},
      "inForce":null,"differs":[],"ends":[],"others":[]}
 ```
 
@@ -237,6 +237,96 @@ A repeat of the same answer succeeds, also after a withdrawal or after the reque
 ### Drift reports
 
 `GET /owner/drift` lists the breaks that agents reported, the newest first, also those for which an agent asked for an exception. There is nothing to answer. For the text of the rule, read `GET /owner/versions/{version}`. Each report has `project`, `version`, `work`, `place`, `wrong`, `reportedBy`, `reportedAt` and `hiddenCharacters`.
+
+## The overview
+
+With the addresses under `/owner/map` your app can show where the rules came from, one level at a time: everything, one project, one kind of work, one rule, its record. Each answer is small. Lists come in pages, with `next` and `after` as in step 2. The way down needs no fresh proof.
+
+**1. Everything.** Draw one circle for each entry, as large as its `inForce`. Show `waiting` beside it and not as more rules: a rule can count in both. `total` is for the whole picture.
+
+```text
+GET /owner/map/groups?by=project
+
+200 {"total":{"inForce":1,"waiting":1,"clashes":1,"itemsUsed":1,"itemsHeld":2,"itemsWithoutRule":1},
+     "items":[
+       {"group":{"by":"project","allProjects":true,"project":null,"exists":true,"kind":null},
+        "numbers":{"inForce":0,"waiting":0,"clashes":0,"itemsUsed":0,"itemsHeld":2,"itemsWithoutRule":1}},
+       {"group":{"by":"project","allProjects":false,"project":"example-api","exists":true,"kind":null},
+        "numbers":{"inForce":1,"waiting":1,"clashes":1,"itemsUsed":1,"itemsHeld":0,"itemsWithoutRule":0}}],
+     "next":null,"upTo":8,"isNewest":true}
+```
+
+An **item** is something that a rule can be made from. Today that is always a record of a decision. `exists` is `false` for a project that the settings of a source name but that nobody made yet. Not all numbers add up, and [the file](../openapi/owner.yaml) says why under "How things are counted". Show `total` as it comes, and do not add the numbers yourself.
+
+**2. One project.** The same by kind of work. Use `allProjects=true` in place of `project` for the rules for all projects. An entry whose `kind` is `null` stands for the rules that name no kind, so they hold for all work.
+
+```text
+GET /owner/map/groups?by=kind&project=example-api
+```
+
+For the lines between the circles, ask for the pairs that share items or clash. `itemsUsed` is how many items led to rules in both. Ask with `by=project` for the lines of the first picture.
+
+```text
+GET /owner/map/connections?by=kind&project=example-api
+
+200 {"items":[{"first":{…,"kind":"code"},"second":{…,"kind":"docs"},"itemsUsed":1,"clashes":1}],
+     "next":null,"upTo":8,"isNewest":true}
+```
+
+**3. One kind of work.** Its rules, newest first. For those without a kind, send `noKind=true` in place of `kind`.
+
+```text
+GET /owner/map/rules?project=example-api&kind=code
+
+200 {"items":[{"rule":"2a2dc204-de93-46f4-aa1b-75826c1c671d","isCurrent":true,"itemsUsed":1,"clashes":1,
+       "versions":[{"id":"1859eb8b-4a45-4293-837c-7c8b2ceb1f2c","number":1,"state":"in-force",…,
+         "textBeginning":"Log each order.","textIsCut":false,"sourceBeginning":"ADR-1001","sourceIsCut":false}]}],
+     "next":null,"upTo":8,"isNewest":true}
+```
+
+**4. One rule.** Where it counts, which rules it clashes with, and what it was made from. `saidBy` is `this` if the rule in the address says that they contradict each other, `other` if the rule in the entry says it, or `both`.
+
+```text
+GET /owner/map/rules/2a2dc204-de93-46f4-aa1b-75826c1c671d
+```
+
+```text
+GET /owner/map/rules/2a2dc204-de93-46f4-aa1b-75826c1c671d/clashes
+```
+
+```text
+GET /owner/map/rules/2a2dc204-de93-46f4-aa1b-75826c1c671d/items
+
+200 {"items":[{"kind":"record","item":"5aba4533-e2df-3aad-aa1f-bcf0e8b9781b","rules":2,
+       "record":{"number":1001,"source":"team","inSettings":true,"title":"ADR-1001: Logs",…,"text":null}}],
+     "next":null,"upTo":8,"isNewest":true}
+```
+
+`textBeginning` and `sourceBeginning` have at most 200 characters. If `textIsCut` or `sourceIsCut` is `true`, show that something follows. **Never let the owner say yes here**: a yes needs everything of step 3 of [the way for one proposal](#the-way-for-one-proposal). If a current rule has no items, its `source` is all that Kiblet knows of its origin. Kiblet makes no link from that text. A rule that has ended has no items here in any case: `madeFrom` of its versions (`GET /owner/rules/{rule}/versions`) names them. It shows only its newest version, which can be a rejected one and not the one that was in force.
+
+**5. The record.** Only this answer has its whole `text`. The second request lists all rules that come from it.
+
+```text
+GET /owner/map/items/5aba4533-e2df-3aad-aa1f-bcf0e8b9781b
+```
+
+```text
+GET /owner/map/items/5aba4533-e2df-3aad-aa1f-bcf0e8b9781b/rules
+```
+
+If `inSettings` is `false`, no source in the settings reads this record any more, so say that it is shown as it was last read. A decision that `waits` has a question only if `GET /owner/questions` lists one; otherwise it can stay so for good.
+
+Ignore an item whose `kind` you do not know: later there can be others, and their `record` is `null`. A title, a file name and the text of a record can have hidden characters, and nothing warns: [show text as text](#show-text-as-text), and mark them yourself.
+
+**Items without a rule.** What Kiblet holds that led to no current rule, newest first. Add `project=…` or `allProjects=true` for the sources of one project, or of those for all.
+
+```text
+GET /owner/map/items-without-rule
+```
+
+An item leaves this list when an agent names it in a proposal, and comes back if that proposal is rejected or its rule ends. **If an agent proposes again what Kiblet already has, no link is stored, so the record stays in this list although its rule is there.** Write "no rule names this record", and not "this record has no rule".
+
+**When to read again.** `upTo` grows with each stored change. If `isNewest` is `false`, the newest changes are not in the answer yet: read again soon. Read the small first answer now and then: if its `upTo` is the same as before, all that you have still holds. If it is greater, read again what is on the screen. If it is smaller, the database came from a backup: throw everything away and read again. Do that too after a restart of the server with other settings, which `upTo` does not show. If pages of one list have a different `upTo`, something changed in between: no entry comes twice, but read the list again if its numbers must fit together.
 
 ## Sending again
 

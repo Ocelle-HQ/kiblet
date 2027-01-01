@@ -48,7 +48,7 @@ Environment variables work too, for example `KIBLET_SOURCES_0_NAME`, `KIBLET_SOU
 
 With `public-projects`, agents of public projects can see the address of the source in the link of a record, so a path on your server or the name of a host, unless you set `links`.
 
-**A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. A no still holds for it in most cases, but not after a change of the project ([more](#which-sources-share-answers)). What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again.
+**A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. A no still holds for it in most cases, but not after a change of the project ([more](#which-sources-share-answers)). What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again. In the owner's [overview](approving-app.md#the-overview) a source that only gets another name keeps its records. After any other of these changes, an old record is still shown there as the origin of the rules that were made from it.
 
 ## Keys and the branch
 
