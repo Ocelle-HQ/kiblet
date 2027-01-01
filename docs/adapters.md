@@ -254,6 +254,9 @@ What the port promises, and who checks it:
 | A project gets only versions for it or for all projects. Each question about rules gives the part that its comment in `ProjectView` names, and no other version. The facts about a rule are about the whole rule, also about versions that are not given. | shared tests |
 | `settled` gives the proposals that were stored last, the last one first. `closedLike` gives a rejected proposal before one that has ended. | shared tests |
 | Each question of the owner about some of the rules gives the part that its comment in `OwnerView` names. | shared tests |
+| `alike` gives a project only rules that it may find, at most as many as asked for, each once, and never the one that is to be left out. Nothing hidden from it changes the list or its order. | shared tests |
+| `alike` and `find` give only rules that share a word with the question, or the beginning of one. | shared tests |
+| Search words come back to the owner as given, with every version and in the history. For a project they find only its own proposals. | shared tests |
 | A project that becomes public starts afresh: what it proposed before does not count as its own while it is public. The order of the entries decides, not their time. | shared tests |
 | A reading sees and stores only what is kept about its own source. Sources whose keys differ in any part share nothing. | shared tests |
 | Of each record the owner and a reading see the last entry added, the last one with a report, every answer it ever got and the marks of that report; of each source the last state. | shared tests |
@@ -270,6 +273,8 @@ What the port promises, and who checks it:
 | A question of a project does not read what cannot concern it, so the time that it takes does not grow with what other projects have. For requests and drift reports it reads only its own. Rows of all projects in one file can still cost a little: with SQLite we measured less than 1 ms, for a project with 1,000 requests of its own. | **you** |
 | A list of requests does not read their long texts, and a page of drift reports only what it gives. | **you** |
 | No question about some of the rules reads the text of a version that it does not give. `rule` and `version` take a project as long for a rule that is only for others as for one that does not exist. | **you** |
+| `alike` does not read more for what is hidden from the project that asks, also not for what it proposed before it became public. So keep in an index who may find by a word, and do not leave out afterwards. | **you** |
+| What a rule is found by is stored in the same change as the rule, its yes and its end. What was stored before there was a search is found too. | **you** |
 | `OwnerView.waiting` hands over the waiting proposals one after the other and never holds them all. | **you** |
 | Entries about records, states, answers, marks, requests, withdrawals and drift reports are kept in the same storage as the history, the one that `kiblet.store` names. | **you** |
 | When `change` has returned, the change survives a killed process and a power cut. A store that cannot promise this says so. | **you** |
@@ -364,6 +369,16 @@ For rules, a question no longer gives all of them but the part that is needed. T
 - `OwnerView.waiting`: the proposals that wait, one after the other
 
 `VisibleRule` has `onlyForAsker` in place of `versionsLeftOut`, and `newestOfAsker` is new. `Content.digest()` gives the value for `closedLike`: store it with each proposal, and compute it for the proposals that are there already. An adapter that was built before this change starts, but its health is `DOWN`, and the calls of agents and most addresses of the owner fail. Build it again.
+
+For the search by words, the port has two new methods and one new part:
+
+- `ProjectView.alike`: the rules that may look alike to a text, for the project that asks
+- `OwnerView.find`: the rules that a text finds, for the owner
+- `searchWords`, the last part of `Act.Proposed` and of `Version`: texts that were sent beside a proposal so that people find it. Store them with the proposal, in their order, and give them back to the owner. A proposal from before has none; both records can still be made without them.
+
+An adapter without the two methods does not build. An old build of it starts and its health stays `UP`, but every `propose_rule` fails and stores nothing, and so does every search of the owner. Build it again. An adapter that forgets `searchWords` builds, and the shared tests fail. A store that already holds rules must find those too: fill your index from the history once, when you upgrade it.
+
+You need not write the search yourself. The package `dev.ocelle.kiblet.core.search` does it: `Words.in` gives the words of a text to store, and `Question.of` those to ask for. For `alike`, ask only the words of `Question.forAlike`: it leaves out what says little and costs much. `Ranking` puts what your store finds in order. If rules fit equally well, it asks your store once for their `Standing`: in force, waiting or closed. For a project, give what this project sees, not the real state, or the order tells it of a yes that it may not know. The example does it in `RuleBook.findable`, where it makes the words anew for each question. A database keeps them in an index. If you store what `Words.in` gives, fill your index again when a new Kiblet changes it. A search of your own is fine too, as long as it keeps the promises above. The order, and how much of what fits less is left out, are not promised.
 
 So that agents get no text that the owner said no to, the port has one more method. An adapter without it does not build, and an old build of it starts, but `waiting_records` fails. The health address does not show that: the agent gets an error, and the log names the method. Add it:
 

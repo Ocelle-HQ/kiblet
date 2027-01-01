@@ -5,13 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 
+import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.store.Store;
 import java.util.Map;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.platform.engine.Filter;
 import org.junit.platform.engine.TestExecutionResult;
 import org.junit.platform.engine.support.descriptor.MethodSource;
+import org.junit.platform.launcher.TagFilter;
 import org.junit.platform.testkit.engine.EngineTestKit;
 import org.junit.platform.testkit.engine.Event;
 
@@ -51,6 +54,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatForgetsTheHistory() {
         assertFailures(BrokenStores::forgetsTheHistory, Map.ofEntries(
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "waiting() of apple"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
                         "history() has the wrong number"),
                 Map.entry("textThatTheCoreRefusesTodayComesBackAsGiven",
@@ -86,7 +91,19 @@ class BrokenStoresTest {
                 Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
                         "waiting() of apple"),
                 Map.entry("whatAnotherProjectProposedForAllIsNotGivenWithoutAYes",
-                        "approved() of banana")));
+                        "approved() of banana"),
+                Map.entry("aChangeFindsWhatItHasAddedAndAChangeThatThrowsLeavesNothingToFind",
+                        "waiting() of apple"),
+                Map.entry("anOwnProposalIsFoundInEveryStateByItsProjectAlone",
+                        "waiting() of apple"),
+                Map.entry("eachTimeInPublicStartsAfreshAlsoForTheSearch",
+                        "waiting() of apple"),
+                Map.entry("searchWordsComeBackAsGivenWithEveryVersion",
+                        "history() has the wrong number"),
+                Map.entry("searchWordsFindARuleOnlyForTheOwnerAndTheProjectThatSentThem",
+                        "waiting() of banana"),
+                Map.entry("whatOnlyASourceOrALinkSaysFindsNothing",
+                        "approved() of apple")));
     }
 
     @Test
@@ -95,7 +112,9 @@ class BrokenStoresTest {
                 Map.entry("anOwnerChangeThatThrowsAfterSeveralActsStoresNothing",
                         "history() has the wrong number"),
                 Map.entry("aProjectChangeThatThrowsStoresNothing",
-                        "history() has the wrong number")));
+                        "history() has the wrong number"),
+                Map.entry("aChangeFindsWhatItHasAddedAndAChangeThatThrowsLeavesNothingToFind",
+                        "what apple finds by: Sort the kurkuma lists first.")));
     }
 
     @Test
@@ -108,6 +127,10 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatMixesProjects() {
         assertFailures(BrokenStores::mixesProjects, Map.ofEntries(
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "rule() of banana"),
+                Map.entry("anOwnProposalForAnotherProjectIsNotFoundByIt",
+                        "rule() of cherry"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
                         "rule() of banana"),
                 Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
@@ -131,6 +154,16 @@ class BrokenStoresTest {
                 Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
                         "rule() of banana"),
                 Map.entry("whatAnotherProjectProposedForAllIsNotGivenWithoutAYes",
+                        "rule() of cherry"),
+                Map.entry("aChangeFindsWhatItHasAddedAndAChangeThatThrowsLeavesNothingToFind",
+                        "rule() of banana"),
+                Map.entry("anOwnProposalIsFoundInEveryStateByItsProjectAlone",
+                        "rule() of banana"),
+                Map.entry("eachTimeInPublicStartsAfreshAlsoForTheSearch",
+                        "rule() of banana"),
+                Map.entry("searchWordsComeBackAsGivenWithEveryVersion",
+                        "rule() of banana"),
+                Map.entry("searchWordsFindARuleOnlyForTheOwnerAndTheProjectThatSentThem",
                         "rule() of cherry")));
     }
 
@@ -142,7 +175,9 @@ class BrokenStoresTest {
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
                         "history() differs at entry 14"),
                 Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
-                        "differs for rule")));
+                        "differs for rule"),
+                Map.entry("whatIsFoundFollowsEachAct",
+                        "what apple finds by: Sort the kurkuma lists first.")));
     }
 
     @Test
@@ -175,6 +210,8 @@ class BrokenStoresTest {
                 Map.entry("whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject",
                         "the view of project apple in a question differs for rule"),
                 Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
+                        "rule() of apple"),
+                Map.entry("eachTimeInPublicStartsAfreshAlsoForTheSearch",
                         "rule() of apple")));
     }
 
@@ -188,6 +225,10 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatGivesAVersionOfAnotherProject() {
         assertFailures(BrokenStores::givesAVersionOfAnotherProject, Map.ofEntries(
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "version() of banana"),
+                Map.entry("anOwnProposalForAnotherProjectIsNotFoundByIt",
+                        "version() of apple"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
                         "version() of apple"),
                 Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
@@ -211,7 +252,19 @@ class BrokenStoresTest {
                 Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
                         "version() of apple"),
                 Map.entry("whatAnotherProjectProposedForAllIsNotGivenWithoutAYes",
-                        "version 12 is not for apple")));
+                        "version 12 is not for apple"),
+                Map.entry("aChangeFindsWhatItHasAddedAndAChangeThatThrowsLeavesNothingToFind",
+                        "version() of banana"),
+                Map.entry("anOwnProposalIsFoundInEveryStateByItsProjectAlone",
+                        "version() of apple"),
+                Map.entry("eachTimeInPublicStartsAfreshAlsoForTheSearch",
+                        "version() of banana"),
+                Map.entry("searchWordsComeBackAsGivenWithEveryVersion",
+                        "version() of banana"),
+                Map.entry("searchWordsFindARuleOnlyForTheOwnerAndTheProjectThatSentThem",
+                        "version() of apple"),
+                Map.entry("whatIsFoundFollowsEachAct",
+                        "version() of apple")));
     }
 
     @Test
@@ -233,6 +286,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatStillWaitsForWhatWasBeforePublic() {
         assertFailures(BrokenStores::stillWaitsForWhatWasBeforePublic, Map.ofEntries(
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "waiting() of apple"),
                 Map.entry("aProposalFromBeforeTheProjectBecamePublicIsNotItsOwn",
                         "waiting() of apple"),
                 Map.entry("aChangeThatLeavesTheProjectPublicIsNoNewBeginning",
@@ -240,12 +295,16 @@ class BrokenStoresTest {
                 Map.entry("onlyTheNewestTimeInPublicCounts",
                         "waiting() of apple"),
                 Map.entry("whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject",
+                        "waiting() of apple"),
+                Map.entry("eachTimeInPublicStartsAfreshAlsoForTheSearch",
                         "waiting() of apple")));
     }
 
     @Test
     void noticesAStoreThatKnowsOnlyTheGivenVersions() {
         assertFailures(BrokenStores::knowsOnlyTheGivenVersions, Map.ofEntries(
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "waiting() of apple"),
                 Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
                         "waiting() of apple"),
                 Map.entry("whoseARuleIsDependsOnItsFirstVersionAndOnNoOtherProject",
@@ -253,6 +312,8 @@ class BrokenStoresTest {
                 Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
                         "waiting() of apple"),
                 Map.entry("whatAnotherProjectProposedForAllIsNotGivenWithoutAYes",
+                        "waiting() of banana"),
+                Map.entry("anOwnProposalIsFoundInEveryStateByItsProjectAlone",
                         "waiting() of banana")));
     }
 
@@ -264,6 +325,10 @@ class BrokenStoresTest {
                 Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
                         "approved() of the owner"),
                 Map.entry("whatAnotherProjectProposedForAllIsNotGivenWithoutAYes",
+                        "approved() of the owner"),
+                Map.entry("anOwnProposalIsFoundInEveryStateByItsProjectAlone",
+                        "approved() of the owner"),
+                Map.entry("whatIsFoundFollowsEachAct",
                         "approved() of the owner")));
     }
 
@@ -277,7 +342,219 @@ class BrokenStoresTest {
                 Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
                         "now() of the owner"),
                 Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
+                        "now() of the owner"),
+                Map.entry("anOwnProposalIsFoundInEveryStateByItsProjectAlone",
+                        "now() of the owner"),
+                Map.entry("whatIsFoundFollowsEachAct",
                         "now() of the owner")));
+    }
+
+    @Test
+    void findsNothingWrongWithTheSearchThatTheBrokenOnesChange() {
+        assertSearchFailures(BrokenStores::searchesAsItShould, Map.of());
+    }
+
+    /** The port promises neither the order nor what is left out, so the contract must not ask for Kiblet's own. */
+    @Test
+    void findsNothingWrongWithASearchThatRanksInItsOwnWay() {
+        assertSearchFailures(BrokenStores::ranksInItsOwnWay, Map.of());
+    }
+
+    /** So no story about the list is content with an empty one. */
+    @Test
+    void noticesAStoreThatFindsNothingForAProject() {
+        assertSearchFailures(BrokenStores::findsNothingForAProject, Map.ofEntries(
+                Map.entry("aYesForAnotherProjectChangesNothingInTheList",
+                        "its own proposals: nothing"),
+                Map.entry("eachTimeInPublicStartsAfreshAlsoForTheSearch",
+                        "kurkuma recipe at time 0"),
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "what apple finds by: Sort the kurkuma lists first."),
+                Map.entry("whatOnlyASourceOrALinkSaysFindsNothing",
+                        "what apple finds by: two"),
+                Map.entry("whatIsHiddenChangesNothingInTheList",
+                        "the rule that has the whole question"),
+                Map.entry("anOwnProposalIsFoundInEveryStateByItsProjectAlone",
+                        "what apple finds by: Sort the kurkuma lists first."),
+                Map.entry("aChangeFindsWhatItHasAddedAndAChangeThatThrowsLeavesNothingToFind",
+                        "what apple finds by: Sort the kurkuma lists first."),
+                Map.entry("aHiddenYesChangesNothingInTheList",
+                        "its own proposals: nothing"),
+                Map.entry("anOwnProposalForAnotherProjectIsNotFoundByIt",
+                        "what banana finds by: Sort the kurkuma lists first."),
+                Map.entry("whatIsFoundFollowsEachAct",
+                        "what apple finds by: Sort the kurkuma lists first."),
+                Map.entry("searchWordsFindARuleOnlyForTheOwnerAndTheProjectThatSentThem",
+                        "what banana finds by: Keep every paprika table short."),
+                Map.entry("theRuleThatIsLeftOutCountsForNothing",
+                        "it is there"),
+                Map.entry("theRightRuleIsAmongTheFirstTenAlsoForALongProposal",
+                        "two words of the text")));
+    }
+
+    @Test
+    void noticesAStoreThatNeverSearchesTheReason() {
+        assertSearchFailures(BrokenStores::neverSearchesTheReason, Map.ofEntries(
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "what apple finds by: Sort the kurkuma lists first.")));
+    }
+
+    @Test
+    void noticesAStoreThatNeverSearchesTheReasonForTheOwner() {
+        assertSearchFailures(BrokenStores::neverSearchesTheReasonForTheOwner, Map.ofEntries(
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "what the owner finds by: Sort the kurkuma lists first.")));
+    }
+
+    @Test
+    void noticesAStoreThatKeepsOnlyTheNewestSearchWords() {
+        assertSearchFailures(BrokenStores::keepsOnlyTheNewestSearchWords, Map.ofEntries(
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "what apple finds by: geel")));
+    }
+
+    @Test
+    void noticesAStoreThatKeepsOnlyTheNewestSearchWordsForTheOwner() {
+        assertSearchFailures(BrokenStores::keepsOnlyTheNewestSearchWordsForTheOwner, Map.ofEntries(
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "what the owner finds by: geel")));
+    }
+
+    @Test
+    void noticesAStoreThatFindsAHiddenRule() {
+        assertSearchFailures(BrokenStores::findsAHiddenRule, Map.ofEntries(
+                Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
+                        "what banana finds by: Sort the kurkuma lists first."),
+                Map.entry("anOwnProposalForAnotherProjectIsNotFoundByIt",
+                        "what banana finds by: Sort the kurkuma lists first."),
+                Map.entry("aHiddenYesChangesNothingInTheList",
+                        "after a second one"),
+                Map.entry("anOwnProposalIsFoundInEveryStateByItsProjectAlone",
+                        "what banana finds by: Sort the kurkuma lists first."),
+                Map.entry("eachTimeInPublicStartsAfreshAlsoForTheSearch",
+                        "kurkuma recipe at time 1"),
+                Map.entry("searchWordsFindARuleOnlyForTheOwnerAndTheProjectThatSentThem",
+                        "alike() of apple"),
+                Map.entry("whatIsFoundFollowsEachAct",
+                        "what apple finds by: Sort the kurkuma lists first."),
+                Map.entry("whatIsHiddenChangesNothingInTheList",
+                        "beside proposals of others for all, public: false"),
+                Map.entry("whatOnlyASourceOrALinkSaysFindsNothing",
+                        "alike() of banana")));
+    }
+
+    @Test
+    void noticesAStoreThatFindsAnOwnProposalForAnotherProject() {
+        assertSearchFailures(BrokenStores::findsAnOwnProposalForAnotherProject, Map.ofEntries(
+                Map.entry("anOwnProposalForAnotherProjectIsNotFoundByIt",
+                        "what apple finds by: Sort the kurkuma lists first.")));
+    }
+
+    @Test
+    void noticesAStoreThatFindsBySearchWordsOfOthers() {
+        assertSearchFailures(BrokenStores::findsBySearchWordsOfOthers, Map.ofEntries(
+                Map.entry("searchWordsFindARuleOnlyForTheOwnerAndTheProjectThatSentThem",
+                        "what apple finds by: Keep every paprika table short.")));
+    }
+
+    @Test
+    void noticesAStoreThatFindsByTheSource() {
+        assertSearchFailures(BrokenStores::findsByTheSource, Map.ofEntries(
+                Map.entry("whatOnlyASourceOrALinkSaysFindsNothing",
+                        "what apple finds by: Sort the kurkuma lists first.")));
+    }
+
+    @Test
+    void noticesAStoreThatStillFindsWhatWasAllowedInPublic() {
+        assertSearchFailures(BrokenStores::stillFindsWhatWasAllowedInPublic, Map.ofEntries(
+                Map.entry("whatIsFoundFollowsEachAct",
+                        "what banana finds by: Sort the kurkuma lists first."),
+                Map.entry("whatIsHiddenChangesNothingInTheList",
+                        "beside rules that are no longer in force, public: true")));
+    }
+
+    @Test
+    void noticesAStoreThatFindsWhatWasProposedBeforePublic() {
+        assertSearchFailures(BrokenStores::findsWhatWasProposedBeforePublic, Map.ofEntries(
+                Map.entry("eachTimeInPublicStartsAfreshAlsoForTheSearch",
+                        "kurkuma recipe at time 1"),
+                Map.entry("whatIsHiddenChangesNothingInTheList",
+                        "beside its own from before it was public")));
+    }
+
+    @Test
+    void noticesAStoreThatMovesARuleAfterAHiddenYes() {
+        assertSearchFailures(BrokenStores::movesARuleAfterAHiddenYes, Map.ofEntries(
+                Map.entry("aHiddenYesChangesNothingInTheList",
+                        "after a hidden yes")));
+    }
+
+    @Test
+    void noticesAStoreThatOrdersEqualsByTheirRealState() {
+        assertSearchFailures(BrokenStores::ordersEqualsByTheirRealState, Map.ofEntries(
+                Map.entry("aYesForAnotherProjectChangesNothingInTheList",
+                        "after a public yes for another project"),
+                Map.entry("aHiddenYesChangesNothingInTheList",
+                        "after a hidden yes")));
+    }
+
+    @Test
+    void noticesAStoreThatOrdersEqualsByAYesForAnotherProject() {
+        assertSearchFailures(BrokenStores::ordersEqualsByAYesForAnotherProject, Map.ofEntries(
+                Map.entry("aYesForAnotherProjectChangesNothingInTheList",
+                        "after a public yes for another project")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsOverAllRules() {
+        assertSearchFailures(BrokenStores::countsOverAllRules, Map.ofEntries(
+                Map.entry("aYesForAnotherProjectChangesNothingInTheList",
+                        "after a public yes for another project"),
+                Map.entry("aHiddenYesChangesNothingInTheList",
+                        "after a second one"),
+                Map.entry("whatIsHiddenChangesNothingInTheList",
+                        "beside proposals of others for all, public: false")));
+    }
+
+    @Test
+    void noticesAStoreThatWeighsAWordByHiddenRules() {
+        assertSearchFailures(BrokenStores::weighsAWordByHiddenRules, Map.ofEntries(
+                Map.entry("whatIsHiddenChangesNothingInTheList",
+                        "beside proposals of others for all, public: false")));
+    }
+
+    @Test
+    void noticesAStoreThatMeasuresByTheBestHiddenRule() {
+        assertSearchFailures(BrokenStores::measuresByTheBestHiddenRule, Map.ofEntries(
+                Map.entry("whatIsHiddenChangesNothingInTheList",
+                        "beside proposals of others for all, public: false")));
+    }
+
+    @Test
+    void noticesAStoreThatCutsBeforeItLeavesOutWhatIsHidden() {
+        assertSearchFailures(BrokenStores::cutsBeforeItLeavesOutWhatIsHidden, Map.ofEntries(
+                Map.entry("aYesForAnotherProjectChangesNothingInTheList",
+                        "after a public yes for another project"),
+                Map.entry("aHiddenYesChangesNothingInTheList",
+                        "after a second one"),
+                Map.entry("whatIsHiddenChangesNothingInTheList",
+                        "beside proposals of others for all, public: false")));
+    }
+
+    @Test
+    void noticesAStoreThatStillFindsWhatWasReplaced() {
+        assertSearchFailures(() -> BrokenStores.stillFindsWhatWas(State.REPLACED), Map.ofEntries(
+                Map.entry("whatIsFoundFollowsEachAct",
+                        "what apple finds by: Sort the kurkuma lists first.")));
+    }
+
+    @Test
+    void noticesAStoreThatStillFindsWhatWasWithdrawn() {
+        assertSearchFailures(() -> BrokenStores.stillFindsWhatWas(State.WITHDRAWN), Map.ofEntries(
+                Map.entry("whatIsFoundFollowsEachAct",
+                        "alike() of apple"),
+                Map.entry("whatIsHiddenChangesNothingInTheList",
+                        "beside rules that are no longer in force, public: false")));
     }
 
     @Test
@@ -663,6 +940,11 @@ class BrokenStoresTest {
         assertFailures(AgainstABrokenStore.class, store, expected);
     }
 
+    /** For a store that is wrong only in its search. The other stories would find nothing new, and take long. */
+    private static void assertSearchFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
+        assertFailures(AgainstABrokenStore.class, store, expected, TagFilter.includeTags("search"));
+    }
+
     private static void assertSourceFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
         assertFailures(AgainstABrokenSourceStore.class, store, expected);
     }
@@ -672,11 +954,12 @@ class BrokenStoresTest {
      * the expected words.
      */
     private static void assertFailures(Class<?> contract, Supplier<Supplier<Store>> store,
-            Map<String, String> expected) {
+            Map<String, String> expected, Filter<?>... filters) {
         mistake = store;
         try {
             var failures = EngineTestKit.engine("junit-jupiter")
                     .selectors(selectClass(contract))
+                    .filters(filters)
                     .execute()
                     .testEvents()
                     .failed()

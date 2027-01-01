@@ -44,12 +44,13 @@ import java.util.stream.Stream;
  * that the call needs; with every version of a named rule that is for this project alone; and with facts without text
  * about every version of a rule that had such a yes, that this project proposed for, or that the call names and that
  * has a version for this project or for all projects. It does not grow with other rules, and does not tell one from an
- * identifier that does not exist. In the same way it grows with the last reports of sources for this project or for all
- * projects, also those that it cannot list, and of no other source, and of drift reports and requests for an exception
- * only with its own. Where the store keeps the rows of all projects in one file, a reply can still take a little longer
- * if others stored much in between, and the count for the limits of a key looks at those of all keys. A reply can also
- * wait while the store does other work, such as the reading of a large source of another project. All this shows that
- * Kiblet is or was busy, not for whom.
+ * identifier that does not exist. For a proposal it also grows with the words of what the project may see. In the same
+ * way as with rules it grows with the last reports of sources for this project or for all projects, also those that it
+ * cannot list, and of no other source, and of drift reports and requests for an exception only with its own. Where the
+ * store keeps the rows of all projects in one file, a reply can still take a little longer if others stored much in
+ * between, and the count for the limits of a key looks at those of all keys. A reply can also wait while the store
+ * does other work, such as the reading of a large source of another project. All this shows that Kiblet is or was
+ * busy, not for whom.
  *
  * <p>The checks and replies are in the contract {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}. The
  * tables and rows that tests of this class name are in it. How much room a project has, which proposals are listed
@@ -81,6 +82,8 @@ public final class ProjectDesk {
     private static final Limit NO_LIMIT = (_, _) -> {
         // As much as the caller likes.
     };
+
+    private static final int MOST_ALIKE = 10;
 
     /** From so many on, only the owner adds a version. */
     private static final int MOST_VERSIONS = 200;
@@ -148,6 +151,15 @@ public final class ProjectDesk {
      * answer and nothing is stored. White space around the text and the form of its line ends do not count. Of
      * several, the answer is one that the project gets, else one that waits, that was rejected, that has ended.
      *
+     * <p>With what is stored come at most ten rules that may look alike: rules that the project gets, and those that it
+     * proposed, in every state. They are found by the words of the text and by the search words sent with it. That is
+     * advice: it changes nothing. It rests only on what the project may see. The search words of others find nothing.
+     * A repeat starts no search and has an empty list. A search takes long in a large store, and no limit counts a
+     * repeat; so each search counts in the {@link Limit}.
+     *
+     * @param searchWords words by which the rule is found, beside its text. They are no part of it: a repeat with
+     *     others stores nothing, and they count for no size. White space around one is cut off, and one that is there
+     *     twice counts once
      * @param limit asked just before storing, so never for a repeat or a refusal
      * @throws Refused text and limits; {@code UnknownProject}; {@code ReachNotAllowed} if it is for another
      *     project, whether that exists or not; then, if it is not a repeat, {@code UnknownRule} for the first
@@ -161,33 +173,35 @@ public final class ProjectDesk {
      *     may name a version that it gets, that a link it gets names, or that was proposed for it; the last holds
      *     for a public project only while it may name the rule.
      */
-    public OwnProposal proposeRule(Content content, Limit limit) {
+    public Proposed proposeRule(Content content, List<String> searchWords, Limit limit) {
         Objects.requireNonNull(limit, "limit");
-        TextRules.check(content);
+        var words = TextRules.check(content, searchWords);
         return propose((project, changes) -> {
             if (!content.reach().equals(new Reach.AllProjects()) && !isForAsker(content)) {
                 throw new Refused(new Reason.ReachNotAllowed());
             }
             var visible = withLinked(changes, content, changes.closedLike(content.digest()));
             var sight = new Sight(project, visible);
-            return sight.sameRule(content).orElseGet(() -> {
+            var own = sight.sameRule(content).orElseGet(() -> {
                 sight.checkLinks(content);
                 var rules = ProposalRules.ofProject(visible);
                 ProposalRules.checkKinds(project, content);
                 rules.replacedAsWhole(content, Set.of());
                 sight.checkRoom(content);
                 limit.count(by, Optional.empty());
-                return add(changes, sight, rules.next(new RuleId(ids.get()), new VersionId(ids.get()), content));
+                return add(changes, sight,
+                        rules.next(new RuleId(ids.get()), new VersionId(ids.get()), content, words));
             });
+            return withAlike(changes, project, visible, own, content, words);
         });
     }
 
     /**
-     * {@link #proposeRule(Content, Limit)} without a limit of the caller. The reply to a repeat has the identifiers of
-     * what was there.
+     * {@link #proposeRule(Content, List, Limit)} without search words and without a limit of the caller. The reply to a
+     * repeat has the identifiers of what was there.
      */
     public Proposal proposeRule(Content content) {
-        return withoutState(proposeRule(content, NO_LIMIT));
+        return withoutState(proposeRule(content, List.of(), NO_LIMIT));
     }
 
     /**
@@ -202,6 +216,9 @@ public final class ProjectDesk {
      * the rule, that is the answer and nothing is stored. Text and reason are compared as in {@link #proposeRule}.
      * What waits or was rejected and somebody else proposed is never confirmed.
      *
+     * <p>What may look alike comes with what is stored as in {@link #proposeRule(Content, List, Limit)}.
+     *
+     * @param searchWords as in {@link #proposeRule(Content, List, Limit)}; those of older versions still find the rule
      * @param limit asked just before storing, so never for a repeat or a refusal
      * @throws Refused text and limits; {@code UnknownProject}; {@code ReachNotAllowed} if it is for anything but
      *     this project alone; then, if it is not a repeat, {@code UnknownRule} if the project may not name the rule;
@@ -212,16 +229,16 @@ public final class ProjectDesk {
      *     {@code ReachNotCovered} and {@code TooMuchNotApproved}, as {@link #proposeRule}. For the last, a waiting
      *     version that this one would end still counts.
      */
-    public OwnProposal proposeVersion(RuleId rule, Content content, Limit limit) {
+    public Proposed proposeVersion(RuleId rule, Content content, List<String> searchWords, Limit limit) {
         Objects.requireNonNull(limit, "limit");
-        TextRules.check(content);
+        var words = TextRules.check(content, searchWords);
         return propose((project, changes) -> {
             if (!isForAsker(content)) {
                 throw new Refused(new Reason.ReachNotAllowed());
             }
             var visible = withLinked(changes, content, changes.rule(rule));
             var sight = new Sight(project, visible);
-            return sight.sameVersion(rule, content).orElseGet(() -> {
+            var own = sight.sameVersion(rule, content).orElseGet(() -> {
                 var known = visible.stream().filter(other -> other.id().equals(rule)).filter(sight::mayName)
                         .findFirst().orElseThrow(() -> new Refused(new Reason.UnknownRule(rule)));
                 if (!known.onlyForAsker()) {
@@ -238,17 +255,18 @@ public final class ProjectDesk {
                 rules.replacedAsWhole(content, sight.kept(known));
                 sight.checkRoom(content);
                 limit.count(by, Optional.of(rule));
-                return add(changes, sight, rules.next(rule, new VersionId(ids.get()), content));
+                return add(changes, sight, rules.next(rule, new VersionId(ids.get()), content, words));
             });
+            return withAlike(changes, project, visible, own, content, words);
         });
     }
 
     /**
-     * {@link #proposeVersion(RuleId, Content, Limit)} without a limit of the caller. The reply to a repeat has the
-     * identifiers of what was there.
+     * {@link #proposeVersion(RuleId, Content, List, Limit)} without search words and without a limit of the caller. The
+     * reply to a repeat has the identifiers of what was there.
      */
     public Proposal proposeVersion(RuleId rule, Content content) {
-        return withoutState(proposeVersion(rule, content, NO_LIMIT));
+        return withoutState(proposeVersion(rule, content, List.of(), NO_LIMIT));
     }
 
     /**
@@ -424,8 +442,21 @@ public final class ProjectDesk {
     /** What one question to the store gives {@link #rulesFor}. */
     private record Gets(Set<WorkKind> kinds, List<GivenRule> rules, Map<VersionId, GivenExceptions> exceptions) {}
 
-    private OwnProposal propose(BiFunction<Project, ProjectChanges, OwnProposal> decide) {
+    private Proposed propose(BiFunction<Project, ProjectChanges, Proposed> decide) {
         return store.change(asker, changes -> decide.apply(existing(changes), changes));
+    }
+
+    /** @param read all that had a yes, and more */
+    private static Proposed withAlike(ProjectView view, Project project, List<VisibleRule> read, OwnProposal own,
+            Content content, List<String> searchWords) {
+        if (!own.stored()) {
+            return new Proposed(own, List.of());
+        }
+        var question = Stream.concat(searchWords.stream(), Stream.of(content.text())).collect(Collectors.joining("\n"));
+        var alike = view.alike(question, own.rule(), MOST_ALIKE);
+        // The state of a proposal depends on all versions of its rule that had a yes, and those were read before.
+        var sight = new Sight(project, joined(Stream.concat(read.stream(), alike.stream()).toList()));
+        return new Proposed(own, sight.alike(alike));
     }
 
     private OwnProposal add(ProjectChanges changes, Sight sight, Act.Proposed act) {
@@ -438,7 +469,8 @@ public final class ProjectDesk {
         return clock.instant().truncatedTo(ChronoUnit.MILLIS);
     }
 
-    private static Proposal withoutState(OwnProposal own) {
+    private static Proposal withoutState(Proposed proposed) {
+        var own = proposed.own();
         return new Proposal(own.rule(), own.version(), own.number());
     }
 

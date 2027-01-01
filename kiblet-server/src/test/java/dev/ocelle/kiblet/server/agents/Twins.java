@@ -73,7 +73,19 @@ final class Twins {
     static final String ENDED = "It has ended: it no longer waits, and this project does not get it.";
     private static final String UNKNOWN_RULE = "This project has no rule ";
     static final String NO_VERSION = "This project has no such version.";
+    static final String ALIKE = "These rules and proposals may look alike.";
+    private static final String NO_LIST = "The list of rules that may look alike comes only with the first answer";
     static final String NO_REQUEST = "This project has no such request.";
+
+    /**
+     * More than ten rules that the shop gets, two of which change places if a word counts for more or for less, and a
+     * question that finds them all.
+     */
+    static final List<String> ALIKE_ONE = List.of("vlinder trompet", "walnoot perzik", "kapstok zeilboot",
+            "kapstok perzik", "kapstok perzik and more", "zeilboot perzik", "zeilboot perzik and more");
+    static final List<String> ALIKE_TWO = List.of("perzik lantaarn one", "perzik lantaarn two",
+            "perzik lantaarn six", "perzik lantaarn ten", "perzik lantaarn red");
+    static final String QUESTION = "walnoot perzik kapstok zeilboot lantaarn vlinder trompet";
 
     private final Server one;
     private final Server other;
@@ -136,6 +148,8 @@ final class Twins {
         final ProjectDesk shop;
         final OwnerDesk secretly;
         final ProjectDesk other;
+        /** The other project, for what the shop may see of it. */
+        final ProjectDesk otherSeen;
         /** The agent of the shop, for what it did in a time that must stay hidden. */
         final ProjectDesk shopBefore;
         /** Made by a person for the shop, which gets both. */
@@ -172,6 +186,7 @@ final class Twins {
             owner = visible.forOwner(person);
             shop = visible.forProject(SHOP, agent);
             secretly = hidden.forOwner(person);
+            otherSeen = visible.forProject(OTHER, new Identity("another key", Identity.Kind.AGENT));
             other = hidden.forProject(OTHER, new Identity("another key", Identity.Kind.AGENT));
             shopBefore = hidden.forProject(SHOP, agent);
 
@@ -408,6 +423,20 @@ final class Twins {
         assertTrue(answer.contains("can store 200 proposals in 24 hours."), answer);
     }
 
+    /** issue 28, criteria 4 and 5: what may look alike, with search words and without. Sent again, there is no list. */
+    void lookAlike(String name) {
+        for (var isNew : List.of(true, false)) {
+            var expected = isNew ? STORED : NO_LIST;
+            for (var text : List.of(QUESTION, "kapstok zeilboot", "walnoot lantaarn")) {
+                var sent = Map.<String, Object>of("text", text + " " + name, "reason", "Because.");
+                assertEquals(isNew, same(expected, "propose_rule", sent).contains(ALIKE), text);
+            }
+            var sent = Map.<String, Object>of("text", "Found by its words " + name, "reason", "Because.",
+                    "search_words", List.of(QUESTION.split(" ")));
+            assertEquals(isNew, same(expected, "propose_rule", sent).contains("\n> vlinder trompet"));
+        }
+    }
+
     private void look() {
         parts("approved rules apply.", "get_rules", Map.of());
         parts("approved rules apply.", "get_rules", Map.of("kinds", List.of("server"), "files", List.of("src/A.java")));
@@ -434,8 +463,9 @@ final class Twins {
         same("1 report waits for this project.", "waiting_records", Map.of());
     }
 
-    private void lookAtProposals() {
-        parts(" were proposed for this project", "get_proposals", Map.of());
+    /** All parts of the list. */
+    String lookAtProposals() {
+        return parts(" were proposed for this project", "get_proposals", Map.of());
     }
 
     /**

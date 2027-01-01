@@ -55,7 +55,7 @@ class BackupTest {
 
     static void fill(Path database) {
         try (var store = SqliteStore.open(database)) {
-            HistoryGuardTest.addAll(store, HistoryGuardTest.ACTS);
+            HistoryGuardTest.addAll(store, HistoryGuardTest.ACTS_OF_TODAY);
         }
     }
 

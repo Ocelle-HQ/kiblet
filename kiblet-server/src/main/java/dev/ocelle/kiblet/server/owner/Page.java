@@ -29,7 +29,8 @@ record Page<T>(List<T> items, String next) {
     /**
      * Where an entry stands in its list: by the number, then by the text. No two entries of a list share it. The next
      * page begins after the place of the last entry, so an entry that leaves the list between two pages moves no other
-     * one out of sight.
+     * one out of sight. Not so for the search: there the place is only the number of the hit, and a change between two
+     * pages can move it.
      */
     record Place(long number, String text) {
 

@@ -1,0 +1,33 @@
+{
+  "accept_commit": "e920f8556d6df162dfcf19a5e56e753eb5238848",
+  "acceptance_history": [
+    {
+      "accept_commit": "e920f8556d6df162dfcf19a5e56e753eb5238848",
+      "acceptance_mode": "local",
+      "accepted_at": "2026-12-31T22:53:43.826578+00:00",
+      "accepted_by": "orchestrator",
+      "accepted_from_commit": "1c9038b61e7c8462ff572d352ad6f2c3e4b0d869"
+    }
+  ],
+  "acceptance_mode": "local",
+  "accepted_at": "2026-12-31T22:53:43.826578+00:00",
+  "accepted_by": "orchestrator",
+  "accepted_from_commit": "1c9038b61e7c8462ff572d352ad6f2c3e4b0d869",
+  "coordination_branch": "kitty/mission-kiblet-word-search-01MB5D1P",
+  "created_at": "2026-12-31T06:36:55.087005+00:00",
+  "flattened": false,
+  "friendly_name": "Kiblet word search: find rules by words, and show rules that may look alike",
+  "mission_id": "01MB5D1P6EF5KFM81D396XA9DK",
+  "mission_number": null,
+  "mission_slug": "kiblet-word-search-01MB5D1P",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "An agent can send search words in Dutch and English with a proposed rule. The owner searches all rules by words over the web interface. The answer to a proposal names rules of that project that may look alike, and shows nothing that the project may not see.",
+  "purpose_tldr": "The owner finds a rule by words, and an agent that proposes one hears which rules may look alike.",
+  "slug": "kiblet-word-search-01MB5D1P",
+  "status_phase": "1",
+  "target_branch": "feat/kiblet-word-search",
+  "topology": "coord",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-31T07:04:26.111857+00:00"
+}

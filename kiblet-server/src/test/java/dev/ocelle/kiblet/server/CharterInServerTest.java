@@ -72,6 +72,8 @@ class CharterInServerTest extends RealPort {
     private static final String SAID = "zanzibar";
     /** Of a rule. */
     private static final String RULE = "quokka";
+    /** A search word, which stands nowhere else. */
+    private static final String SEARCHED_BY = "xylograaf";
     private static Path tokenFile;
 
     @Autowired
@@ -297,6 +299,30 @@ class CharterInServerTest extends RealPort {
         }
         Arrays.sort(times);
         return Duration.ofNanos(times[times.length / 2]);
+    }
+
+    /** issue 28: agents do not get search words, so the charter service does not either. */
+    @Test
+    void nothingThatTheServiceGetsHasASearchWord() throws Exception {
+        var agent = kiblet.forProject(PROJECT, new Identity("Example agent", Identity.Kind.AGENT));
+        var content = new Content("The " + RULE + " is counted.", "It was asked.", Priority.P0,
+                new Reach.OneProject(PROJECT), Set.of(), Set.of(), List.of());
+
+        desk().yes(agent.proposeRule(content, List.of(SEARCHED_BY), (_, _) -> {}).own().version());
+        until(() -> SERVICE.requests().stream().anyMatch(request -> received(request).contains(content.text())),
+                "the rule was not sent");
+        waitUntilSeen(PROJECT.value(), "");
+
+        for (var request : SERVICE.requests()) {
+            assertThat(received(request)).as(request.call()).doesNotContain(SEARCHED_BY);
+        }
+    }
+
+    /** With an archive unpacked. */
+    private static String received(StandIn.Request request) {
+        var body = request.body();
+        var isArchive = body.length > 2 && body[0] == 0x1f && body[1] == (byte) 0x8b;
+        return request.call() + request.headers() + (isArchive ? request.unpacked() : request.text());
     }
 
     // The start: story 5.2 of the specification

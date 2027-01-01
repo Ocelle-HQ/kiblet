@@ -1,0 +1,255 @@
+# Made-up rules: name | text | search words, if it has any. A line with a question mark: question | rule it must find.
+
+# Code
+final-fields | Make every field final unless a test shows that it has to change. | immutable, onveranderlijk, wijzigen, constant, veld
+null-return | Never return null from a public method; give an Optional or an empty list. | leeg, niets, ontbreekt, missing value, nullable
+no-abbreviations | Kort namen niet af: schrijf customer en niet cust. | naming, abbreviation, afkorting, variable names, naamgeving
+method-length | A method fits on one screen; split it when it does not. | lange functie, long function, opsplitsen, refactor
+magic-numbers | Geef elk getal met een betekenis een naam. |
+early-return | Return early instead of nesting conditions three levels deep. |
+boolean-arguments | Do not pass a boolean to choose between two behaviours; write two methods. |
+comments-why | A comment says why, never what the line does. | commentaar, toelichting, uitleg bij code, remark
+dead-code | Verwijder code die niemand aanroept; git bewaart hem wel. |
+todo-ticket | Every TODO names an open ticket. | later doen, reminder, openstaand werk, fixme
+exceptions-context | Wrap an exception only if you add what was being done. |
+no-empty-catch | Een leeg catch-blok is verboden; log de fout of gooi hem door. | swallow exception, fout negeren, ignore error, inslikken
+one-class-one-file | Put each top-level class in a file of its own. |
+import-order | Imports staan op alfabet, zonder lege regels ertussen. | geïmporteerde, sorteren, import order, volgorde
+no-wildcard-import | Do not use star imports. |
+static-helpers | Hulpfuncties zonder toestand zijn statisch. |
+constructor-injection | Hand dependencies to the constructor, not to fields. | dependency injection, afhankelijkheden, autowired, injecteren
+interfaces-needed | Maak pas een interface als er twee implementaties zijn. |
+streams-short | A stream pipeline has at most five steps. |
+switch-exhaustive | Let a switch over a sealed type have no default branch. | exhaustive, volledig, pattern matching
+equality-records | Vergelijk waarden met equals, nooit met dubbele is-tekens. |
+time-injected | Pass a clock in; never ask the system for the current time inside the domain. | klok, tijd, now, datum van vandaag, clock
+random-seed | Give every random generator a seed that can be printed. |
+units-in-names | Zet de eenheid in de naam: timeoutSeconds, sizeBytes. |
+python-types | All Python functions have type hints, also private ones. | annotaties, mypy, typing
+cpp-smart-pointers | In C++ gebruik je geen kale new of delete, maar unique_ptr. | geheugen, memory leak, smart pointer, ownership
+csharp-async | In C# an async method ends in Async and is always awaited. |
+rust-unwrap | Gebruik in Rust geen unwrap buiten tests. |
+go-errors | In Go, check every returned error before you use the value. |
+shell-strict | Begin every shell script with set -euo pipefail. | bash, stoppen bij fout, scripts
+sql-uppercase | Schrijf sleutelwoorden van SQL in hoofdletters. |
+max-line | Lines are at most 120 characters wide. |
+tabs-spaces | Inspringen gaat met vier spaties, nooit met tabs. | indentation, indent, inspringing, whitespace
+trailing-newline | End every file with one line break. |
+generated-ignored | Never commit generated code; the build makes it again. | gegenereerd, codegen, genereren, output
+formatter | Laat de formatter de opmaak doen en praat er niet over in een review. |
+
+# Tests
+test-first | Write the failing test before the fix. | tdd, eerst de test, rood groen, red green
+test-names | De naam van een test zegt wat er moet gebeuren, niet welke methode hij aanroept. |
+one-reason | A test fails for one reason only. |
+no-sleep | Wacht in een test nooit een vaste tijd; wacht op de gebeurtenis. | sleep, flaky, timing, wachten, polling
+fake-over-mock | Prefer a small fake in memory to a mocking library. |
+no-network-tests | Unit tests never touch the network. | internet, offline, verbinding, isolated
+test-data-made-up | Testgegevens zijn verzonnen; kopieer nooit productie. | fake data, production data, productiegegevens, anonymous, fixtures
+flaky-same-day | Repair or remove a flaky test on the day you see it. | wisselvallig, onbetrouwbaar, unstable, soms rood
+coverage-floor | De dekking zakt nooit onder negentig procent. |
+snapshot-review | Read every changed snapshot before you accept it. |
+parametrized | Gebruik een tabel met gevallen in plaats van tien kopieën van een test. |
+integration-container | Integration tests start the real database in a container. | docker, echte database, testcontainers
+browser-tests-few | Houd het aantal tests door de browser onder de twintig. |
+no-test-order | Tests may run in any order and at the same time. | parallel, volgorde, onafhankelijk, isolation
+assert-message | Schrijf bij een kale assertTrue een melding. |
+bug-regression | Each repaired bug leaves a regression test behind. |
+performance-test-nightly | Load tests run at night, not on each pull request. |
+mutation | Draai elk kwartaal een mutatietest op de kern. |
+contract-tests | Both sides of an interface run the same contract tests. |
+test-clean-up | Een test ruimt zijn bestanden zelf op. |
+
+# Docs
+docs-with-change | Change the guide in the same pull request as the behaviour. | documentatie, handleiding, bijwerken, manual
+readme-start | De readme laat in vijf minuten iets werken. | getting started, quickstart, beginnen, eerste stappen
+plain-language | Use short sentences and everyday words in all documents. |
+adr-needed | Leg een keuze die moeilijk terug te draaien is vast in een besluit. | decision record, architectuurbesluit, architecture, vastleggen, adr, waarom gekozen
+no-screenshots | Leave screenshots out of the guides; they are old within a month. | schermafbeelding, plaatje, afbeeldingen
+changelog | Elke zichtbare wijziging krijgt een regel in het logboek van versies. |
+code-examples-run | Examples in the documentation are compiled by the build. | voorbeelden, snippets, codevoorbeeld
+language-english | De documentatie voor ontwikkelaars is in het Engels. |
+links-checked | A broken link in the docs fails the build. |
+diagrams-text | Teken schema's als tekst, zodat een verschil te lezen is. | mermaid, diagram, plantuml, tekening
+api-docs-errors | Describe every error code of an endpoint, not only the success. |
+headings-sentence | Titels krijgen alleen vooraan een hoofdletter. |
+date-in-docs | Write dates as year, month, day. |
+no-future | Beschrijf wat er is, niet wat er ooit komt. |
+glossary | A new term goes into the glossary first. | begrippenlijst, woordenlijst, definitie, terminology
+runbook | Voor elk alarm is er een draaiboek met de eerste drie stappen. |
+
+# Security
+secrets-repo | Never put a password or key in the repository. | wachtwoord, geheim, credentials, token, sleutel
+secrets-rotation | Vervang elke sleutel na negentig dagen. | rotate, verlopen, key rotation, vernieuwen
+no-secrets-log | Tokens and passwords never appear in a log. |
+input-validated | Controleer invoer aan de rand van het systeem. | validation, valideren, untrusted, gebruikersinvoer
+sql-parameters | Build queries with parameters, never by joining strings. |
+html-escaped | Tekst van gebruikers wordt altijd ge-escaped voordat hij op een pagina komt. | xss, cross site scripting, ontsnappen
+least-privilege | A service account gets only the rights that it uses. |
+two-factor | Beheerders melden zich aan met twee stappen. | mfa, two factor, authenticatie, inloggen
+dependency-alerts | Fix a critical vulnerability in a library within two days. | kwetsbaarheid, cve, lek, security update
+no-own-crypto | Schrijf nooit zelf versleuteling; neem de bibliotheek van het platform. |
+https-only | All traffic uses TLS, also inside the cluster. | versleuteld verkeer, certificaat, certificate
+session-timeout | Een sessie verloopt na een half uur zonder activiteit. |
+error-page | An error page shows no stack trace. |
+cors-list | Noem bij CORS elke toegestane herkomst; gebruik geen sterretje. |
+upload-limit | Refuse an uploaded file above ten megabytes. | bestand uploaden, te groot, bijlage, attachment
+admin-separate | Het beheerdeel draait op een eigen adres. |
+security-review | A change to signing in needs a second reviewer. |
+password-hash | Bewaar wachtwoorden alleen als hash met een zout. |
+rate-limit | Limit each client to one hundred calls a minute. |
+audit-log | Schrijf op wie een recht gaf en wanneer. |
+csrf-token | Every form that changes something carries a CSRF token. |
+cookies-flags | Cookies zijn HttpOnly en Secure. |
+
+# User interface
+button-verb | A button says what it does, with a verb: Save, Send, Delete. | knop, opschrift, label, knoppen
+no-colour-only | Gebruik nooit alleen kleur om iets duidelijk te maken. | colour blind, kleurenblind, accessibility, rood
+contrast | Text has a contrast of at least 4.5 to 1. | leesbaar, toegankelijkheid, wcag
+keyboard | Alles werkt ook met het toetsenbord alleen. |
+focus-visible | Never remove the outline of the focused element. |
+error-near-field | Zet een foutmelding naast het veld waar het om gaat. | validation message, formulierfout, form error
+confirm-delete | Ask before something is deleted that cannot be brought back. | bevestigen, verwijderen, are you sure, wissen
+no-modal | Open geen venster boven een ander venster. |
+loading-state | Show a skeleton when loading takes longer than half a second. | laden, spinner, wachtscherm, bezig
+empty-state | Een lege lijst legt uit hoe je het eerste item maakt. |
+dark-mode | Every screen works in light and in dark mode. | donker thema, theme, nachtstand
+mobile-first | Ontwerp eerst voor een klein scherm. |
+touch-target | Things to tap are at least 44 pixels high. |
+icons-with-text | Een icoon staat nooit zonder tekst. |
+no-layout-shift | Reserve space for images so that the page does not jump. |
+dutch-you | Spreek de gebruiker aan met je, niet met u. | aanspreekvorm, tone of voice, formal, schrijfstijl
+numbers-format | Format amounts by the locale of the user. |
+spacing-scale | Gebruik alleen afstanden uit de schaal van vier. |
+font-two | Use at most two typefaces. | lettertype, fonts, typografie
+animation-short | Een animatie duurt hooguit 200 milliseconden. |
+reduced-motion | Respect the setting for reduced motion. |
+undo | Bied liever ongedaan maken aan dan een vraag vooraf. |
+placeholder-label | A placeholder is no label. |
+date-picker | Een datum kan ook getypt worden. |
+autosave | A long form saves a draft by itself. | concept, automatisch bewaren, draft
+toast-duration | Een korte melding blijft minstens vijf seconden staan. |
+
+# Data
+migrations-forward | Change the schema only by a new migration; never edit an old one. |
+utf8-everywhere | Alle tabellen gebruiken utf8mb4. | charset, tekenset, encoding, emoji
+utc-stored | Store times in UTC and convert them on the screen. | tijdzone, timezone, zomertijd, daylight saving
+money-decimal | Reken met geld nooit in kommagetallen met drijvende punt. | money, floating point, decimal, afronden, rounding
+soft-delete | Mark a customer as deleted; do not remove the row. | verwijderde klant, archive, soft delete
+index-foreign | Elke verwijzende sleutel krijgt een index. |
+pagination | Every list endpoint returns pages of at most one hundred items. | paginering, bladeren, limit, offset
+backup-restore | Zet elke maand een back-up echt terug. | restore, backup, herstel oefenen, recovery
+retention | Delete personal data after two years without contact. | bewaartermijn, hoe lang bewaren, persoonsgegevens, retention period, privacy, gdpr
+no-select-star | Vraag in een query alleen de kolommen die je nodig hebt. |
+uuid-keys | Use UUIDs for identifiers that leave the system. | volgnummer, sequential id, sleutels
+transaction-short | Roep binnen een transactie geen andere dienst aan. |
+enum-text | Save an enum as its name, not as its position. |
+nullable-column | Een nieuwe kolom mag leeg zijn of heeft een standaardwaarde. |
+csv-header | A CSV file has a header line and uses semicolons. |
+batch-size | Verwerk grote hoeveelheden in groepen van duizend. | batch, bulk, chunks, veel rijen
+cache-expiry | Every cache entry expires, also when it is never wrong. |
+event-names | Gebeurtenissen hebben een naam in de verleden tijd. | events, past tense, domain event
+json-dates | Dates in JSON are ISO texts with a zone. |
+unique-email | Een e-mailadres is uniek zonder op hoofdletters te letten. |
+reports-replica | Reports read from the replica, not from the main database. |
+data-owner | Elke tabel heeft een team dat er de baas over is. |
+
+# Services
+timeouts | Every call to another service has a timeout. |
+retry-limited | Probeer een mislukte aanroep hooguit drie keer opnieuw. | retry, retries, failed call, backoff, herhalen, transient
+idempotent | A call that creates something accepts an idempotency key. | dubbel verzonden, duplicate request, sent twice, twee keer
+api-versioned | Een brekende wijziging krijgt een nieuw versienummer in het pad. | breaking change, compatibility, v2, api version
+health-endpoint | Each service answers on a health address without signing in. |
+structured-logs | Logregels zijn JSON met een vast stel velden. | logging, structured, loggen
+log-levels | Log at error only what a person must act on. |
+correlation | Geef het kenmerk van een verzoek door aan elke volgende dienst. | correlation id, tracing, volgen
+circuit-breaker | Stop calling a service that keeps failing for a minute. |
+queue-dead-letter | Een bericht dat vijf keer mislukt gaat naar een aparte rij. |
+config-env | Read settings from the environment, not from the code. |
+feature-flag-end | Een schakelaar voor een functie heeft een einddatum. | feature flag, toggle, uitzetten
+graceful-stop | A service finishes its running requests before it stops. |
+no-shared-database | Twee diensten delen nooit een database. |
+errors-problem | Errors of the API follow the problem details format. |
+metrics-names | Meetwaarden beginnen met de naam van de dienst. |
+webhook-signed | Verify the signature of every webhook. |
+memory-limit | Elke container heeft een grens aan geheugen. |
+plain-rest | Use nouns in addresses and leave verbs to HTTP. | rest, url, endpoints, naamgeving van adressen
+clock-skew | Reken op vijf minuten verschil tussen klokken. |
+
+# Work
+small-pr | A pull request changes at most 400 lines. | kleine wijziging, te groot, merge request, omvang
+commit-message | Een commitbericht begint met een werkwoord en legt uit waarom. |
+squash | Squash a branch into one commit when it merges. | samenvoegen, history, geschiedenis
+no-force-push | Duw nooit met geweld naar een gedeelde tak. |
+review-one-day | Answer a request for review within one working day. | beoordelen, reactietijd, code review, collega
+main-green | De hoofdtak is altijd groen; herstel gaat voor nieuw werk. |
+branch-short | A branch lives at most three days. |
+friday-release | Zet op vrijdag niets live. | deploy, release, weekend, uitrollen, productie
+rollback-ready | Every release can be rolled back in ten minutes. | terugzetten, vorige versie, revert, rollback
+dependencies-few | Voeg geen bibliotheek toe voor wat in tien regels kan. | dependency, library, libraries, package, pakket, toevoegen
+lock-file | Commit the lock file with every change of a dependency. |
+licence-check | Gebruik geen bibliotheek met een licentie die niet op de lijst staat. | license, licentie, open source, juridisch
+node-version | Use the version of Node that the version file names. | npm, nvm, javascript runtime
+build-ten-minutes | De bouwstraat duurt hooguit tien minuten. |
+warnings-errors | Treat every compiler warning as an error. |
+no-manual-steps | Een uitrol heeft geen stap met de hand. |
+pair-hard | Work in pairs on a change to billing. |
+ticket-first | Begin niet zonder kaart op het bord. |
+meeting-notes | Write down the decision of a meeting on the same day. |
+incident-review | Na elke storing schrijven we op wat we leerden, zonder schuldige. | postmortem, blameless, evaluatie
+estimate-range | Give an estimate as a range, never as one number. |
+infra-code | Alle servers staan beschreven in code. |
+preview-env | Each pull request gets an environment of its own to look at. | proefomgeving, staging, demo
+ask-scope | Vraag het de eigenaar als een taak groter wordt dan gevraagd. |
+agent-no-delete | An agent never deletes a branch or a file that it did not make. |
+agent-report | Een agent meldt wat hij niet heeft getest. |
+
+# Other
+meeting-short | Een overleg duurt hooguit een half uur. |
+printer-paper | Bestel papier als er nog twee pakken liggen. |
+desk-plants | Water the plants on Monday. |
+visitor-badge | Bezoekers dragen een pas die iedereen kan zien. |
+coffee-beans | Whoever empties the coffee machine fills it again. |
+invoice-number | Factuurnummers lopen door zonder gaten. |
+vat-line | Show the tax on a line of its own. |
+support-reply | Beantwoord een vraag van een klant binnen vier uur. |
+mail-plain | Every mail also has a version in plain text. |
+sms-length | Een sms past in 160 tekens. |
+map-tiles | Load the map only when it scrolls into view. |
+search-empty | Toon bij nul resultaten drie andere zoektermen. |
+image-alt | Every image has a description for who cannot see it. |
+pdf-font | Neem het lettertype op in een pdf. |
+holiday-list | Feestdagen komen uit een tabel, niet uit code. |
+barcode-check | Check the last digit of a barcode while it is typed. |
+
+# Questions
+? immutable velden | final-fields
+? mag een methode null teruggeven | null-return
+? how do we name variables, are abbreviations allowed | no-abbreviations
+? exception negeren in catch | no-empty-catch
+? geimporteerde klassen sorteren | import-order
+? memory in C++ | cpp-smart-pointers
+? where does the current time come from | time-injected
+? gegenereerde code in git | generated-ignored
+? may a test sleep before it checks | no-sleep
+? onbetrouwbare testen | flaky-same-day
+? productiegegevens in een test kopiëren | test-data-made-up
+? update the documentation with a change | docs-with-change
+? architectuurbesluiten vastleggen | adr-needed
+? wachtwoorden in de repository | secrets-repo
+? user input validation | input-validated
+? how fast must a vulnerable library be updated | dependency-alerts
+? knoppen in een formulier | button-verb
+? kleurenblinde gebruikers | no-colour-only
+? delete confirmation | confirm-delete
+? tijdzones opslaan | utc-stored
+? bedragen afronden | money-decimal
+? utf8 | utf8-everywhere
+? hoe lang bewaren we persoonsgegevens | retention
+? retries of a failed call | retry-limited
+? same request sent twice | idempotent
+? deploying on a friday | friday-release
+? how large may a pull request be | small-pr
+? nieuwe libraries toevoegen | dependencies-few
+? nodes | node-version
+? backups terugzetten | backup-restore

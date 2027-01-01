@@ -126,6 +126,7 @@ final class Words {
             case PATHS -> "the paths";
             case KINDS -> "the kinds";
             case LINKS -> "the source and the links to other rules together";
+            case SEARCH_WORDS -> "the search words";
             case PROJECT_NAME, IDENTITY_NAME -> "the name";
             case WORK -> "the work";
             case PLACE -> "the place";

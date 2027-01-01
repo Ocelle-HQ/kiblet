@@ -2,6 +2,7 @@
 package dev.ocelle.kiblet.store.sqlite;
 
 import static dev.ocelle.kiblet.store.sqlite.HistoryGuardTest.ACTS;
+import static dev.ocelle.kiblet.store.sqlite.HistoryGuardTest.ACTS_OF_TODAY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,9 +30,9 @@ class ProposalsCrashTest {
             var statements = new Statements();
             var store = CrashChild.open(Path.of(arguments[0]), statements);
             var confirmed = Integer.parseInt(arguments[1]);
-            HistoryGuardTest.addAll(store, ACTS.subList(0, confirmed));
+            HistoryGuardTest.addAll(store, ACTS_OF_TODAY.subList(0, confirmed));
             CrashChild.haltAt(statements, arguments[2], Integer.parseInt(arguments[3]));
-            HistoryGuardTest.addAll(store, List.of(ACTS.get(confirmed)));
+            HistoryGuardTest.addAll(store, List.of(ACTS_OF_TODAY.get(confirmed)));
         }
     }
 
@@ -44,9 +45,10 @@ class ProposalsCrashTest {
         }
     }
 
-    /** The place in ACTS. The last yes ends a version that waits, and so does the withdrawal. */
+    /** The place in ACTS_OF_TODAY. The last yes ends a version that waits, and so does the withdrawal. */
     private static int last(Class<? extends Act> kind) {
-        return IntStream.range(0, ACTS.size()).filter(index -> kind.isInstance(ACTS.get(index))).max().orElseThrow();
+        return IntStream.range(0, ACTS_OF_TODAY.size()).filter(index -> kind.isInstance(ACTS_OF_TODAY.get(index)))
+                .max().orElseThrow();
     }
 
     private void assertOldOrNew(int act) throws Exception {
@@ -54,10 +56,10 @@ class ProposalsCrashTest {
         var statements = new Statements();
         var after = folder.resolve("after.db");
         try (var store = CrashChild.open(after, statements)) {
-            HistoryGuardTest.addAll(store, ACTS.subList(0, act));
+            HistoryGuardTest.addAll(store, ACTS_OF_TODAY.subList(0, act));
             java.nio.file.Files.copy(after, folder.resolve("before.db"));
             statements.restart();
-            HistoryGuardTest.addAll(store, List.of(ACTS.get(act)));
+            HistoryGuardTest.addAll(store, List.of(ACTS_OF_TODAY.get(act)));
         }
         var all = statements.seen();
         var kills = CrashTest.killsInThePullRequestRun(all);
@@ -77,24 +79,31 @@ class ProposalsCrashTest {
                 var isStored = kill.equals(new Kill("after", all.size()));
                 assertEquals(isStored ? rowsAfter : rowsBefore, BackupTest.everyRow(database));
                 ProposalsTest.assertFits(database);
+                // issue 28, criterion 8: the rule and its entry are both there or both not.
+                SearchIndexTest.assertAsMadeAgain(database);
                 if (!isStored) {
                     try (var store = SqliteStore.open(database)) {
-                        HistoryGuardTest.addAll(store, List.of(ACTS.get(act)));
+                        HistoryGuardTest.addAll(store, List.of(ACTS_OF_TODAY.get(act)));
                     }
                     assertEquals(rowsAfter, BackupTest.everyRow(database), "done again");
                 }
             } catch (Exception | AssertionError e) {
-                throw new AssertionError(ACTS.get(act) + ", killed " + kill, e);
+                throw new AssertionError(ACTS_OF_TODAY.get(act) + ", killed " + kill, e);
             }
         });
     }
 
+    /** Upgrades to the layout with these tables, and no further. {@link SearchIndexCrashTest} has the next one. */
+    private static void upgrade(Path database, Statements statements) throws Exception {
+        Database.open(database, new Files(), LayoutTest.withoutSearch(), statements).close();
+    }
+
     /** Opens the database as a server does and halts at the given statement. */
     static final class Upgrade {
-        public static void main(String[] arguments) {
+        public static void main(String[] arguments) throws Exception {
             var statements = new Statements();
             CrashChild.haltAt(statements, arguments[1], Integer.parseInt(arguments[2]));
-            CrashChild.open(Path.of(arguments[0]), statements);
+            upgrade(Path.of(arguments[0]), statements);
         }
     }
 
@@ -130,10 +139,11 @@ class ProposalsCrashTest {
     /** Each kill leaves the rows {@code before}, but the one after the last commit those of the whole upgrade. */
     private void assertUpgraded(Path older, List<Kill> kills, List<String> before) throws Exception {
         var upgraded = java.nio.file.Files.copy(older, temp.resolve("upgraded.db"));
-        SqliteStore.open(upgraded).close();
-        ProposalsTest.assertFits(upgraded);
+        upgrade(upgraded, new Statements());
         var after = BackupTest.everyRow(upgraded);
         var layout = LayoutTest.layoutOf(upgraded);
+        // Last: it opens the store of today, which upgrades further.
+        ProposalsTest.assertFits(upgraded);
         var last = new Kill("after", statementsOfTheUpgrade(older).lastIndexOf("COMMIT") + 1);
         ChildProcess.forEach(kills.size(), index -> {
             var kill = kills.get(index - 1);
@@ -144,7 +154,7 @@ class ProposalsCrashTest {
 
                 assertEquals(Statements.HALTED, child.exitCode(), child.output());
                 assertEquals(kill.equals(last) ? after : before, BackupTest.everyRow(database));
-                SqliteStore.open(database).close();
+                upgrade(database, new Statements());
                 assertEquals(after, BackupTest.everyRow(database), "after the next start");
                 assertEquals(layout, LayoutTest.layoutOf(database), "after the next start");
             } catch (Exception | AssertionError e) {
@@ -157,7 +167,7 @@ class ProposalsCrashTest {
         var counted = java.nio.file.Files.copy(older, temp.resolve("counted.db"),
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         var statements = new Statements();
-        CrashChild.open(counted, statements).close();
+        upgrade(counted, statements);
         return statements.seen();
     }
 }

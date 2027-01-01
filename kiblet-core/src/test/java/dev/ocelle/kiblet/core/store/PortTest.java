@@ -25,6 +25,7 @@ import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.Signed;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
+import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.Failure;
@@ -73,15 +74,30 @@ class PortTest {
     void listsAndSetsAreCopied() {
         var replaced = new HashSet<VersionId>();
         var versions = new ArrayList<VisibleVersion>();
+        var searchWords = new ArrayList<>(List.of("one"));
         var approved = new Act.Approved(ONE, replaced, replaced);
+        var proposed = new Act.Proposed(RULE, ONE, 1, CONTENT, Optional.empty(), searchWords);
+        var version = new Version(ONE, 1, CONTENT, PERSON, Instant.EPOCH, Optional.empty(), WAITING, Optional.empty(),
+                Optional.empty(), searchWords);
         var rule = new VisibleRule(RULE, versions, false, false, false, Optional.empty());
 
         replaced.add(TWO);
+        searchWords.add("two");
         versions.add(new VisibleVersion(ONE, 1, CONTENT, WAITING, true, false));
 
         assertEquals(Set.of(), approved.replaced());
         assertEquals(Set.of(), approved.outdated());
         assertEquals(List.of(), rule.versions());
+        assertEquals(List.of("one"), proposed.searchWords());
+        assertEquals(List.of("one"), version.searchWords());
+    }
+
+    /** issue 28: a store that was written before there were search words says nothing of them. */
+    @Test
+    void withoutSearchWordsThereAreNone() {
+        assertEquals(List.of(), proposed(ONE, Optional.empty()).searchWords());
+        assertEquals(List.of(), new Version(ONE, 1, CONTENT, PERSON, Instant.EPOCH, Optional.empty(), WAITING,
+                Optional.empty(), Optional.empty()).searchWords());
     }
 
     @Test
@@ -98,6 +114,8 @@ class PortTest {
                 () -> new Act.Proposed(RULE, null, 1, CONTENT, Optional.empty()),
                 () -> new Act.Proposed(RULE, ONE, 1, null, Optional.empty()),
                 () -> new Act.Proposed(RULE, ONE, 1, CONTENT, null),
+                () -> new Act.Proposed(RULE, ONE, 1, CONTENT, Optional.empty(), null),
+                () -> new Version(ONE, 1, CONTENT, PERSON, at, none, WAITING, Optional.empty(), Optional.empty(), null),
                 () -> new Act.Approved(null, Set.of(), Set.of()), () -> new Act.Approved(ONE, null, Set.of()),
                 () -> new Act.Approved(ONE, Set.of(), null), () -> new Act.Rejected(null),
                 () -> new Act.Withdrawn(null, Optional.empty()), () -> new Act.Withdrawn(ONE, null),

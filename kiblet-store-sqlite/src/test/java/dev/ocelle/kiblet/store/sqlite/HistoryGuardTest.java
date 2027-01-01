@@ -28,6 +28,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -64,6 +65,14 @@ class HistoryGuardTest {
             // It stays waiting, so that waiting_version has a row.
             proposed(3, 6, 1));
 
+    /** With an act that has what no older layout can hold. */
+    static final List<Act> ACTS_OF_TODAY = Stream.concat(ACTS.stream(), Stream.of(new Act.Proposed(rule(4),
+            version(7), 1, content(), Optional.empty(), List.of("kaas", "cheese")))).toList();
+
+    /** The index of the words and what FTS5 keeps it in. It is a copy that can be made again, not history. */
+    private static final List<String> INDEX =
+            List.of("search", "search_config", "search_data", "search_docsize", "search_idx");
+
     @TempDir
     Path temp;
 
@@ -76,9 +85,12 @@ class HistoryGuardTest {
     }
 
     static Act.Proposed proposed(int rule, int version, int number, Link... links) {
-        return new Act.Proposed(rule(rule), version(version), number, new Content("text", "because", Priority.P2,
-                new Reach.AllProjects(), Set.of(new WorkKind("java")), Set.of("src/*.java"), List.of(links)),
-                Optional.empty());
+        return new Act.Proposed(rule(rule), version(version), number, content(links), Optional.empty());
+    }
+
+    private static Content content(Link... links) {
+        return new Content("text", "because", Priority.P2, new Reach.AllProjects(), Set.of(new WorkKind("java")),
+                Set.of("src/*.java"), List.of(links));
     }
 
     private static Project project(String name) {
@@ -98,19 +110,51 @@ class HistoryGuardTest {
                 ACTS.stream().map(Act::getClass).collect(Collectors.toSet()), "a kind of act is missing");
         var database = temp.resolve("kiblet.db");
         try (var store = SqliteStore.open(database)) {
-            addAll(store, ACTS);
+            addAll(store, ACTS_OF_TODAY);
             SourceRecordsTest.CHANGES.forEach(change -> change.accept(store));
             ExceptionRecordsTest.CHANGES.forEach(change -> change.accept(store));
         }
 
         try (var foreign = LayoutTest.foreign(database)) {
-            var tables = LayoutTest.column(foreign, "SELECT name FROM sqlite_schema WHERE type = 'table'");
+            var tables = tablesOfHistory(foreign);
             assertFalse(tables.isEmpty());
             var before = contents(foreign, tables);
             for (var table : tables) {
                 assertGuarded(foreign, table);
             }
             assertEquals(before, contents(foreign, tables));
+        }
+    }
+
+    /** All tables but those of the index, which must be what they are named here for. */
+    private static List<String> tablesOfHistory(Connection foreign) throws SQLException {
+        var tables = new ArrayList<>(strings(foreign, "SELECT name FROM sqlite_schema WHERE type = 'table'"));
+        assertEquals(List.of("search virtual", "search_config shadow", "search_data shadow", "search_docsize shadow",
+                "search_idx shadow"), strings(foreign, "SELECT name || ' ' || type FROM pragma_table_list"
+                + " WHERE schema = 'main' AND name IN ('" + String.join("', '", INDEX) + "') ORDER BY name"),
+                "a table under a name of the index is not of the index");
+        tables.removeAll(INDEX);
+        return tables;
+    }
+
+    /** issue 28, criterion 10: the exception is for the index, not for its names. */
+    @Test
+    void aNormalTableUnderANameOfTheIndexIsNoticed() throws Exception {
+        for (var name : INDEX) {
+            var database = temp.resolve(name + ".db");
+            SqliteStore.open(database).close();
+            try (var foreign = LayoutTest.foreign(database)) {
+                LayoutTest.execute(foreign, "DROP TABLE search");
+                LayoutTest.execute(foreign, "CREATE TABLE " + name + " (word TEXT)");
+                var failure = assertThrows(AssertionError.class, () -> tablesOfHistory(foreign));
+                assertTrue(failure.getMessage().contains("is not of the index"), failure::getMessage);
+            }
+        }
+        var database = temp.resolve("another.db");
+        SqliteStore.open(database).close();
+        try (var foreign = LayoutTest.foreign(database)) {
+            LayoutTest.execute(foreign, "CREATE TABLE search_other (word TEXT)");
+            assertTrue(tablesOfHistory(foreign).contains("search_other"), "a name that only looks like the index");
         }
     }
 

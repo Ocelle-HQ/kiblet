@@ -61,9 +61,15 @@ class LayoutTest {
         return new Layout(realFiles().subList(0, 3), file -> resource("layout/" + file));
     }
 
+    /** The layout before the index of the words. */
+    static Layout withoutSearch() {
+        return new Layout(realFiles().subList(0, 4), file -> resource("layout/" + file));
+    }
+
     /**
      * Makes a database of an older layout with these changes in it. The store of today cannot write into one, so it
-     * writes into a database of its own, and the rows of the tables that the older layout has are copied.
+     * writes into a database of its own, and the rows of the tables that the older layout has are copied, except where
+     * a trigger has already made them from the others.
      */
     static void fillOlder(Path database, Layout older, Consumer<SqliteStore> changes) throws IOException, SQLException {
         var today = database.resolveSibling(database.getFileName() + "-today");
@@ -74,7 +80,9 @@ class LayoutTest {
         try (var foreign = foreign(database)) {
             execute(foreign, "ATTACH '" + today + "' AS today");
             for (var table : column(foreign, "SELECT name FROM main.sqlite_schema WHERE type = 'table'")) {
-                execute(foreign, "INSERT INTO main." + table + " SELECT * FROM today." + table);
+                if (column(foreign, "SELECT 1 FROM main." + table + " LIMIT 1").isEmpty()) {
+                    execute(foreign, "INSERT INTO main." + table + " SELECT * FROM today." + table);
+                }
             }
         }
     }

@@ -31,7 +31,8 @@ import java.util.stream.Stream;
 record VersionBody(UUID id, UUID rule, int number, String state, String text, String reason, String priority,
         boolean allProjects, InProject project, boolean appliesToPublicProject, List<String> kinds,
         List<String> paths, String source, List<LinkBody> links, Proposer proposedBy, Instant proposedAt,
-        Answered answer, Allowed publicApproval, List<String> hiddenCharacters) {
+        Answered answer, Allowed publicApproval, List<String> hiddenCharacters,
+        List<String> searchWords, boolean searchWordsHiddenCharacters) {
 
     record InProject(String id, String name, @JsonProperty("public") boolean isPublic) {}
 
@@ -81,7 +82,8 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
                         .map(answer -> new Answered(answer.yes(), answer.by().name(), answer.at())).orElse(null),
                 version.publicPermission()
                         .map(allowed -> new Allowed(allowed.by().name(), allowed.at())).orElse(null),
-                names(HiddenCharacters.in(content)));
+                names(HiddenCharacters.in(content)), version.searchWords(),
+                version.searchWords().stream().anyMatch(HiddenCharacters::in));
     }
 
     /**
@@ -153,7 +155,8 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
 
     /** The texts that can be long. */
     static long characters(Look.Named named) {
-        return characters(named.version().content());
+        return characters(named.version().content())
+                + named.version().searchWords().stream().mapToLong(String::length).sum();
     }
 
     static long characters(Content content) {
