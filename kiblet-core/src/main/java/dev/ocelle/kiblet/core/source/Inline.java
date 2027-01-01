@@ -49,9 +49,10 @@ final class Inline {
     private final boolean marksGo;
     /** What stands between marks of strike-through. */
     final BitSet struck = new BitSet();
-    /** Whether a "~" or "~~" is open, and how many tags for strike-through are. Only tags reach into the next block. */
+    /** Whether a "~" or "~~" is open. */
     private boolean isStriking;
-    private int openStrikes;
+    /** How many tags for strike-through are open, by name. Only they reach into the next block. */
+    private final Map<String, Integer> openStrikes;
     final ArrayList<Span> links = new ArrayList<>();
     /** Where the "[" stand that are not closed yet, and the last "[" at all. */
     private final Deque<Integer> brackets = new ArrayDeque<>();
@@ -63,22 +64,24 @@ final class Inline {
     private int shown;
 
     Inline(String source, Map<String, String> definitions) {
-        this(source, definitions, false, 0);
+        this(source, definitions, false, Map.of());
     }
 
     /**
      * Also without strike-through, the backticks of code and the usual tags for the look of words, and with the
      * characters that names and numbers such as {@code &amp;} stand for.
      *
-     * @param openStrikes how many tags for strike-through are open at the start
+     * @param openStrikes how many tags for strike-through are open at the start, by name
      */
-    static Inline withoutMarks(String source, Map<String, String> definitions, int openStrikes) {
+    static Inline withoutMarks(String source, Map<String, String> definitions,
+            Map<String, Integer> openStrikes) {
         return new Inline(source, definitions, true, openStrikes);
     }
 
-    private Inline(String source, Map<String, String> definitions, boolean marksGo, int openStrikes) {
+    private Inline(String source, Map<String, String> definitions, boolean marksGo,
+            Map<String, Integer> openStrikes) {
         this.source = source;
-        this.openStrikes = openStrikes;
+        this.openStrikes = new HashMap<>(openStrikes);
         this.marksGo = marksGo;
         this.definitions = definitions;
         dropped = new boolean[source.length()];
@@ -93,13 +96,13 @@ final class Inline {
         int i = 0;
         while (i < source.length()) {
             int next = step(i);
-            struck.set(i, next, isStriking || this.openStrikes > 0);
+            struck.set(i, next, isStriking || !this.openStrikes.isEmpty());
             i = next;
         }
     }
 
-    /** How many tags for strike-through are open at the end. */
-    int openStrikes() {
+    /** How many tags for strike-through are open at the end, by name. */
+    Map<String, Integer> openStrikes() {
         return openStrikes;
     }
 
@@ -234,7 +237,9 @@ final class Inline {
         }
         drop(parts ? i + 1 : i, end + 1);
         if (STRIKING.contains(name)) {
-            openStrikes = Math.max(0, openStrikes + (from == i + 1 ? 1 : -1));
+            // A closing tag closes only a tag of its own name.
+            openStrikes.merge(name, from == i + 1 ? 1 : -1, Integer::sum);
+            openStrikes.values().removeIf(open -> open <= 0);
         }
         if (parts) {
             shownAs[i] = ' ';

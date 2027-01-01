@@ -539,6 +539,20 @@ class AskAgainTest {
         }
     }
 
+    /** A closing tag with another name closes nothing, also not in another block. */
+    @ParameterizedTest
+    @ValueSource(strings = {"We may <del></s>not</del> paint zebras.", "We may <s></del>not</s> paint zebras.",
+            "We may <strike></s></del>not</strike> paint zebras.", "We walk. <del>\n\n</s>We paint zebras.\n\n</del>"})
+    void aYesToATextIsNoYesToWordsInTagsThatAnotherTagDoesNotClose(String struck) {
+        var plain = struck.replaceAll("</?\\w+>", "");
+        refuse(struck);
+        clear(plain).assertAsksAgain("whole");
+        yes();
+        assertNoQuestion();
+
+        clear(struck).assertAsksAgain("whole");
+    }
+
     /** The same if a sentence more was refused, and beside a decision that has the sentence too and counts. */
     @Test
     void aYesToStruckOutWordsIsNoYesToAPartOfTheTextWithoutTheMarks() {

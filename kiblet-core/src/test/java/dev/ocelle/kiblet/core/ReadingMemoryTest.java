@@ -25,8 +25,11 @@ class ReadingMemoryTest {
     private static final int RECORDS = 50;
     private static final int POINTS = 7;
     private static final int SENTENCES = 20;
-    /** Bytes for each character of the files: 3.8 are needed, and a second copy of all sentences takes 2.5 more. */
-    private static final double MOST = 4.5;
+    /**
+     * Bytes for each character of the files, with the collector G1: 3.8 are needed, up to 4.4 were seen on a busy
+     * computer, and a second copy of all sentences takes at least 2 more.
+     */
+    private static final double MOST = 5.0;
 
     private final MemoryStore store = new MemoryStore();
     private final SourceFixture source = new SourceFixture(store);

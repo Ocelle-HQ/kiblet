@@ -51,3 +51,7 @@ The measurement before this was again no proof: its sentences were long, and it 
 `main` with the word search (#40) is merged in. The only conflict was between two helpers in `SqliteStore`.
 
 **Independent review of this repair and the merge** (reviewer-renata, opus): PASS, nothing new in the code. In 600,000 generated texts the smaller read gives the same words as the full one before, except where the repair was meant to change them. 18,000 histories against a check written from the specification: nothing unsafe. 5,000 histories without a no are the same as on `main`.
+
+## Final review
+
+Nothing wrong in the repairs; nine planted faults were all noticed. One older hole was left: a closing strike-through tag closed an open one with another name, so that a yes to the plain text also counted for the text with struck-out words. Open tags are now counted by name, with a test that failed before. Marks that do not belong together at all are in the guide as a way that stays open. The limit of `ReadingMemoryTest` is 5.0, because a busy computer gave 4.4; the version with the fault gives 6.3 and 6.5.

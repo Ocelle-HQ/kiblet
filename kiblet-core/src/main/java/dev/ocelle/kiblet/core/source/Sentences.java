@@ -77,13 +77,13 @@ final class Sentences {
      */
     static List<Said> said(Markdown markdown, List<Markdown.Block> part, Map<Markdown.Block, Integer> points) {
         var said = new ArrayList<Said>();
-        int strikes = strikesBefore(markdown, part);
+        var strikes = strikesBefore(markdown, part);
         for (var block : part) {
             var point = point(points.get(block));
             if (block.kind == Markdown.Kind.CODE) {
                 for (var line : code(block.text.toString())) {
                     var struck = new BitSet();
-                    struck.set(0, line.length(), strikes > 0);
+                    struck.set(0, line.length(), !strikes.isEmpty());
                     said.add(new Said(point, note(struck) + CODE + line));
                 }
             } else if (block.kind != Markdown.Kind.BREAK) {
@@ -96,9 +96,9 @@ final class Sentences {
         return said;
     }
 
-    /** How many tags for strike-through are open where the part starts. */
-    private static int strikesBefore(Markdown markdown, List<Markdown.Block> part) {
-        int strikes = 0;
+    /** How many tags for strike-through are open where the part starts, by name. */
+    private static Map<String, Integer> strikesBefore(Markdown markdown, List<Markdown.Block> part) {
+        var strikes = Map.<String, Integer>of();
         var before = part.isEmpty() ? part : markdown.blocks.subList(0, markdown.blocks.indexOf(part.getFirst()));
         for (var block : before) {
             if (block.kind != Markdown.Kind.CODE && block.text.indexOf("<") >= 0) {
