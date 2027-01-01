@@ -44,7 +44,9 @@ import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.map.Choice;
 import dev.ocelle.kiblet.core.map.Item;
+import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
@@ -353,7 +355,9 @@ public abstract class StoreContract {
         write(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false))));
         write(byOwner(2, proposed(1, 11, 1, content("one", IN_APPLE))));
         Function<OwnerView, List<Object>> everything =
-                view -> List.of(view.projects(), view.rules(), view.history(), view.find("one"));
+                view -> List.of(view.projects(), view.rules(), view.history(), view.find("one"),
+                view.map(List.of()).position(),
+                view.map(List.of()).groups(Choice.EVERYTHING, MapView.By.REACH, Optional.empty(), 10));
         var before = store.ask(new Owner(ALICE), everything);
 
         var other = store.ask(new Owner(ALICE), view -> {

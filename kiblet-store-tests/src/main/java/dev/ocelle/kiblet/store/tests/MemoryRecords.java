@@ -39,13 +39,23 @@ final class MemoryRecords {
     sealed interface Kept {}
 
     /** An entry; with an answer if the owner's answer made it. */
-    record Entered(SourceKey source, Instant at, Noticed entry, Optional<Answer> answer) implements Kept {}
+    record Entered(SourceKey source, Instant at, Noticed entry, Optional<Answer> answer) implements Kept {
+
+        Past past() {
+            return new Past(source, entry, answer.map(Answer::yes));
+        }
+    }
 
     record Stated(SourceKey source, SourceState state) implements Kept {}
 
     record Marked(EntryId report, Mark mark) implements Kept {}
 
     private MemoryRecords() {}
+
+    /** The entries about records, in the order added. */
+    static Stream<Entered> entered(List<Kept> kept) {
+        return kept.stream().filter(Entered.class::isInstance).map(Entered.class::cast);
+    }
 
     static List<KnownSource> sources(List<Kept> kept) {
         var keys = new LinkedHashSet<SourceKey>();
@@ -125,7 +135,7 @@ final class MemoryRecords {
     /** Strict, so that a test of the core finds an item that no entry made. */
     static void checkItems(List<Kept> kept, Act act) {
         if (act instanceof Act.Proposed proposed && !proposed.madeFrom().isEmpty()) {
-            var known = kept.stream().filter(Entered.class::isInstance).map(Entered.class::cast)
+            var known = entered(kept)
                     .map(entered -> new Item(ItemKind.RECORD,
                             ItemId.ofRecord(entered.source(), entered.entry().number())))
                     .collect(Collectors.toSet());
@@ -164,14 +174,12 @@ final class MemoryRecords {
     static Stream<Past> past(List<Kept> kept, SourceKey reader, int number, Predicate<SourceKey> which) {
         return siblings(kept, reader, which).stream()
                 .filter(entered -> entered.entry().number() == number)
-                .map(entered -> new Past(entered.source(), entered.entry(), entered.answer().map(Answer::yes)));
+                .map(Entered::past);
     }
 
     /** The entries of the sources with the same project setting as the reader that {@code which} accepts. */
     private static List<Entered> siblings(List<Kept> kept, SourceKey reader, Predicate<SourceKey> which) {
-        return kept.stream()
-                .filter(Entered.class::isInstance)
-                .map(Entered.class::cast)
+        return entered(kept)
                 .filter(entered -> entered.source().project().equals(reader.project()) && which.test(entered.source()))
                 .toList();
     }

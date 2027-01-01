@@ -51,6 +51,15 @@ class BrokenStoresTest {
         }
     }
 
+    /** Gradle leaves this class out; see build.gradle. */
+    static class AgainstABrokenMapStore extends MapContract {
+
+        @Override
+        protected Supplier<Store> newPlace() {
+            return mistake.get();
+        }
+    }
+
     @Test
     void noticesAStoreThatForgetsTheHistory() {
         assertFailures(BrokenStores::forgetsTheHistory, Map.ofEntries(
@@ -1268,6 +1277,78 @@ class BrokenStoresTest {
         assertExceptionFailures(BrokenStores::asksAnewForTheExceptionsOfTheOwner, Map.ofEntries(
                 Map.entry("everythingOneQuestionOfTheOwnerReadsIsFromOneMoment",
                         "one question of the owner read exceptions() from two moments")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsRejectedLinks() {
+        assertMapFailures(BrokenStores::countsRejectedLinks, Map.ofEntries(
+                Map.entry("aVersionThatWasRejectedLeadsToNoItemAlsoIfItsRuleIsInForce",
+                        "expected: <[1]> but was: <[2, 1]>"),
+                Map.entry("anOutdatedVersionGoesAsTheNextOneThatIsNot",
+                        "after a no")));
+    }
+
+    @Test
+    void noticesAStoreThatForgetsTheLinksOfReplacedVersions() {
+        assertMapFailures(BrokenStores::forgetsTheLinksOfReplacedVersions, Map.ofEntries(
+                Map.entry("whatAReplacedVersionCameFromStaysWithTheRule",
+                        "expected: <[2, 1]> but was: <[2]>")));
+    }
+
+    @Test
+    void noticesAStoreThatKeepsTheLinkOfAnOutdatedVersion() {
+        assertMapFailures(BrokenStores::keepsTheLinkOfAnOutdatedVersion, Map.ofEntries(
+                Map.entry("anOutdatedVersionGoesAsTheNextOneThatIsNot",
+                        "after a no")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsAClashTwice() {
+        assertMapFailures(BrokenStores::countsAClashTwice, Map.ofEntries(
+                Map.entry("twoRulesThatContradictEachOtherAreOneClash",
+                        "but was: <total: 2 1 2 0")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsAClashWithARuleThatEnded() {
+        assertMapFailures(BrokenStores::countsAClashWithARuleThatEnded, Map.ofEntries(
+                Map.entry("aRuleThatEndedClashesWithNothing",
+                        "but was: <[1: 0 0 THIS]>")));
+    }
+
+    @Test
+    void noticesAStoreThatLosesARecordUnderItsNewName() {
+        assertMapFailures(BrokenStores::losesARecordUnderItsNewName, Map.ofEntries(
+                Map.entry("aRecordIsTheSameUnderTheNewNameOfItsSource",
+                        "but was: <[total: 0 1 0 1, held 0 0")));
+    }
+
+    @Test
+    void noticesAStoreThatDropsAConnectionAtTheCut() {
+        assertMapFailures(BrokenStores::dropsAConnectionAtTheCut, Map.ofEntries(
+                Map.entry("connectionsComeInPartsAndNoneIsLostAtTheCut",
+                        "in parts of 1")));
+    }
+
+    @Test
+    void noticesAStoreThatBeginsALaterPartOneTooLate() {
+        assertMapFailures(BrokenStores::beginsALaterPartOneTooLate, Map.ofEntries(
+                Map.entry("aPartGoesOnWhereTheLastOneEndedWhateverHappenedBetween",
+                        "but was: <[1: 0 0]>"),
+                Map.entry("theRulesOfAChoiceComeNewestFirstAndInParts",
+                        "in parts of 1")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesMoreRulesThanWereAsked() {
+        assertMapFailures(BrokenStores::givesMoreRulesThanWereAsked, Map.ofEntries(
+                Map.entry("theRulesOfAChoiceComeNewestFirstAndInParts",
+                        "a part of 4 entries where at most 1 were asked")));
+    }
+
+    /** For a store that is wrong only in the overview of the owner. */
+    private static void assertMapFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
+        assertFailures(AgainstABrokenMapStore.class, store, expected);
     }
 
     private static void assertExceptionFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {

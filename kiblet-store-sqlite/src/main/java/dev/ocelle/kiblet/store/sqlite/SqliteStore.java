@@ -24,6 +24,7 @@ import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.map.Item;
+import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
@@ -420,6 +421,16 @@ public final class SqliteStore implements Store {
         @Override
         public List<RuleId> find(String question) {
             return SearchIndex.find(transaction, Question.of(question));
+        }
+
+        @Override
+        public Optional<Noticed> newest(SourceKey source, int number) {
+            return SourceRecords.newest(transaction, source, number);
+        }
+
+        @Override
+        public MapView map(List<SourceKey> configured) {
+            return new SqliteMap(transaction, configured);
         }
 
         @Override
@@ -835,7 +846,7 @@ public final class SqliteStore implements Store {
         }
     }
 
-    private static PreparedStatement prepare(Connection on, String sql, Object... values) throws SQLException {
+    static PreparedStatement prepare(Connection on, String sql, Object... values) throws SQLException {
         var statement = on.prepareStatement(sql);
         try {
             set(statement, values);

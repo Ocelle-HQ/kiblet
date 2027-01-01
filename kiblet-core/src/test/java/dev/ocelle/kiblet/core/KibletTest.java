@@ -13,10 +13,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.ocelle.kiblet.core.Reason.Field;
+import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
 import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
@@ -160,6 +162,16 @@ class KibletTest {
             @Override
             public List<KnownSource> sources() {
                 return List.of();
+            }
+
+            @Override
+            public Optional<Noticed> newest(SourceKey source, int number) {
+                return Optional.empty();
+            }
+
+            @Override
+            public MapView map(List<SourceKey> configured) {
+                return null;
             }
 
             @Override

@@ -19,6 +19,7 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.search.Ranking;
 import dev.ocelle.kiblet.core.search.Standing;
@@ -444,6 +445,19 @@ public final class MemoryStore implements Store {
             return Ranking.all(Question.of(question), word -> having(word, entries), _ -> rules().stream()
                     .collect(Collectors.toMap(Rule::id, rule -> Standing.forOwner(
                             rule.versions().stream().map(Version::state).toList()))));
+        }
+
+        @Override
+        public Optional<Noticed> newest(SourceKey source, int number) {
+            return MemoryRecords.entered(data.records()).toList().reversed().stream()
+                    .filter(entered -> entered.source().equals(source) && entered.entry().number() == number)
+                    .map(MemoryRecords.Entered::entry).findFirst();
+        }
+
+        @Override
+        public MapView map(List<SourceKey> configured) {
+            return new MemoryMap(projects(), rules(), data.entries().size(),
+                    MemoryRecords.entered(data.records()).map(MemoryRecords.Entered::past).toList(), configured);
         }
 
         /** Each rule with the versions that are wanted; none without one. */

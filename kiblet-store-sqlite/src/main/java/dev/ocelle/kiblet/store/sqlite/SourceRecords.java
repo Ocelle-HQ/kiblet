@@ -253,6 +253,15 @@ final class SourceRecords {
         });
     }
 
+    static Optional<Noticed> newest(Transaction transaction, SourceKey source, int number) {
+        return transaction.run(on -> {
+            var seq = find(on, source);
+            return seq.isEmpty() ? Optional.empty() : read(on, "SELECT * FROM record_entry WHERE seq ="
+                    + " (SELECT max(seq) FROM record_entry WHERE source = ? AND number = ?)", SourceRecords::entry,
+                    seq.get(), number).stream().findFirst();
+        });
+    }
+
     /**
      * Reads only what may concern the asker, so that the time of a reply does not show what others have, and no text
      * or standings of a report that is held back.

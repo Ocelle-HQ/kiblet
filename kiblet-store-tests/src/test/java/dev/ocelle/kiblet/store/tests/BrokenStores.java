@@ -19,6 +19,12 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.map.Choice;
+import dev.ocelle.kiblet.core.map.GroupKey;
+import dev.ocelle.kiblet.core.map.Item;
+import dev.ocelle.kiblet.core.map.ItemId;
+import dev.ocelle.kiblet.core.map.MapView;
+import dev.ocelle.kiblet.core.map.Numbers;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.search.Standing;
 import dev.ocelle.kiblet.core.search.Words;
@@ -959,6 +965,150 @@ final class BrokenStores {
         }, OwnerWrapper::new);
     }
 
+    static Supplier<Store> countsRejectedLinks() {
+        return mapping(version -> version.state() == State.REJECTED
+                ? with(version, State.WITHDRAWN, version.madeFrom()) : version);
+    }
+
+    static Supplier<Store> forgetsTheLinksOfReplacedVersions() {
+        return mapping(version -> version.state() == State.REPLACED
+                ? with(version, State.REPLACED, List.of()) : version);
+    }
+
+    /** Whatever became of the version after it. */
+    static Supplier<Store> keepsTheLinkOfAnOutdatedVersion() {
+        return mapping(version -> version.state() == State.OUTDATED
+                ? with(version, State.WITHDRAWN, version.madeFrom()) : version);
+    }
+
+    private static Version with(Version version, State state, List<Item> madeFrom) {
+        return new Version(version.id(), version.number(), version.content(), version.proposer(), version.at(),
+                version.proposedFor(), state, version.answer(), version.publicPermission(), version.searchWords(),
+                madeFrom);
+    }
+
+    /** In the total, if both rules say it. */
+    static Supplier<Store> countsAClashTwice() {
+        return mapping((view, past, configured) -> new BrokenMap(view, past, configured) {
+            @Override
+            public Groups groups(Choice choice, By by, Optional<GroupKey> after, int most) {
+                var groups = super.groups(choice, by, after, most);
+                var said = rules(choice, Optional.empty(), 1_000).stream()
+                        .flatMap(rule -> clashesOf(rule.rule(), Optional.empty(), 1_000).stream())
+                        .filter(clash -> clash.saidBy() == SaidBy.BOTH).count();
+                var total = groups.total();
+                return new Groups(new Numbers(total.inForce(), total.waiting(), total.clashes() + (int) said / 2,
+                        total.itemsUsed(), total.held()), groups.part());
+            }
+        });
+    }
+
+    static Supplier<Store> countsAClashWithARuleThatEnded() {
+        return mapping((view, past, configured) -> new BrokenMap(view, past, configured) {
+            @Override
+            public List<Clash> clashesOf(RuleId rule, Optional<RuleId> after, int most) {
+                var ended = view.now(rule).stream().flatMap(now -> now.versions().stream())
+                        .filter(version -> Set.of(State.IN_FORCE, State.WAITING).contains(version.state()))
+                        .flatMap(version -> version.content().links().stream())
+                        .filter(Link.Contradicts.class::isInstance)
+                        .map(link -> rule(((Link.Contradicts) link).rule()).orElseThrow())
+                        .filter(other -> rules(Choice.EVERYTHING, Optional.empty(), 1_000).stream()
+                                .noneMatch(other::equals))
+                        .map(other -> new Clash(other, SaidBy.THIS));
+                return Stream.concat(super.clashesOf(rule, after, most).stream(), ended).toList();
+            }
+        });
+    }
+
+    /** What came under another name of a source in the settings. */
+    static Supplier<Store> losesARecordUnderItsNewName() {
+        return mapping((view, past, configured) -> new BrokenMap(view, past.stream()
+                .filter(entry -> configured.contains(entry.source()) || configured.stream()
+                        .noneMatch(source -> isSamePlace(source, entry.source()))).toList(), configured));
+    }
+
+    private static boolean isSamePlace(SourceKey one, SourceKey other) {
+        return ItemId.ofRecord(one, 1).equals(ItemId.ofRecord(other, 1));
+    }
+
+    static Supplier<Store> dropsAConnectionAtTheCut() {
+        return mapping((view, past, configured) -> new BrokenMap(view, past, configured) {
+            @Override
+            public List<Pair> connections(Choice choice, By by, Optional<PairKey> after, int most) {
+                return super.connections(choice, by, after, most + 1).stream().skip(after.isPresent() ? 1 : 0)
+                        .limit(most).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> beginsALaterPartOneTooLate() {
+        return mapping((view, past, configured) -> new BrokenMap(view, past, configured) {
+            @Override
+            public List<RuleCounts> rules(Choice choice, Optional<RuleId> after, int most) {
+                return super.rules(choice, after, most + 1).stream().skip(after.isPresent() ? 1 : 0)
+                        .limit(most).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> givesMoreRulesThanWereAsked() {
+        return mapping((view, past, configured) -> new BrokenMap(view, past, configured) {
+            @Override
+            public List<RuleCounts> rules(Choice choice, Optional<RuleId> after, int most) {
+                return super.rules(choice, after, 1_000);
+            }
+        });
+    }
+
+    /** The overview of the memory store, from what the owner sees. */
+    private static class BrokenMap extends MemoryMap {
+
+        BrokenMap(OwnerView view, List<Past> past, List<SourceKey> configured) {
+            this(view, view.rules(), past, configured);
+        }
+
+        BrokenMap(OwnerView view, List<Rule> rules, List<Past> past, List<SourceKey> configured) {
+            super(view.projects(), rules, view.history().size(), past, configured);
+        }
+    }
+
+    private interface MapMistake {
+        MapView of(OwnerView view, List<Past> past, List<SourceKey> configured);
+    }
+
+    /** {@code mistake} changes what the overview takes a version for. */
+    private static Supplier<Store> mapping(UnaryOperator<Version> mistake) {
+        return mapping((view, past, configured) -> new BrokenMap(view, view.rules().stream().map(rule ->
+                new Rule(rule.id(), rule.versions().stream().map(mistake).toList())).toList(), past, configured));
+    }
+
+    private static Supplier<Store> mapping(MapMistake mistake) {
+        var past = new ArrayList<Past>();
+        return wrapped(store -> new Wrapper(store) {
+            @Override
+            public <T> T ask(Owner asker, Function<OwnerView, T> question) {
+                return store.ask(asker, view -> question.apply(new OwnerWrapper(view) {
+                    @Override
+                    public MapView map(List<SourceKey> configured) {
+                        return mistake.of(view, past, configured);
+                    }
+                }));
+            }
+
+            /** The view of the owner does not give every entry, so they are noted here. */
+            @Override
+            public <T> T change(SourceKey reader, Function<SourceChanges, T> change) {
+                return store.change(reader, changes -> change.apply(new SourceWrapper(changes) {
+                    @Override
+                    public void noticed(Instant at, Noticed entry) {
+                        super.noticed(at, entry);
+                        past.add(new Past(reader, entry, Optional.empty()));
+                    }
+                }));
+            }
+        });
+    }
+
     private static Supplier<Store> wrapped(UnaryOperator<Store> mistake) {
         var place = new MemoryStore.Place();
         return () -> mistake.apply(new MemoryStore(place));
@@ -1438,6 +1588,16 @@ final class BrokenStores {
         }
 
         @Override
+        public Optional<Noticed> newest(SourceKey source, int number) {
+            return view.newest(source, number);
+        }
+
+        @Override
+        public MapView map(List<SourceKey> configured) {
+            return view.map(configured);
+        }
+
+        @Override
         public List<Entry> history() {
             return view.history();
         }
@@ -1761,6 +1921,16 @@ final class BrokenStores {
                     }
 
                     @Override
+                    public Optional<Noticed> newest(SourceKey source, int number) {
+                        return store.ask(asker, later -> later.newest(source, number));
+                    }
+
+                    @Override
+                    public MapView map(List<SourceKey> configured) {
+                        return store.ask(asker, later -> later.map(configured));
+                    }
+
+                    @Override
                     public List<Entry> history() {
                         return history;
                     }
@@ -1917,6 +2087,16 @@ final class BrokenStores {
                 @Override
                 public List<RuleId> find(String question) {
                     return store.ask(asker, view -> view.find(question));
+                }
+
+                @Override
+                public Optional<Noticed> newest(SourceKey source, int number) {
+                    return store.ask(asker, view -> view.newest(source, number));
+                }
+
+                @Override
+                public MapView map(List<SourceKey> configured) {
+                    return store.ask(asker, view -> view.map(configured));
                 }
 
                 @Override
