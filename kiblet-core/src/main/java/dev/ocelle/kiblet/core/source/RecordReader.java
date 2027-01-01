@@ -48,12 +48,16 @@ public final class RecordReader {
      * A record. {@code sections} are in the order of the text, the text outside them last. No {@code decisions}
      * means that the whole "Decision" section is one decision without a number. {@code status} and
      * {@code decision} are the sentences of the two sections, {@code top} those of the title, the headings of
-     * level 2 and the text above the first of them. {@code code} has the lines of the code blocks of "Decision".
+     * level 2 and the text above the first of them. {@code said} has what "Decision" says without any marks: its
+     * sentences and the lines of its code blocks.
      */
     public record Adr(int number, String title, DocStatus docStatus, TextStatus textStatus,
             List<Section> sections, List<Decision> decisions, List<Sentences.Sentence> status,
-            List<Sentences.Sentence> decision, List<Sentences.Sentence> top, List<Sentences.Sentence> code)
+            List<Sentences.Sentence> decision, List<Sentences.Sentence> top, List<Sentences.Sentence> said)
             implements Reading {
+
+        /** No sentence and no line of code begins so. */
+        private static final String STRUCK = "\n~~";
 
         public Adr {
             sections = List.copyOf(sections);
@@ -61,21 +65,28 @@ public final class RecordReader {
             status = List.copyOf(status);
             decision = List.copyOf(decision);
             top = List.copyOf(top);
-            code = List.copyOf(code);
+            said = List.copyOf(said);
         }
 
         /**
          * What the section "Decision" and each decision of its list say, to tell whether two texts are the same: the
-         * sentences as a reader sees them, each with the targets of its links, and the lines of code. The marks at
-         * the end of a sentence, the order and repetitions are left out. {@code Point.WHOLE} has all of the section.
+         * sentences as a reader sees them, each with the targets of its links, and the lines of code. Marks around
+         * words and at the end of a sentence, the order and repetitions are left out. {@code Point.WHOLE} has all of
+         * the section. Before a sentence of which a part is struck out stands a note of that part, see
+         * {@link #withoutStrikes}.
          */
         public Map<Point, Set<String>> words() {
             var words = new HashMap<Point, Set<String>>();
             words.put(Point.WHOLE, new HashSet<>());
             decisions.forEach(decision -> words.put(Point.of(decision.number()), new HashSet<>()));
-            decision.forEach(sentence -> add(words, sentence.point(), sentence.words()));
-            code.forEach(line -> add(words, line.point(), line.text()));
+            said.forEach(sentence -> add(words, sentence.point(), (sentence.struck().isEmpty() ? ""
+                    : STRUCK + sentence.struck()) + sentence.words()));
             return words;
+        }
+
+        /** The same words as if nothing were struck out. */
+        public static String withoutStrikes(String words) {
+            return words.startsWith(STRUCK) ? words.substring(words.indexOf('}') + 1) : words;
         }
 
         private static void add(Map<Point, Set<String>> words, Point point, String text) {
@@ -301,7 +312,8 @@ public final class RecordReader {
         });
         return new Adr(number, title, docStatus, textStatus(statusSentences), sections, decisions,
                 statusSentences, Sentences.of(decision.getFirst(), markdown.definitions, numbers),
-                Sentences.of(top, markdown.definitions, Map.of()), Sentences.code(decision.getFirst(), numbers));
+                Sentences.of(top, markdown.definitions, Map.of()),
+                Sentences.said(decision.getFirst(), markdown.definitions, numbers));
     }
 
     /**

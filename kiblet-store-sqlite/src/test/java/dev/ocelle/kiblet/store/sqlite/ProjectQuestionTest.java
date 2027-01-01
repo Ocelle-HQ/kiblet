@@ -305,7 +305,7 @@ class ProjectQuestionTest {
         var steps = new ArrayList<Integer>();
         for (var reader : List.of(ofAProject, forAll)) {
             steps.add(steps(() -> assertEquals(Set.of(4),
-                    store.change(reader, SourceChanges::leftOutRecords).keySet())));
+                    store.change(reader, changes -> changes.leftOutRecords(_ -> true)).keySet())));
         }
         return steps;
     }
@@ -315,7 +315,7 @@ class ProjectQuestionTest {
         for (var reader : List.of(ofAProject, forAll)) {
             steps.add(steps(() -> store.change(reader, changes -> {
                 var found = new ArrayList<Past>();
-                changes.past(4, found::add);
+                changes.past(4, _ -> true, found::add);
                 assertNotEquals(0, found.size());
                 return null;
             })));

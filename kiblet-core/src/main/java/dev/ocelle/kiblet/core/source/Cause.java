@@ -16,7 +16,7 @@ public record Cause(Kind kind, OptionalInt other, Optional<String> sentence) imp
      * sentence is not clear. STATUSES: the two statuses do not agree. ITSELF: the record's own sentence.
      * NO_FILE: the file is gone or broken, or two files have the number. MANY: more than {@link #LIMIT} reasons;
      * the sentence gives their number and a fingerprint. LEFT_OUT_BEFORE: the owner said no to the same text, here or
-     * in a source with the same project setting, and gave no later yes to it. No report has it.
+     * in a source whose answers count here too, and gave no later yes to it. No report has it.
      */
     public enum Kind {
         REPLACED, HAD_REPLACED, ASKED, STATUSES, ITSELF, NO_FILE, MANY, LEFT_OUT_BEFORE;
@@ -36,15 +36,16 @@ public record Cause(Kind kind, OptionalInt other, Optional<String> sentence) imp
                 case ITSELF -> "Its sentence is not clear, or the record that it names is missing or cannot be read.";
                 case NO_FILE -> "Its file is gone or broken, or two files have its number.";
                 case MANY -> "There are too many reasons to show each.";
-                case LEFT_OUT_BEFORE -> "You left out the same text before" + HERE_OR_THERE
+                case LEFT_OUT_BEFORE -> "You left out this text" + BEFORE
                         + " A yes lets it count, a no leaves it out again.";
             };
         }
     }
 
-    private static final String HERE_OR_THERE = ", here or in a source with the same project setting.";
+    private static final String BEFORE = ", or a sentence in it, before, here or in a source whose answers also "
+            + "count here. So Kiblet asks before it counts again.";
     /** What a question about a missing file says, which itself says what a yes does. */
-    public static final String REPORT_LEFT_OUT = "Before, you left out the text that was last reported" + HERE_OR_THERE;
+    public static final String REPORT_LEFT_OUT = "You left out the text that was last reported" + BEFORE;
     /** So many reasons a record can have, over all its points. */
     static final int LIMIT = 20;
     private static final int KEPT = 1000;

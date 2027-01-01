@@ -6,6 +6,7 @@ import java.util.BitSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * The sentences of a part of a record, and the normal form of its text (sections 3.1 and 4 of the contract).
@@ -24,15 +25,21 @@ final class Sentences {
     /** A link in a sentence: its target as written, and where its own text starts and ends in the sentence. */
     record Link(String target, int start, int end) {}
 
-    /** The text as a reader sees it, a link being only its own text. */
-    record Sentence(String text, List<Link> links, Point point) {
+    /**
+     * The text as a reader sees it, a link being only its own text. {@code struck} has the places that are struck out,
+     * and is only filled where marks are left out.
+     */
+    record Sentence(String text, List<Link> links, Point point, BitSet struck) {
 
         public Sentence {
             links = List.copyOf(links);
         }
 
-        /** Without the marks at its end, and with the targets of its links on lines of their own. */
+        /** Without the marks at its end, and with the targets of its links on lines of their own. Code stays. */
         String words() {
+            if (text.startsWith(CODE)) {
+                return text;
+            }
             int end = text.length();
             while (end > 0 && ".?! ".indexOf(text.charAt(end - 1)) >= 0) {
                 end--;
@@ -43,6 +50,10 @@ final class Sentences {
         }
     }
 
+    private static final Pattern TASK = Pattern.compile("\\[[ xX]] ");
+    /** What the sentence for a line of code begins with. */
+    private static final String CODE = "```\n";
+
     private Sentences() {}
 
     /** {@code points} has the number of each block that stands in a numbered point. */
@@ -51,22 +62,38 @@ final class Sentences {
         var sentences = new ArrayList<Sentence>();
         for (var block : part) {
             if (block.kind != Markdown.Kind.CODE && block.kind != Markdown.Kind.BREAK) {
-                var number = points.get(block);
-                var point = number == null ? Point.WHOLE : Point.of(number);
-                // The line of a definition is no link to itself.
-                var known = block.definition ? Map.<String, String>of() : definitions;
-                new Plain(new Inline(text(block), known)).split(point, sentences);
+                var inline = new Inline(text(block), known(block, definitions));
+                new Plain(inline).split(point(points.get(block)), sentences);
             }
         }
         return sentences;
     }
 
-    /** The lines of the code blocks that are not blank, each as a sentence that no other text can have. */
-    static List<Sentence> code(List<Markdown.Block> part, Map<Markdown.Block, Integer> points) {
-        return part.stream().filter(block -> block.kind == Markdown.Kind.CODE)
-                .flatMap(block -> code(block.text.toString()).stream()
-                        .map(line -> new Sentence("```\n" + line, List.of(), point(points.get(block)))))
-                .toList();
+    /**
+     * What the part says, whatever marks stand around its words: they are left out before the text is cut into
+     * sentences, and so is the box of a task. The lines of the code blocks that are not blank come too, each as a
+     * sentence that no other text can have.
+     */
+    static List<Sentence> said(List<Markdown.Block> part, Map<String, String> definitions,
+            Map<Markdown.Block, Integer> points) {
+        var said = new ArrayList<Sentence>();
+        for (var block : part) {
+            var point = point(points.get(block));
+            if (block.kind == Markdown.Kind.CODE) {
+                code(block.text.toString()).forEach(line ->
+                        said.add(new Sentence(CODE + line, List.of(), point, new BitSet())));
+            } else if (block.kind != Markdown.Kind.BREAK) {
+                var text = text(block);
+                var words = block.marker != null && TASK.matcher(text).lookingAt() ? text.substring(3) : text;
+                new Plain(Inline.withoutMarks(words, known(block, definitions))).split(point, said);
+            }
+        }
+        return said;
+    }
+
+    /** The line of a definition is no link to itself. */
+    private static Map<String, String> known(Markdown.Block block, Map<String, String> definitions) {
+        return block.definition ? Map.of() : definitions;
     }
 
     /**
@@ -159,6 +186,7 @@ final class Sentences {
         private final Inline inline;
         /** The places in the text that are part of a link or of inline code. */
         private final BitSet whole = new BitSet();
+        private final BitSet struck = new BitSet();
 
         Plain(Inline inline) {
             this.inline = inline;
@@ -184,6 +212,7 @@ final class Sentences {
             if (!inline.isMarkup(i)) {
                 int before = text.length();
                 append(text, inline.charAt(i));
+                struck.set(before, text.length(), inline.struck.get(i));
                 if (inline.isCode(i)) {
                     whole.set(before, text.length());
                 }
@@ -209,7 +238,7 @@ final class Sentences {
                             Math.min(found.end(), to) - from));
                 }
                 if (to > from) {
-                    sentences.add(new Sentence(text.substring(from, to), inside, point));
+                    sentences.add(new Sentence(text.substring(from, to), inside, point, struck.get(from, to)));
                 }
                 from = end < text.length() ? end + 1 : end;
                 i = Math.max(i, end);

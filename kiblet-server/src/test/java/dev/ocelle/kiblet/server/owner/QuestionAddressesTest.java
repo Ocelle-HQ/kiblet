@@ -202,8 +202,9 @@ class QuestionAddressesTest extends WithRecords {
         var again = question(number);
 
         assertNotEquals(first.get("id"), again.get("id"));
-        assertEquals("[{\"decision\":null,\"words\":\"You left out the same text before, here or in a source with the "
-                + "same project setting. A yes lets it count, a no leaves it out again.\",\"sentence\":null}]",
+        assertEquals("[{\"decision\":null,\"words\":\"You left out this text, or a sentence in it, before, here or "
+                + "in a source whose answers also count here. So Kiblet asks before it counts again. A yes "
+                + "lets it count, a no leaves it out again.\",\"sentence\":null}]",
                 again.get("reasons").toString());
         assertEquals(List.of(), offered(number));
 

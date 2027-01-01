@@ -37,6 +37,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** What {@link SqliteStore} keeps about sources: writes and reads it inside the transaction of a call. */
 final class SourceRecords {
@@ -53,28 +54,28 @@ final class SourceRecords {
             ORDER BY seq""";
 
     /**
-     * For the sources with the project setting ?1: each number that ever got a no, with the last entry added for it in
+     * For the sources whose rows are listed in ?1: each number that ever got a no, with the last entry added for it in
      * all of them. Of an entry only the id is read.
      */
     private static final String LEFT_OUT = """
             SELECT n.number AS number, e.id AS id FROM (
                 SELECT r.number AS number, max(r.seq) AS seq
-                  FROM source AS s CROSS JOIN record_entry AS r ON r.source = s.seq
-                 WHERE s.project = ?1 AND r.number IN (
-                    SELECT q.number FROM source AS t CROSS JOIN record_entry AS q
-                        INDEXED BY record_entry_with_question ON q.source = t.seq
-                     WHERE t.project = ?1 AND q.question IS NOT NULL AND q.is_yes = 0)
+                  FROM json_each(?1) AS s CROSS JOIN record_entry AS r ON r.source = s.value
+                 WHERE r.number IN (
+                    SELECT q.number FROM json_each(?1) AS t CROSS JOIN record_entry AS q
+                        INDEXED BY record_entry_with_question ON q.source = t.value
+                     WHERE q.question IS NOT NULL AND q.is_yes = 0)
                  GROUP BY r.number) AS n
             CROSS JOIN record_entry AS e ON e.seq = n.seq""";
 
     /**
-     * The entries of one number in the sources with one project setting, in the order added. The inner query finds
+     * The entries of one number in the sources whose rows are listed in ?1, in the order added. The inner query finds
      * their rows by an index alone; written as a join, SQLite sorts whole rows with their texts first.
      */
     private static final String PAST = """
             SELECT * FROM record_entry WHERE seq IN (
-                SELECT r.seq FROM source AS s CROSS JOIN record_entry AS r ON r.source = s.seq
-                 WHERE s.project = ?1 AND r.number = ?2)
+                SELECT r.seq FROM json_each(?1) AS s CROSS JOIN record_entry AS r ON r.source = s.value
+                 WHERE r.number = ?2)
             ORDER BY seq""";
 
     private SourceRecords() {}
@@ -91,21 +92,30 @@ final class SourceRecords {
         }
 
         @Override
-        public Map<Integer, EntryId> leftOutRecords() {
+        public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
             return transaction.run(on -> {
                 var left = new HashMap<Integer, EntryId>();
                 read(on, LEFT_OUT, row -> left.put(row.getInt("number"),
-                        new EntryId(UUID.fromString(row.getString("id")))), text(reader.project()));
+                        new EntryId(UUID.fromString(row.getString("id")))), list(siblings(on, which).keySet()));
                 return left;
             });
         }
 
         @Override
-        public void past(int number, Consumer<Past> each) {
-            var project = text(reader.project());
-            var siblings = transaction.run(on -> readKeys(on, " WHERE project = ?", project));
+        public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+            var siblings = transaction.run(on -> siblings(on, which));
             transaction.forEach(PAST, row -> new Past(siblings.get(row.getLong("source")), entry(row), yes(row)), each,
-                    project, number);
+                    list(siblings.keySet()), number);
+        }
+
+        private Map<Long, SourceKey> siblings(Connection on, Predicate<SourceKey> which) throws SQLException {
+            var siblings = readKeys(on, " WHERE project = ?", text(reader.project()));
+            siblings.values().removeIf(which.negate());
+            return siblings;
+        }
+
+        private static String list(Set<Long> sources) {
+            return sources.toString();
         }
 
         @Override

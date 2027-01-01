@@ -1054,7 +1054,7 @@ paths:
         The records that wait for the owner, without their text. Needs a sign-in.
 
         Kiblet asks when it cannot tell whether a record counts, and before a text counts that the owner left out before,
-        in this source or in another one with the same project setting.
+        in this source or in one whose answers also count here.
       parameters:
         - {$ref: "#/components/parameters/After"}
         - {$ref: "#/components/parameters/Limit"}
@@ -1104,7 +1104,7 @@ paths:
 
         After a yes agents get `earlierText` if there is one, and it must be on the screen; otherwise they get `text`. With
         `decisions` not empty the yes is about those decisions only. If a no was ever given about a record with this
-        number, here or in another source with the same project setting, and not all of it counts, agents get only the
+        number, here or in a source whose answers also count here, and not all of it counts, agents get only the
         words of the decisions that count. For a record without a file a yes gives agents again only what they had by
         the last report, which can be nothing: the `words` of its reason say so.
       x-fresh-proof: true
@@ -1175,8 +1175,9 @@ paths:
         Agents that had a report of this record before get one more: that it no longer counts, or what of it. It has
         no title and no text of the record, only the words of its decisions that still count, and the link to the file.
 
-        The answer also holds for other sources with the same project setting. If the same text would count again later,
-        there is a new question, and agents get nothing of it before the answer.
+        The answer can also count in other sources, see docs/sources.md. Whether the text counts there changes only after
+        the next commit or a restart of the server, not when Kiblet looks again after a few minutes. If the same text
+        would count again later, there is a new question, and agents get nothing of it before the answer.
       parameters:
         - {$ref: "#/components/parameters/Question"}
       requestBody:
@@ -2016,7 +2017,7 @@ components:
           description: |
             `null`, except when no file gives the record now and a yes is about an earlier text than `text`: then that
             text. It must be on the screen before a yes. Agents get of it only what counts, if the record ever got a no,
-            here or in another source with the same project setting.
+            here or in a source whose answers also count here.
           example: null
     Sources:
       type: object
@@ -2110,7 +2111,7 @@ components:
                   Why it was unclear, if it counts only because the owner said yes to a question. Otherwise empty, also
                   after a yes to a text that was only left out before. A project that gets the report gets these reasons
                   too, in other words but with the same sentences, except these: each sentence of another record that ever
-                  got a no, here or in another source with the same project setting, also if that record counts now; and,
+                  got a no, here or in a source whose answers also count here, also if that record counts now; and,
                   if this record ever got a no in one of these sources, its own sentences, unless all of it counts and the
                   report shows its newest text.
                 items:

@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -492,13 +493,13 @@ class SourceStoriesTest {
                     }
 
                     @Override
-                    public Map<Integer, EntryId> leftOutRecords() {
-                        return changes.leftOutRecords();
+                    public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+                        return changes.leftOutRecords(which);
                     }
 
                     @Override
-                    public void past(int number, Consumer<Past> each) {
-                        changes.past(number, each);
+                    public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+                        changes.past(number, which, each);
                     }
 
                     @Override

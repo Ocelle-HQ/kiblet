@@ -40,7 +40,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Agents never get words that stand only in a text that the owner refused. W1 to W7 are the ways of the
- * specification; W7 is tested where agents read. A text can also be refused in a source with the same project setting:
+ * specification; W7 is tested where agents read. A text can also be refused in a source whose answers count here too:
  * {@link AskAgainTest} has those stories. A refused text has the word "zebra" wherever it can: no report of a
  * project may have it, and the owner still sees it.
  */
@@ -576,8 +576,9 @@ class RefusedTextTest {
 
     private void assertAskedAgain() {
         assertEquals(List.of("1: whole"), source.questions());
-        assertEquals(List.of("whole: You left out the same text before, here or in a source with the same "
-                        + "project setting. A yes lets it count, a no leaves it out again."),
+        assertEquals(List.of("whole: You left out this text, or a sentence in it, before, here or in a source "
+                        + "whose answers also count here. So Kiblet asks before it counts again. A yes lets it "
+                        + "count, a no leaves it out again."),
                 source.reasons(1));
         for (var desk : List.of(source.apple, source.banana)) {
             assertFalse(desk.reports().toString().contains("We may."), desk.reports().toString());

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -45,9 +46,10 @@ final class Memory {
             past.add(new Past(source, entry, answer.map(Answer::yes)));
         }
 
-        /** The entries of the sources with the same project setting as the reader. */
-        Stream<Past> siblings(SourceKey reader) {
-            return past.stream().filter(line -> line.source().project().equals(reader.project()));
+        /** The entries of the sources with the same project setting as the reader that {@code which} accepts. */
+        Stream<Past> siblings(SourceKey reader, Predicate<SourceKey> which) {
+            return past.stream().filter(line -> line.source().project().equals(reader.project())
+                    && which.test(line.source()));
         }
 
         /** A second mark of the same asker changes nothing. */

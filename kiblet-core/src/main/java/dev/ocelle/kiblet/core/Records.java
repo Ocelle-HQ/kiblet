@@ -65,6 +65,23 @@ final class Records {
         return sources.containsKey(source);
     }
 
+    /**
+     * Whether an answer in the other source counts in this configured one too. Both have the same project setting, and
+     * a source over other files shares its answers only when it is no longer configured. A source that is open to
+     * public projects takes nothing from one that is, or can have been, closed to them; only over the same files the
+     * answers of a source that is gone stay, because this one reads them now.
+     */
+    boolean sharesAnswers(SourceKey source, SourceKey other) {
+        if (source.equals(other)) {
+            return true;
+        }
+        boolean isOpen = sources.get(source).publicProjects();
+        boolean sameFiles = source.address().equals(other.address()) && source.branch().equals(other.branch())
+                && source.folder().equals(other.folder());
+        return source.project().equals(other.project()) && (has(other)
+                ? sameFiles && (!isOpen || sources.get(other).publicProjects()) : sameFiles || !isOpen);
+    }
+
     /** An entry with its text read. */
     record Kept(Noticed entry, StandingsText says) {
 
@@ -232,15 +249,18 @@ final class Records {
      */
     List<WaitingReport> reports(Project project, List<VisibleReport> visible, Map<SourceKey, Set<Integer>> refused) {
         var order = List.copyOf(sources.keySet());
-        // By project setting, also of sources that are no longer configured.
-        var numbers = refused.entrySet().stream().collect(Collectors.groupingBy(entry -> entry.getKey().project(),
-                Collectors.flatMapping(entry -> entry.getValue().stream(), Collectors.toSet())));
+        var withheld = new HashMap<SourceKey, Withheld>();
         return visible.stream().filter(report -> !report.dealtWith() && isListed(project, report))
                 .sorted(Comparator.comparing((VisibleReport report) -> order.indexOf(report.source()))
                         .thenComparing(report -> report.reported().number()))
-                .map(report -> toProject(report, new Withheld(
-                        numbers.getOrDefault(report.source().project(), Set.of()))))
+                .map(report -> toProject(report, withheld.computeIfAbsent(report.source(),
+                        source -> withheld(source, refused))))
                 .toList();
+    }
+
+    private Withheld withheld(SourceKey source, Map<SourceKey, Set<Integer>> refused) {
+        return new Withheld(refused.entrySet().stream().filter(entry -> sharesAnswers(source, entry.getKey()))
+                .flatMap(entry -> entry.getValue().stream()).collect(Collectors.toSet()));
     }
 
     private WaitingReport toProject(VisibleReport report, Withheld withheld) {

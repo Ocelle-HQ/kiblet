@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -521,6 +522,85 @@ class RecordReaderTest {
         assertEquals(Set.of("a"), adr("Accepted.", "a\n\n```\n\n```").words().get(Point.WHOLE));
         assertEquals(Set.of("a", "```\nsh"), adr("Accepted.", "a\n\n```sh\n```").words().get(Point.WHOLE));
         assertEquals(Set.of("a", "```\nsh"), adr("Accepted.", "a\n\n```sh").words().get(Point.WHOLE));
+    }
+
+    /** issue 37: what only changes the look of words is no part of them. The sentences of a decision keep it. */
+    @ParameterizedTest
+    @CsvSource(delimiterString = "=>", quoteCharacter = '\0', textBlock = """
+            ~~One.~~ Two. => One;Two
+            <del>One.</del> Two! => One;Two
+            One ~~~two~~~ => One ~~~two~~~
+            ~5 days => ~5 days
+            a <b class="x">b</b><I/> c => a b c
+            a<br/>b<BR>c => a b c
+            a <b b => a <b b
+            a <b <i>b</i> => a <b b
+            a <bb>b</bb> <b1>c => a <bb>b</bb> <b1>c
+            a </ b> < b > => a </ b> < b >
+            `a <b>b</b> ~~c~~ &amp;` => a <b>b</b> ~~c~~ &amp;
+            `a. B` c => a;B c
+            `a b => `a b
+            &lt;b&gt; &amp;lt; &quot; => <b> &lt; "
+            a&shy;b&#8203;c&nbsp;d&#xA0;e => abc d e
+            &#65;&#x42;&#X43; => ABC
+            &#0; &#xD800; &#128512; &#; &#x; &#-5; &foo; & a; => &#0; &#xD800; &#128512; &#; &#x; &#-5; &foo; & a;
+            &averylongname; => &averylongname;
+            a\\~b\\~ \\<b> => a~b~ <b>
+            [ ] One => [ ] One
+            """)
+    void marksAreNoPartOfTheWords(String text, String words) {
+        assertEquals(Set.of(words.split(";(?=[A-Z])")), withoutNotes(adr("Accepted.", text)));
+    }
+
+    /** The words of the section without the notes of what is struck out. */
+    private static Set<String> withoutNotes(RecordReader.Adr adr) {
+        return adr.words().get(Point.WHOLE).stream().map(Adr::withoutStrikes)
+                .collect(Collectors.toSet());
+    }
+
+    /** issue 37: the marks can turn the meaning, so there is a note of what they strike out. */
+    @ParameterizedTest
+    @CsvSource(delimiterString = " => ", textBlock = """
+            May ~~not~~ go. => {4, 5, 6}May not go
+            May ~not~ go. => {4, 5, 6}May not go
+            May <s>not</s> go. => {4, 5, 6}May not go
+            May <DEL class="a">not</DEL> go. => {4, 5, 6}May not go
+            May <strike>n**o**t</strike> go. => {4, 5, 6}May not go
+            ~~Go. May not~~ go. => {0, 1, 2, 3, 4, 5, 6}May not go
+            """)
+    void aNoteSaysWhatIsStruckOut(String text, String note) {
+        assertTrue(adr("Accepted.", text).words().get(Point.WHOLE).contains("\n~~" + note), text);
+    }
+
+    @Test
+    void aSentenceWithAndWithoutTheMarksIsTwo() {
+        assertEquals(Set.of("\n~~{4, 5, 6}May not go", "May not go"),
+                adr("Accepted.", "May ~~not~~ go. May not go.").words().get(Point.WHOLE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"May **not** go.", "May <u>not</u> go.", "May ~3 go.",
+            "May \\~not\\~ go.", "May `~~not~~` go."})
+    void whatIsNotStruckOutHasNoNote(String text) {
+        assertEquals(withoutNotes(adr("Accepted.", text)), adr("Accepted.", text).words().get(Point.WHOLE));
+    }
+
+    @Test
+    void theBoxOfATaskIsNoPartOfTheWords() {
+        assertEquals(Set.of("One", "Two", "[y] Three"),
+                adr("Accepted.", "- [ ] One.\n- [X] Two.\n- [y] Three.").words().get(Point.WHOLE));
+    }
+
+    @Test
+    void aStruckOutAddressIsTheSameLink() {
+        assertEquals(Set.of("https://example.org/a\nhttps://example.org/a"),
+                withoutNotes(adr("Accepted.", "~~https://example.org/a~~")));
+    }
+
+    @Test
+    void theSentencesKeepWhatIsStruckOut() {
+        assertEquals(List.of("~~One.~~ Two <u>more</u>."),
+                sentences(adr("Accepted.", "~~One.~~ Two <u>more</u>.").decision()));
     }
 
     @Test

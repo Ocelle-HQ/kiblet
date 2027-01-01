@@ -19,7 +19,6 @@ import dev.ocelle.kiblet.core.source.Standings;
 import dev.ocelle.kiblet.core.source.StandingsText;
 import dev.ocelle.kiblet.core.store.KnownRecord;
 import dev.ocelle.kiblet.core.store.Noticed;
-import dev.ocelle.kiblet.core.store.Past;
 import dev.ocelle.kiblet.core.store.SourceChanges;
 import dev.ocelle.kiblet.core.store.SourceState;
 import dev.ocelle.kiblet.core.store.Store;
@@ -35,6 +34,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -67,24 +69,30 @@ public final class ReadingDesk {
     private final InstantSource clock;
     private final Supplier<UUID> ids;
     private final SourceKey source;
-    private final Map<Integer, Memory> memories = new HashMap<>();
+    private final Predicate<SourceKey> siblings;
+    /**
+     * By the number of a record that ever got a no the last entry in all siblings that a reading since the start has
+     * compared: more would be too much memory. It is set after the store has kept what the reading added.
+     */
+    private final AtomicReference<Map<Integer, EntryId>> compared = new AtomicReference<>(Map.of());
 
-    /** What the past of a record says as long as {@code last} is its last entry in all siblings. */
-    private record Memory(EntryId last, LeftOut found) {}
-
-    ReadingDesk(Store store, InstantSource clock, Supplier<UUID> ids, SourceKey source) {
+    /** @param siblings which sources with the same project setting share their answers with this one, itself too */
+    ReadingDesk(Store store, InstantSource clock, Supplier<UUID> ids, SourceKey source,
+            Predicate<SourceKey> siblings) {
         this.store = store;
         this.clock = clock;
         this.ids = ids;
         this.source = source;
+        this.siblings = siblings;
     }
 
     /** Compares all files of one revision with what is known, and stores what differs. */
     public Outcome read(FolderAt folder) {
         var standings = Standings.of(folder);
-        return store.change(source, changes -> {
+        var seen = new HashMap<Integer, EntryId>();
+        var outcome = store.change(source, changes -> {
             var known = changes.known();
-            var leftOut = changes.leftOutRecords();
+            var leftOut = changes.leftOutRecords(siblings);
             var at = now();
             var records = new HashMap<Integer, KnownRecord>();
             known.records().forEach(record -> records.put(record.newest().number(), record));
@@ -92,8 +100,12 @@ public final class ReadingDesk {
             numbers.addAll(standings.records().keySet());
             var entries = new ArrayList<Noticed>();
             for (int number : numbers) {
-                compare(changes, standings, number, Optional.ofNullable(records.get(number)), leftOut.get(number))
-                        .ifPresent(entries::add);
+                var last = leftOut.get(number);
+                var entry = compare(changes, standings, number, Optional.ofNullable(records.get(number)), last);
+                entry.ifPresent(entries::add);
+                if (last != null && (entry.isPresent() || isCompared(standings, records.get(number)))) {
+                    seen.put(number, entry.map(Noticed::id).orElse(last));
+                }
             }
             entries.forEach(entry -> changes.noticed(at, entry));
             var before = known.state();
@@ -114,6 +126,13 @@ public final class ReadingDesk {
             return new Outcome(!entries.isEmpty() || stateDiffers, reports, questions, messages, false,
                     before.flatMap(SourceState::failure).isPresent());
         });
+        compared.set(seen);
+        return outcome;
+    }
+
+    /** While a file is gone, its text is not compared. So it still is to be, if the newest entry says nothing of it. */
+    private static boolean isCompared(Standings standings, KnownRecord known) {
+        return standings.records().containsKey(known.newest().number()) || Kept.of(known.newest()).hasNoFile();
     }
 
     /**
@@ -123,16 +142,76 @@ public final class ReadingDesk {
      */
     private Optional<Noticed> compare(SourceChanges changes, Standings standings, int number,
             Optional<KnownRecord> record, EntryId last) {
-        var past = past(changes, number, last);
-        var next = standings.records().containsKey(number) ? next(standings, number, record, past)
+        if (last != null && record.filter(known -> isSettled(changes, standings, known, last)).isPresent()) {
+            return Optional.empty();
+        }
+        // If it never got a no, its past does not matter.
+        var past = last == null ? new LeftOut(source)
+                : LeftOut.of(source, each -> changes.past(number, siblings, each));
+        return standings.records().containsKey(number) ? next(standings, number, record, past)
                 : withoutFile(record.orElseThrow(), past);
-        next.filter(_ -> last != null).ifPresent(entry -> {
-            // Not kept while it changes. If the store fails, it has another last entry, and the past is read again.
-            memories.remove(number);
-            past.add(new Past(source, entry, Optional.empty()));
-            memories.put(number, new Memory(entry.id(), past));
-        });
-        return next;
+    }
+
+    /**
+     * Whether nothing changes for a record, so that its long past need not be read. That is so if the reading gives the
+     * same as the newest entry, and this desk has already compared that with all that the siblings have. After a start
+     * other sources can be siblings. Then the newest entry must be the last one of all, and nothing of the record
+     * counts or waits, or it counts by a yes after which nobody said no.
+     */
+    private boolean isSettled(SourceChanges changes, Standings standings, KnownRecord known, EntryId last) {
+        int number = known.newest().number();
+        boolean isCompared = last.equals(compared.get().get(number));
+        if (!isCompared && !last.equals(known.newest().id())) {
+            return false;
+        }
+        var newest = Kept.of(known.newest());
+        var question = newest.entry().question();
+        var yes = question.map(known.answers()::get).map(Answer::yes);
+        var now = newest.standings();
+        boolean same = standings.records().containsKey(number) ? isSame(standings, known, newest, yes)
+                : newest.hasNoFile() || !asksWithoutFile(now, false, false);
+        if (!same || isCompared) {
+            return same;
+        }
+        // Without a file the line of the whole record beside a list is about the last report.
+        var counting = (newest.hasNoFile() || now.size() == 1 ? now : now.subList(1, now.size())).stream()
+                .filter(ReadingDesk::countsOrWaits).toList();
+        boolean byAnswer = !now.getFirst().reasons().isEmpty()
+                || counting.stream().noneMatch(standing -> standing.reasons().isEmpty());
+        return counting.isEmpty() || yes.orElse(false) && byAnswer
+                && isLastWord(changes, number, question.orElseThrow());
+    }
+
+    /** Whether the reading gives the same as the newest entry if what was left out before is still the same. */
+    private static boolean isSame(Standings standings, KnownRecord known, Kept newest, Optional<Boolean> answer) {
+        int number = newest.entry().number();
+        var found = standings.records().get(number);
+        if (newest.hasNoFile() || !newest.page().file().equals(found.page().file())
+                || !newest.page().text().equals(found.page().text())) {
+            return false;
+        }
+        var reasons = new HashMap<>(standings.goOn(number, newest.standings(), Optional.of(found.adr())));
+        newest.standings().stream().filter(LeftOut::isLeftOutBefore)
+                .forEach(standing -> addLeftOutBefore(reasons, standing.point()));
+        var now = Standings.stand(found.adr(), reasons, answer);
+        return !differ(newest.standings(), now)
+                && Next.of(found.page(), now, Optional.empty(), known.reported()).report().isEmpty();
+    }
+
+    /**
+     * Whether no sibling got a no after the yes to this question. An entry says nothing about that: an older Kiblet did
+     * not look at the answers of siblings. No text is read for it.
+     */
+    private boolean isLastWord(SourceChanges changes, int number, QuestionId question) {
+        var isLast = new AtomicBoolean();
+        changes.past(number, siblings, past -> past.answer().ifPresent(yes -> isLast.set(yes
+                && (isLast.get() || past.entry().question().filter(question::equals).isPresent()))));
+        return isLast.get();
+    }
+
+    private static void addLeftOutBefore(Map<Point, List<Cause>> reasons, Point point) {
+        reasons.merge(point, List.of(LEFT_OUT_BEFORE),
+                (others, one) -> Stream.concat(others.stream(), one.stream()).toList());
     }
 
     /** The source could not be read. Everything that is known of its records stays. */
@@ -148,19 +227,6 @@ public final class ReadingDesk {
             }
             return new Outcome(differs, 0, 0, List.of(), before.failure().isEmpty(), false);
         });
-    }
-
-    /** @param last the last entry of the record, or null if it never got a no: then its past does not matter */
-    private LeftOut past(SourceChanges changes, int number, EntryId last) {
-        if (last == null) {
-            return new LeftOut(source);
-        }
-        var memory = memories.get(number);
-        if (memory == null || !memory.last().equals(last)) {
-            memory = new Memory(last, LeftOut.of(source, each -> changes.past(number, each)));
-            memories.put(number, memory);
-        }
-        return memory.found();
     }
 
     private Instant now() {
@@ -182,8 +248,7 @@ public final class ReadingDesk {
         var before = newest.flatMap(kept -> kept.page().text().equals(found.page().text())
                 ? Optional.of(found.adr()) : kept.page().adr());
         var reasons = new HashMap<>(standings.goOn(number, newest.map(Kept::standings).orElse(List.of()), before));
-        past.refused(found.adr()).forEach(point -> reasons.merge(point, List.of(LEFT_OUT_BEFORE),
-                (others, one) -> Stream.concat(others.stream(), one.stream()).toList()));
+        past.refused(found.adr()).forEach(point -> addLeftOutBefore(reasons, point));
         var open = Standings.stand(found.adr(), reasons, Optional.empty());
         var now = open;
         var question = Optional.<QuestionId>empty();

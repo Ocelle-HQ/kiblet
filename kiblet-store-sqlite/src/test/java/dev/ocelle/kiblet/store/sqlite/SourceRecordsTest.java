@@ -207,7 +207,8 @@ class SourceRecordsTest {
         try (var store = CrashChild.open(database, statements)) {
             change(store, CHANGES.size());
             List<Runnable> calls =
-                    List.of(() -> past(store, 1), () -> store.change(SOURCE, SourceChanges::leftOutRecords));
+                    List.of(() -> past(store, 1),
+                            () -> store.change(SOURCE, changes -> changes.leftOutRecords(_ -> true)));
             for (var call : calls) {
                 statements.restart();
                 call.run();
@@ -323,7 +324,7 @@ class SourceRecordsTest {
                 return null;
             });
             statements.restart();
-            assertEquals(Map.of(1, id(5)), store.change(SOURCE, SourceChanges::leftOutRecords));
+            assertEquals(Map.of(1, id(5)), store.change(SOURCE, changes -> changes.leftOutRecords(_ -> true)));
         }
         var queries = statements.seen().stream().filter(sql -> sql.contains("record_entry")).toList();
         assertFalse(queries.isEmpty());
@@ -354,7 +355,8 @@ class SourceRecordsTest {
                 .contains("USING COVERING INDEX record_entry_by_record (source=? AND number=?)")), plan::toString);
         assertTrue(plan.stream().anyMatch(step -> step.contains("USING INTEGER PRIMARY KEY (rowid=?)")),
                 plan::toString);
-        assertTrue(plan.stream().noneMatch(step -> step.contains("TEMP B-TREE") || step.startsWith("SCAN")),
+        assertTrue(plan.stream().noneMatch(step -> step.contains("TEMP B-TREE")
+                        || step.startsWith("SCAN") && !step.startsWith("SCAN s VIRTUAL TABLE")),
                 plan::toString);
     }
 
@@ -374,7 +376,7 @@ class SourceRecordsTest {
         var before = everyRow(database);
 
         try (var store = SqliteStore.open(database)) {
-            var left = store.change(SOURCE, SourceChanges::leftOutRecords);
+            var left = store.change(SOURCE, changes -> changes.leftOutRecords(_ -> true));
             var past = past(store, 1);
 
             assertEquals(Set.of(1), left.keySet());
@@ -389,7 +391,7 @@ class SourceRecordsTest {
     private static List<Past> past(Store store, int number) {
         return store.change(SOURCE, changes -> {
             var found = new ArrayList<Past>();
-            changes.past(number, found::add);
+            changes.past(number, _ -> true, found::add);
             return found;
         });
     }

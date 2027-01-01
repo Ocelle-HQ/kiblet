@@ -103,13 +103,13 @@ final class BrokenStores {
     static Supplier<Store> givesOnlyTheOwnPast() {
         return reading((reader, changes) -> new SourceWrapper(changes) {
             @Override
-            public Map<Integer, EntryId> leftOutRecords() {
-                return leftOut(changes, number -> own(reader, pastOf(changes, number)), BrokenStores::hasNo);
+            public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+                return leftOut(number -> own(reader, pastOf(changes, number, which)), BrokenStores::hasNo);
             }
 
             @Override
-            public void past(int number, Consumer<Past> each) {
-                own(reader, pastOf(changes, number)).forEach(each);
+            public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+                own(reader, pastOf(changes, number, which)).forEach(each);
             }
         });
     }
@@ -174,8 +174,8 @@ final class BrokenStores {
     static Supplier<Store> givesThePastOfAllNumbers() {
         return reading((reader, changes) -> new SourceWrapper(changes) {
             @Override
-            public void past(int number, Consumer<Past> each) {
-                NUMBERS.forEach(any -> changes.past(any, each));
+            public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+                NUMBERS.forEach(any -> changes.past(any, which, each));
             }
         });
     }
@@ -189,18 +189,17 @@ final class BrokenStores {
     /** What the reading added is not there: both answers are taken before the function runs. */
     static Supplier<Store> hidesFromAReadingWhatItAddedToThePast() {
         return reading((reader, changes) -> {
-            var leftOut = changes.leftOutRecords();
             var past = NUMBERS.stream().collect(Collectors.toMap(Function.identity(),
-                    number -> pastOf(changes, number)));
+                    number -> pastOf(changes, number, _ -> true)));
             return new SourceWrapper(changes) {
                 @Override
-                public Map<Integer, EntryId> leftOutRecords() {
-                    return leftOut;
+                public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+                    return leftOut(number -> accepted(past.get(number), which), BrokenStores::hasNo);
                 }
 
                 @Override
-                public void past(int number, Consumer<Past> each) {
-                    past.get(number).forEach(each);
+                public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+                    accepted(past.get(number), which).forEach(each);
                 }
             };
         });
@@ -209,12 +208,61 @@ final class BrokenStores {
     static Supplier<Store> wrapsWhatTheConsumerOfThePastThrows() {
         return reading((reader, changes) -> new SourceWrapper(changes) {
             @Override
-            public void past(int number, Consumer<Past> each) {
+            public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
                 try {
-                    changes.past(number, each);
+                    changes.past(number, which, each);
                 } catch (IllegalArgumentException e) {
                     throw new IllegalStateException("the database failed", e);
                 }
+            }
+        });
+    }
+
+    static Supplier<Store> givesTheLeftOutRecordsOfSourcesThatAreNotAccepted() {
+        return reading((reader, changes) -> new SourceWrapper(changes) {
+            @Override
+            public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+                return changes.leftOutRecords(_ -> true);
+            }
+        });
+    }
+
+    /** The records are right, and only their values are not. */
+    static Supplier<Store> givesTheLastEntryOfASourceThatIsNotAcceptedAsTheValue() {
+        return reading((reader, changes) -> new SourceWrapper(changes) {
+            @Override
+            public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+                var left = new HashMap<>(changes.leftOutRecords(which));
+                left.replaceAll((number, right) -> pastOf(changes, number, _ -> true).getLast().entry().id());
+                return left;
+            }
+        });
+    }
+
+    static Supplier<Store> givesThePastOfSourcesThatAreNotAccepted() {
+        return reading((reader, changes) -> new SourceWrapper(changes) {
+            @Override
+            public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+                changes.past(number, _ -> true, each);
+            }
+        });
+    }
+
+    /** What it gives is right. */
+    static Supplier<Store> asksAboutTheSourcesOfOtherProjects() {
+        return reading((reader, changes) -> new SourceWrapper(changes) {
+            private final SourceKey other = new SourceKey("n", "a", "b", "f", Optional.of(new ProjectId("other")));
+
+            @Override
+            public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+                which.test(other);
+                return changes.leftOutRecords(which);
+            }
+
+            @Override
+            public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+                which.test(other);
+                changes.past(number, which, each);
             }
         });
     }
@@ -750,8 +798,8 @@ final class BrokenStores {
     private static Supplier<Store> pasting(BiFunction<SourceKey, List<Past>, List<Past>> mistake) {
         return reading((reader, changes) -> new SourceWrapper(changes) {
             @Override
-            public void past(int number, Consumer<Past> each) {
-                mistake.apply(reader, pastOf(changes, number)).forEach(each);
+            public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+                mistake.apply(reader, pastOf(changes, number, which)).forEach(each);
             }
         });
     }
@@ -760,8 +808,8 @@ final class BrokenStores {
     private static Supplier<Store> leftingOut(Predicate<List<Past>> wanted) {
         return reading((reader, changes) -> new SourceWrapper(changes) {
             @Override
-            public Map<Integer, EntryId> leftOutRecords() {
-                return leftOut(changes, number -> pastOf(changes, number), wanted);
+            public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+                return leftOut(number -> pastOf(changes, number, which), wanted);
             }
         });
     }
@@ -770,14 +818,14 @@ final class BrokenStores {
     private static Supplier<Store> valuing(BiFunction<SourceKey, List<Past>, EntryId> mistake) {
         return reading((reader, changes) -> new SourceWrapper(changes) {
             @Override
-            public Map<Integer, EntryId> leftOutRecords() {
-                return changes.leftOutRecords().keySet().stream().collect(Collectors.toMap(Function.identity(),
-                        number -> mistake.apply(reader, pastOf(changes, number))));
+            public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+                return changes.leftOutRecords(which).keySet().stream().collect(Collectors.toMap(Function.identity(),
+                        number -> mistake.apply(reader, pastOf(changes, number, which))));
             }
         });
     }
 
-    private static Map<Integer, EntryId> leftOut(SourceChanges changes, Function<Integer, List<Past>> past,
+    private static Map<Integer, EntryId> leftOut(Function<Integer, List<Past>> past,
             Predicate<List<Past>> wanted) {
         var left = new HashMap<Integer, EntryId>();
         NUMBERS.forEach(number -> {
@@ -789,10 +837,14 @@ final class BrokenStores {
         return left;
     }
 
-    private static List<Past> pastOf(SourceChanges changes, int number) {
+    private static List<Past> pastOf(SourceChanges changes, int number, Predicate<SourceKey> which) {
         var past = new ArrayList<Past>();
-        changes.past(number, past::add);
+        changes.past(number, which, past::add);
         return past;
+    }
+
+    private static List<Past> accepted(List<Past> past, Predicate<SourceKey> which) {
+        return past.stream().filter(one -> which.test(one.source())).toList();
     }
 
     private static List<Past> own(SourceKey reader, List<Past> past) {
@@ -832,17 +884,17 @@ final class BrokenStores {
             seen.forEach((project, key) -> {
                 if (!project.equals(reader.project()) && other.test(project)) {
                     store.change(key, changes -> {
-                        moreLeftOut.putAll(changes.leftOutRecords());
+                        moreLeftOut.putAll(changes.leftOutRecords(_ -> true));
                         NUMBERS.forEach(number -> morePast.computeIfAbsent(number, any -> new ArrayList<>())
-                                .addAll(pastOf(changes, number)));
+                                .addAll(pastOf(changes, number, _ -> true)));
                         return null;
                     });
                 }
             });
             return store.change(reader, changes -> change.apply(new SourceWrapper(changes) {
                 @Override
-                public Map<Integer, EntryId> leftOutRecords() {
-                    var all = new HashMap<>(changes.leftOutRecords());
+                public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+                    var all = new HashMap<>(changes.leftOutRecords(which));
                     if (leftOut) {
                         moreLeftOut.forEach(all::putIfAbsent);
                     }
@@ -851,8 +903,8 @@ final class BrokenStores {
                 }
 
                 @Override
-                public void past(int number, Consumer<Past> each) {
-                    changes.past(number, each);
+                public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+                    changes.past(number, which, each);
                     if (past) {
                         morePast.getOrDefault(number, List.of()).forEach(each);
                     }
@@ -876,13 +928,13 @@ final class BrokenStores {
         }
 
         @Override
-        public Map<Integer, EntryId> leftOutRecords() {
-            return changes.leftOutRecords();
+        public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+            return changes.leftOutRecords(which);
         }
 
         @Override
-        public void past(int number, Consumer<Past> each) {
-            changes.past(number, each);
+        public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+            changes.past(number, which, each);
         }
 
         @Override

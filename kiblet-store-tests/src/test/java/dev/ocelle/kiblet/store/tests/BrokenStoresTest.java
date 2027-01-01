@@ -447,7 +447,9 @@ class BrokenStoresTest {
                 Map.entry("theValueOfALeftOutRecordIsItsLastEntryInAllSiblings",
                         "a later entry of a sibling"),
                 Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
-                        "past() of the record differs from what was added")));
+                        "past() of the record differs from what was added"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
     }
 
     @Test
@@ -483,7 +485,9 @@ class BrokenStoresTest {
                 Map.entry("theValueOfALeftOutRecordIsItsLastEntryInAllSiblings",
                         "the no"),
                 Map.entry("aReadingSeesInThePastWhatItHasAdded",
-                        "a reading does not see its entry in leftOutRecords()")));
+                        "a reading does not see its entry in leftOutRecords()"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
     }
 
     @Test
@@ -492,7 +496,9 @@ class BrokenStoresTest {
                 Map.entry("theValueOfALeftOutRecordIsItsLastEntryInAllSiblings",
                         "a later entry of a sibling"),
                 Map.entry("aReadingSeesInThePastWhatItHasAdded",
-                        "a reading does not see its entry in leftOutRecords()")));
+                        "a reading does not see its entry in leftOutRecords()"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
     }
 
     @Test
@@ -514,7 +520,9 @@ class BrokenStoresTest {
                 Map.entry("theValueOfALeftOutRecordIsItsLastEntryInAllSiblings",
                         "the no"),
                 Map.entry("aReadingSeesInThePastWhatItHasAdded",
-                        "a reading does not see its entry in leftOutRecords()")));
+                        "a reading does not see its entry in leftOutRecords()"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
     }
 
     @Test
@@ -527,7 +535,9 @@ class BrokenStoresTest {
                 Map.entry("aReadingSeesInThePastWhatItHasAdded",
                         "a reading does not see its entry in past()"),
                 Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
-                        "past() of the record differs from what was added")));
+                        "past() of the record differs from what was added"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
     }
 
     @Test
@@ -556,7 +566,9 @@ class BrokenStoresTest {
                 Map.entry("aReadingSeesInThePastWhatItHasAdded",
                         "a reading does not see its entry in past()"),
                 Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
-                        "past() of the record differs from what was added")));
+                        "past() of the record differs from what was added"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
     }
 
     @Test
@@ -565,7 +577,9 @@ class BrokenStoresTest {
                 Map.entry("sourcesOfOneProjectSettingAreSiblings",
                         "a sibling does not see the whole past"),
                 Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
-                        "past() of the record differs from what was added")));
+                        "past() of the record differs from what was added"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
     }
 
     @Test
@@ -576,7 +590,9 @@ class BrokenStoresTest {
                 Map.entry("aReadingSeesInThePastWhatItHasAdded",
                         "a reading does not see its entry in past()"),
                 Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
-                        "past() of the record differs from what was added")));
+                        "past() of the record differs from what was added"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
     }
 
     @Test
@@ -594,6 +610,34 @@ class BrokenStoresTest {
     }
 
     @Test
+    void noticesAStoreThatGivesTheLeftOutRecordsOfSourcesThatAreNotAccepted() {
+        assertSourceFailures(BrokenStores::givesTheLeftOutRecordsOfSourcesThatAreNotAccepted, Map.ofEntries(
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheLastEntryOfASourceThatIsNotAcceptedAsTheValue() {
+        assertSourceFailures(BrokenStores::givesTheLastEntryOfASourceThatIsNotAcceptedAsTheValue, Map.ofEntries(
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "leftOutRecords() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesThePastOfSourcesThatAreNotAccepted() {
+        assertSourceFailures(BrokenStores::givesThePastOfSourcesThatAreNotAccepted, Map.ofEntries(
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
+    }
+
+    @Test
+    void noticesAStoreThatAsksAboutTheSourcesOfOtherProjects() {
+        assertSourceFailures(BrokenStores::asksAboutTheSourcesOfOtherProjects, Map.ofEntries(
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "asked about a source of another project setting")));
+    }
+
+    @Test
     void noticesAStoreThatGivesTheLeftOutRecordsOfAllProjects() {
         assertSourceFailures(BrokenStores::givesTheLeftOutRecordsOfAllProjects, Map.ofEntries(
                 Map.entry("sourcesOfOneProjectSettingAreSiblings",
@@ -606,7 +650,9 @@ class BrokenStoresTest {
     void noticesAStoreThatGivesThePastOfAllProjects() {
         assertSourceFailures(BrokenStores::givesThePastOfAllProjects, Map.ofEntries(
                 Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
-                        "past() of another project setting")));
+                        "past() of another project setting"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
     }
 
     @Test
@@ -624,7 +670,9 @@ class BrokenStoresTest {
                 Map.entry("aReadingSeesNothingOfAnotherProjectSetting",
                         "past() of another project setting"),
                 Map.entry("thePastOfARecordIsEveryEntryOfItsSiblingsInTheOrderAdded",
-                        "a number without entries has no past")));
+                        "a number without entries has no past"),
+                Map.entry("aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave",
+                        "past() uses other sources than those that were accepted")));
     }
 
     @Test

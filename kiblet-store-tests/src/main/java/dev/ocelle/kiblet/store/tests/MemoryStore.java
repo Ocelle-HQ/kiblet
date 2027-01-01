@@ -481,13 +481,13 @@ public final class MemoryStore implements Store {
         }
 
         @Override
-        public Map<Integer, EntryId> leftOutRecords() {
-            return MemoryRecords.leftOut(records, reader);
+        public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
+            return MemoryRecords.leftOut(records, reader, which);
         }
 
         @Override
-        public void past(int number, Consumer<Past> each) {
-            MemoryRecords.past(records, reader, number).forEach(each);
+        public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+            MemoryRecords.past(records, reader, number, which).forEach(each);
         }
 
         @Override

@@ -252,7 +252,7 @@ For a version in force, `PUT /owner/versions/{version}/public-approval` (fresh p
 
 ## Questions about records
 
-A **record** is a decision text from a git repository. Where Kiblet cannot tell whether it counts, it asks. It also asks before a text counts that the owner left out before, in this source or in another one with the same `project` setting. `GET /owner/questions` lists them, `GET /owner/questions/{question}` adds the text:
+A **record** is a decision text from a git repository. Where Kiblet cannot tell whether it counts, it asks. It also asks before a text counts that the owner left out before, in this source or in one [whose answers also count here](sources.md#which-sources-share-answers). `GET /owner/questions` lists them, `GET /owner/questions/{question}` adds the text:
 
 ```text
 200 {"id":"3a833363-d448-4f0c-8063-51530f518273","source":"team","number":5,"title":"ADR-0005: Caches",
@@ -262,12 +262,12 @@ A **record** is a decision text from a git repository. Where Kiblet cannot tell 
      "hiddenCharacters":[]}
 ```
 
-Answer with `{"seen":"…"}`, the `seen` of the text on the screen, at `…/accepted` (treat it as decided; fresh proof) or `…/left-out`. Both answer 204. No rule is made. **Leaving out hides the text from agents:** those that had a report of this record before get one more, that it no longer counts, without its title and text. If other decisions of the record still count, they get the words of only those ([more](sources.md#after-a-no)). The link and the file stay in the report, and an agent that can read the repository can open them. An agent that read the text before your no still knows it. Say so beside the button. The no also holds for other sources with the same `project` setting. If the same text would count again later, there is a new question with its own `id`.
+Answer with `{"seen":"…"}`, the `seen` of the text on the screen, at `…/accepted` (treat it as decided; fresh proof) or `…/left-out`. Both answer 204. No rule is made. **Leaving out hides the text from agents:** those that had a report of this record before get one more, that it no longer counts, without its title and text. If other decisions of the record still count, they get the words of only those ([more](sources.md#after-a-no)). The link and the file stay in the report, and an agent that can read the repository can open them. An agent that read the text before your no still knows it. Say so beside the button. The answer can also count in [other sources](sources.md#which-sources-share-answers), but whether the text counts there changes only after the next commit or a restart of the server, not when Kiblet looks again after a few minutes. Its reports about this record show at once only what counts there. If the same text would count again later, there is a new question with its own `id`: one for each record and source. No address answers several at once.
 
 Before a yes:
 
 - Show the `text` literally, and the `title`. The `text` is the whole file, with its head (`---`). Mark characters that cannot be seen or that change the direction of text (`hiddenCharacters`).
-- With `earlierText`, a yes is about that text and not `text`, so it must be on the screen. If you once left something of this record out, here or in another source with the same `project` setting, agents get of it only what counts.
+- With `earlierText`, a yes is about that text and not `text`, so it must be on the screen. If you once left something of this record out, here or in a source whose answers also count here, agents get of it only what counts.
 - Show the `reasons` beside the question, each `sentence` as quoted text. `decisions` not empty means that the answer is about those only.
 - Say what a yes does. For a whole record it offers everything in it, and agents get it together with these reasons, but [without some sentences](sources.md#after-a-no) if you ever left something out. For a text that was left out before, a yes ends that no. If the file of the record is gone, a yes gives agents only what they had by the last report, which can be nothing: the `words` say so. A project that has dealt with that report is not told again.
 - `link` is not always a URL; it can be address, revision and file. Show it as text.

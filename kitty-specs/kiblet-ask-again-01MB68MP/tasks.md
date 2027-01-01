@@ -77,6 +77,8 @@ None before the merge. After it, an adapter for another store needs a new build 
 3. **PD-2, after the second review of WP02**: if each text that a no left out had counted before, the no is about exactly these words, and a returned list does not bring them back. This is the edge case "Return or repair?" of the specification; in doubt Kiblet asks.
 4. **Kept as it is**: after a no, a status that says "not accepted" for a while and then "accepted" again gives a new question. The reasons changed in between, and only the newest entry is compared.
 
+5. **After the landing review**: which sources share answers (BD-4, PD-4); a decision that a no left out is kept word for word too (PD-1); marks of form are no part of a text; of each record only the last entry is remembered between readings (PD-4, NFR-001). The two methods of the port get a parameter for it. Built and reviewed after both packages were done.
+
 ## Readiness
 
 **Regression coverage.** The plan's table *Existing tests that change on purpose* names each test. In addition:

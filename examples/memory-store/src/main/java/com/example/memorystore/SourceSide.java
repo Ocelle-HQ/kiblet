@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * What one reading of a source sees and adds, during one call.
@@ -28,10 +29,10 @@ record SourceSide(Memory.Data data, SourceKey reader) implements SourceChanges {
     }
 
     @Override
-    public Map<Integer, EntryId> leftOutRecords() {
+    public Map<Integer, EntryId> leftOutRecords(Predicate<SourceKey> which) {
         var newest = new HashMap<Integer, EntryId>();
         var refused = new HashSet<Integer>();
-        data.siblings(reader).forEach(line -> {
+        data.siblings(reader, which).forEach(line -> {
             var number = line.entry().number();
             newest.put(number, line.entry().id());
             if (line.answer().filter(yes -> !yes).isPresent()) {
@@ -43,8 +44,8 @@ record SourceSide(Memory.Data data, SourceKey reader) implements SourceChanges {
     }
 
     @Override
-    public void past(int number, Consumer<Past> each) {
-        data.siblings(reader).filter(line -> line.entry().number() == number).forEach(each);
+    public void past(int number, Predicate<SourceKey> which, Consumer<Past> each) {
+        data.siblings(reader, which).filter(line -> line.entry().number() == number).forEach(each);
     }
 
     @Override

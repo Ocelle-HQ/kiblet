@@ -256,10 +256,11 @@ What the port promises, and who checks it:
 | Each question of the owner about some of the rules gives the part that its comment in `OwnerView` names. | shared tests |
 | A project that becomes public starts afresh: what it proposed before does not count as its own while it is public. The order of the entries decides, not their time. | shared tests |
 | A reading stores only what is kept about its own source, and `known()` gives only that. Sources whose keys differ in any part share nothing there. | shared tests |
-| `leftOutRecords` gives the numbers that ever got a no in the sources with the same project setting as the reader, also after a later yes, each with the identifier of the last entry added for it there. | shared tests |
+| `leftOutRecords` and `past` cover the sources with the same project setting as the reader that `which` accepts. `which` is never asked about a source with another setting. | shared tests |
+| `leftOutRecords` gives the numbers that ever got a no in these sources, also after a later yes, each with the identifier of the last entry added for it there. | shared tests |
 | `past` gives every entry of these sources about one number, one after the other in the order added, each with its source and its answer. | shared tests |
 | Neither gives anything of a source with another project setting. A source for all projects and a source of a project never see each other's. Both see what this call has added. | shared tests |
-| `leftOutRecords` reads no text of an entry, `past` does not hold all entries at once, and neither passes a row of a source with another project setting. | **you** |
+| `leftOutRecords` reads no text of an entry, `past` does not hold all entries at once, and neither passes a row of a source with another project setting or of one that `which` does not accept. | **you** |
 | Of each record the owner and a reading see the last entry added, the last one with a report, every answer it ever got and the marks of that report; of each source the last state. | shared tests |
 | They also see the time of the entry with the report, and the time at which the question of the last entry was first asked. | shared tests |
 | A project sees the last report of each record of its own sources and of those for all projects. A report is dealt with if this project or the owner marked it; no other project's mark shows. | shared tests |
@@ -375,7 +376,7 @@ So that agents get no text that the owner said no to, the port has one more meth
 
 So that Kiblet can ask again about a text that the owner said no to, a reading asks about the past, and the port has two more methods. An adapter without them does not build. An old build of it starts, but every reading of a source fails, and the log says `cannot be read: OTHER, AbstractMethodError` for the source. Add them:
 
-- `SourceChanges.leftOutRecords`: the records that ever got a no, in the sources with the same project setting
+- `SourceChanges.leftOutRecords`: the records that ever got a no, in the sources with the same project setting that the core accepts
 - `SourceChanges.past`: every entry of these sources about one record, in the order added
 
 The record `Past` is new. A store needs the order of the entries over all sources. The example keeps one list of them for that ([`Memory`](../examples/memory-store/src/main/java/com/example/memorystore/Memory.java)), and [`SourceSide`](../examples/memory-store/src/main/java/com/example/memorystore/SourceSide.java) shows the two methods.

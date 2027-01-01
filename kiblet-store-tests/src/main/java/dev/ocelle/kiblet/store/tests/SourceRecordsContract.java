@@ -55,6 +55,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -372,6 +373,49 @@ public abstract class SourceRecordsContract {
     }
 
     @Test
+    void aReadingSeesOnlyWhatTheSourcesThatItAcceptsHave() {
+        var other = source("sibling", Optional.empty());
+        var asked = asking(1, 1, 1, Optional.empty());
+        var no = asking(2, 1, 1, Optional.empty());
+        read(other, at(1), asked);
+        answer(other, no, false);
+        var own = asking(3, 1, 2, Optional.empty());
+        var ownNo = asking(4, 1, 2, Optional.empty());
+        read(FOR_ALL, at(1), own);
+        answer(FOR_ALL, ownNo, false);
+        var last = entry(5, 1, Optional.empty());
+        read(other, at(1), last);
+        // Record 2 has a no only in the other source.
+        var alone = asking(6, 2, 3, Optional.empty());
+        answer(other, alone, false);
+        read(FOR_ALL, at(1), entry(7, 2, Optional.empty()));
+        read(OF_APPLE, at(1), entry(8, 1, Optional.empty()));
+
+        var ofOwn = List.of(new Past(FOR_ALL, own, Optional.empty()), new Past(FOR_ALL, ownNo, Optional.of(false)));
+        var ofOther = List.of(new Past(other, asked, Optional.empty()), new Past(other, no, Optional.of(false)),
+                new Past(other, last, Optional.empty()));
+        assertAccepted(FOR_ALL::equals, Map.of(1, id(4)), ofOwn);
+        assertAccepted(other::equals, Map.of(1, id(5), 2, id(6)), ofOther);
+        assertAccepted(_ -> false, Map.of(), List.of());
+    }
+
+    /** For a reading of the source for all projects, about record 1. */
+    private void assertAccepted(Predicate<SourceKey> which, Map<Integer, EntryId> leftOut, List<Past> past) {
+        Predicate<SourceKey> ofTheSetting = key -> {
+            assertEquals(Optional.empty(), key.project(), "asked about a source of another project setting");
+            return which.test(key);
+        };
+        store.change(FOR_ALL, changes -> {
+            assertEquals(leftOut, changes.leftOutRecords(ofTheSetting),
+                    "leftOutRecords() uses other sources than those that were accepted");
+            var found = new ArrayList<Past>();
+            changes.past(1, ofTheSetting, found::add);
+            assertEquals(past, found, "past() uses other sources than those that were accepted");
+            return null;
+        });
+    }
+
+    @Test
     void aReadingSeesNothingOfAnotherProjectSetting() {
         var ids = new AtomicInteger();
         var sources = List.of(FOR_ALL, OF_APPLE, OF_BANANA);
@@ -435,7 +479,7 @@ public abstract class SourceRecordsContract {
         store.change(FOR_ALL, changes -> {
             changes.noticed(at(2), added);
             changes.noticed(at(2), other);
-            assertEquals(Map.of(1, added.id()), changes.leftOutRecords(),
+            assertEquals(Map.of(1, added.id()), changes.leftOutRecords(_ -> true),
                     "a reading does not see its entry in leftOutRecords()");
             assertEquals(List.of(new Past(FOR_ALL, asked, Optional.empty()), new Past(FOR_ALL, no, Optional.of(false)),
                     new Past(FOR_ALL, added, Optional.empty())), pastIn(changes, 1),
@@ -453,7 +497,7 @@ public abstract class SourceRecordsContract {
 
         var caught = assertThrows(IllegalArgumentException.class, () -> store.change(FOR_ALL, changes -> {
             changes.noticed(at(2), entry(2, 2, Optional.of(ReportKind.NEW)));
-            changes.past(1, past -> {
+            changes.past(1, _ -> true, past -> {
                 throw thrown;
             });
             return null;
@@ -1015,7 +1059,7 @@ public abstract class SourceRecordsContract {
     }
 
     private Map<Integer, EntryId> leftOut(SourceKey reader) {
-        return store.change(reader, SourceChanges::leftOutRecords);
+        return store.change(reader, changes -> changes.leftOutRecords(_ -> true));
     }
 
     private List<Past> past(SourceKey reader, int number) {
@@ -1024,7 +1068,7 @@ public abstract class SourceRecordsContract {
 
     private static List<Past> pastIn(SourceChanges changes, int number) {
         var found = new ArrayList<Past>();
-        changes.past(number, found::add);
+        changes.past(number, _ -> true, found::add);
         return found;
     }
 

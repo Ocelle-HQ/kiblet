@@ -55,7 +55,7 @@ public interface Store extends AutoCloseable {
 
     /**
      * A reading of one source: a change like the two above, which adds only what is kept about that source. It sees
-     * that, and of the sources with the same project setting what {@link SourceChanges} says of the past of records.
+     * that, and of the sources that share their answers with it what {@link SourceChanges} says of the past of records.
      * A source needs no making first: its key is all there is, and it is another source if any part of it differs.
      */
     <T> T change(SourceKey reader, Function<SourceChanges, T> change);

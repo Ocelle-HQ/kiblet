@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /** What {@link MemoryStore} keeps about sources, in the order stored, and the views of it. */
@@ -111,10 +112,10 @@ final class MemoryRecords {
         return refused;
     }
 
-    static Map<Integer, EntryId> leftOut(List<Kept> kept, SourceKey reader) {
+    static Map<Integer, EntryId> leftOut(List<Kept> kept, SourceKey reader, Predicate<SourceKey> which) {
         var newest = new HashMap<Integer, EntryId>();
         var refused = new HashSet<Integer>();
-        for (var entered : siblings(kept, reader)) {
+        for (var entered : siblings(kept, reader, which)) {
             var entry = entered.entry();
             newest.put(entry.number(), entry.id());
             if (entered.answer().filter(answer -> !answer.yes()).isPresent()) {
@@ -125,18 +126,18 @@ final class MemoryRecords {
         return newest;
     }
 
-    static Stream<Past> past(List<Kept> kept, SourceKey reader, int number) {
-        return siblings(kept, reader).stream()
+    static Stream<Past> past(List<Kept> kept, SourceKey reader, int number, Predicate<SourceKey> which) {
+        return siblings(kept, reader, which).stream()
                 .filter(entered -> entered.entry().number() == number)
                 .map(entered -> new Past(entered.source(), entered.entry(), entered.answer().map(Answer::yes)));
     }
 
-    /** The entries of the sources with the same project setting as the reader. */
-    private static List<Entered> siblings(List<Kept> kept, SourceKey reader) {
+    /** The entries of the sources with the same project setting as the reader that {@code which} accepts. */
+    private static List<Entered> siblings(List<Kept> kept, SourceKey reader, Predicate<SourceKey> which) {
         return kept.stream()
                 .filter(Entered.class::isInstance)
                 .map(Entered.class::cast)
-                .filter(entered -> entered.source().project().equals(reader.project()))
+                .filter(entered -> entered.source().project().equals(reader.project()) && which.test(entered.source()))
                 .toList();
     }
 

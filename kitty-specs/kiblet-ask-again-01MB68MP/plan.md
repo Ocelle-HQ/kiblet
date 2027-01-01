@@ -36,7 +36,7 @@ At a reading, the core goes through the stored entries of each record that ever 
 
 The **words** of a decision are the set of its sentences as a reader sees them, each with the targets of its links, and the lines of its code blocks. A full stop, question mark or exclamation mark at the end is not part of a sentence. Order and repetition do not count. A record without a list is one decision: its section "Decision".
 
-A no keeps two sets: **section**, all words of the section "Decision" at the no, and **refused**, the words of the decisions that it left out, without those that also stand in a decision that it did not leave out. Words beside a list are only in **section**.
+A no keeps two sets: **section**, all words of the section "Decision" at the no, and **refused**, the words of the decisions that it left out, without those that also stand in a decision that counted beside it. It also keeps the exact words of each decision that it left out; without them a decision that shares its sentences with others would be forgotten. Words beside a list are only in **section**. Marks of form, also strike-through, are no part of a word. A sentence with struck-out words is a word of its own: a no to one form finds both, a yes to one ends only a no to that form, because these marks can turn the meaning. The no to an exact decision ends when each of its words got a yes since. Kept as it is: after a yes to a text with struck-out words, a part of it with these words is asked about once more.
 
 A decision **is refused** if it has words, none of them is missing in **section**, at least one is in **refused** of the same no, and it has not counted (PD-2). So a repaired status, title or other section, a sentence that moves within the decisions or goes away, joined decisions and a new number in the list change nothing.
 
@@ -64,13 +64,13 @@ An entry that today's rules cannot read, or in which they find other decision nu
 2. The question is the same as before (`sameQuestion`) if it is so without this reason. The reason itself is compared only for a decision that has no other. If a question has only this reason, the two statuses are not compared. Decisions that have only this reason are compared by their words, without their numbers: the question is the same if each of them was in it with only this reason. So a no from before a repair does not answer, and a list that is numbered anew after a no gives no new question.
 3. **An earlier yes is never used while a decision in question is refused**: the last answer about its words was a no, so the yes is older. The record gets a new question. An earlier no is used as today.
 4. The reason is worked out anew at each reading and never goes on by itself (`goesOn` is false, as for `STATUSES`).
-5. A record is not stored again if it differs from its newest entry only in this reason of decisions that count or are left out, and in the question that a yes has ended. Else each answer would make one more entry. For a decision that waits or has ended the reason is always stored: the owner reads it, and PD-5 needs it.
+5. A record is not stored again if it differs from its newest entry only in this reason of decisions that count or are left out, and in the question that a yes has ended. Else each answer would make one more entry. For a decision that waits the reason is stored: the owner reads it. For one that has ended it can be missing after a start; no view shows it.
 6. A missing file (`withoutFile`): the reason is worked out anew here too, at each decision that waits, and at the whole record if a decision that **counted in** the last report is refused now.
    - If this changes an open question, the record is stored again with the same question.
    - If the file is already missing, an earlier yes lets the record count, and a decision that counted in the last report is refused now, there is a new question: a sibling got a later no.
    - The question says "You left out the same text before." once, also if the question before it was answered, and only for a decision that counted in the last report: only this text would come back.
    - At the whole record of a list the reason is only there for a missing file, and `sameQuestion` leaves it out like `NO_FILE`.
-7. The owner reads: "You left out the same text before. A yes lets it count, a no leaves it out again."
+7. The owner reads that the text, or a sentence in it, was left out before, here or in a source whose answers count here, that Kiblet therefore asks, and what a yes and a no do.
 
 The kind is a new word in the stored text of an entry, at the end of `Cause.Kind`. The layout stays the same, but an older Kiblet cannot read such an entry. `docs/operating.md` says so: after this version, go back only with the backup.
 
@@ -78,12 +78,25 @@ Rejected: a mark in a new column (a migration, and old databases stay open); a c
 
 ### PD-4 The port
 
-`SourceChanges` gets `leftOutRecords()` and `past(number, each)`. Both cover the own source and its siblings, and no other: the store compares the project setting. Details in the contract. The desk of a source, which lives as long as the server, remembers for each record the last stored entry and what it found. So an unchanged record is not gone through again at the next reading.
+`SourceChanges` gets `leftOutRecords` and `past`. The core says which sources they cover, and the store itself keeps to those with the same project setting. Details in the contract.
+
+Which sources these are, the core works out from the settings, once for each desk; `Records` uses the same rule for the reports:
+
+| The other source, with the same project setting | Reader closed to public projects | Reader open to them |
+|---|---|---|
+| configured, same address, branch and folder | yes | only if it is open too |
+| configured, anything else | no | no |
+| not configured, same address, branch and folder | yes | yes |
+| not configured, anything else | yes | no |
+
+The past of a record is not read if file, text and reasons are the same as in its newest entry, and this desk has already compared that with the last entry of all these sources. Of what it found, the desk keeps only the identifier of that last entry: more was too much memory. It is set after the store has kept the reading.
+
+The settings can change only at a restart, and an older no can then be new to the reader. So at the first reading after a start the past is left out only if the own newest entry is the last one of all, and nothing counts or waits, or what counts got a yes after each no. Kept as it is: a yes of a source that newly shares its answers is then overlooked for a record that was left out here a second time, until that record changes. It hides a text and gives none away.
 
 ### PD-5 What agents get while it waits
 
-- `Withheld` treats a record as refused if its number ever got a no in a source with the same project setting as the one of the report. So the three forms of the mission before hold for a changed source and for an older report. A report of which not all counts is then narrowed also if a sibling refused another text under this number. That is as it is within one source today, and the guide says so.
-- A sentence of another record is left out by the same rule. `ProjectView.refusedRecords` has these sources, also those no longer configured. It has others too: for the report of a source for all projects the noes of the project's own sources are not used, and the other way round.
+- `Withheld` treats a record as refused if its number ever got a no in the source of the report or in one whose answers this source uses (PD-4). So the three forms of the mission before hold for a changed source and for an older report. A report of which not all counts is then narrowed also if a sibling refused another text under this number. That is as it is within one source today, and the guide says so.
+- A sentence of another record is left out by the same rule. `ProjectView.refusedRecords` has these sources, also those no longer configured. It has others too, and those are not used.
 - `LEFT_OUT_BEFORE` is never among the reasons that a report gives, neither to a project nor to the owner.
 
 ### PD-6 The owner's interface
@@ -101,6 +114,7 @@ First the red ones, on the code of `main`. `SourceFixture` and `RandomReadingsTe
 | V4 | core: a list numbered anew, also after a no to the new question (no question), a decision inserted before, a clear decision added to a refused list, two decisions joined, a refused sentence moved into another decision; a sentence that two decisions share; a changed code block and a changed link are new texts |
 | V5, criterion 3 | core: name, address, branch, folder one after the other, and a second source; the reason gone (ADR-2 replaced ADR-1, a no, ADR-2 deleted, new name); one refused decision beside one that counts: agents get only the other, also if the refused one waits for another reason or is replaced; renamed and renamed back |
 | Two sources, one desk each | a yes in one, a later no in the other, and the other way round, each seen at the next reading; an own no stays; the last report of a missing file is that of its own source; a file is missing here with a yes and the sibling gets a no: a new question and nothing for agents; the sibling's no comes first and then the file goes: the question says it |
+| BD-4 | core: each row of the table in PD-4, for the question and for what a public project gets; a closed source over the same files that is opened, also under a new name; a restart with other settings after which an old no is new to the reader |
 | BD-3, C-002 | core and shared store tests: another project, and a project beside "all", in both directions: no question, no missing report, no missing sentence, nothing from the two new methods |
 | Criterion 4 | yes, then readings with other changes, a new name, a repaired status: no question. No, then the same |
 | Criterion 5, FR-005 | return of one decision; return of a list of which a decision stands in both texts; no return after a no to one decision; a text that `main` let count after the no is no return; a status-only change asks |
@@ -121,7 +135,7 @@ V9 stays open and has no test: it is in the guide.
 
 | File | What |
 |---|---|
-| `docs/sources.md` | *Settings* (a change makes a new source: a no still holds, except after a change of the project); *When Kiblet asks a person*; the reasons after a yes; *After a no*: siblings, when Kiblet asks again, what the same text is, the open ways V6 to V12 each with its way out, and that unrelated repositories of one project share answers by number; "A no holds only for the source that asked" goes; "To make a no last" is the way out for the open ways |
+| `docs/sources.md` | *Settings* (a change makes a new source: a no still holds, except after a change of the project); *When Kiblet asks a person*; the reasons after a yes; *After a no*: siblings, when Kiblet asks again, what the same text is, the open ways V6 to V18 each with its way out, and which sources share answers; "A no holds only for the source that asked" goes; "To make a no last" is the way out for the open ways |
 | `docs/approving-app.md` | *Questions about records*: when Kiblet asks again; what leaving out does, also for siblings; `unclear` can be empty after a yes to only this reason |
 | `docs/agents.md` | *Decision records*: a no also in another source with the same project setting |
 | `docs/adapters.md` | what a reading sees, the table of promises, the upgrade |
@@ -151,7 +165,7 @@ A test that is not in this table and turns red is a stop (H-1).
 
 | Risk | Answer |
 |---|---|
-| The old texts take too long under the lock | one read of a 14 KB text takes 0.3 ms (research R-2); the desk remembers what it found |
+| The old texts take too long under the lock | one read of a 14 KB text takes 0.3 ms (research R-2); the past of an unchanged record is not read (PD-4) |
 | A return is taken for a repair or the other way round | both stories are tests, and the random model has both |
 | Issue 28 changes `SourceChanges` or `ProjectView` at the same time | it does not touch sources; a conflict is only text |
 

@@ -25,25 +25,23 @@ import java.util.stream.Collectors;
  * record in the source of a reader and in its siblings, one after the other. A text is here the set of its words, as
  * {@link Adr#words} gives them: a "word" is a whole sentence with the targets of its links, or a line of code.
  *
- * <p>A decision is refused if a no left out at least one of its words, all of them stood in the section "Decision" at
- * that no, and it has not counted. It <em>has counted</em> if these words counted, or if the section now is one in
- * which this decision counted, and no later no was about exactly these words or this section.
+ * <p>A decision is refused if a no left out exactly this one, or at least one of its words while all of them stood in
+ * the section "Decision", and it has not counted. A word that another decision had too was not left out by itself. It
+ * <em>has counted</em> if these words counted, or if the section now is one in which this decision counted, and no
+ * later no was about exactly these words or this section.
  *
- * <p>A desk keeps one for each record that ever got a no. So each word is kept once, and a text is the numbers of its
- * words.
+ * <p>Words that are struck out can turn the meaning. So a refused text is found with and without these marks, but a yes
+ * to a text with struck-out words ends only a no to the text with exactly them.
+ *
+ * <p>A record can have many long texts. So each word is kept once, and a text is the numbers of its words.
  */
 final class LeftOut {
 
     /**
-     * @param section all words of the section at the no
+     * @param section all words of the section at the no, as if nothing were struck out
      * @param refused the words that only decisions had that it left out, without those that got a yes since
      */
-    private record No(BitSet section, BitSet refused) {
-
-        boolean isAbout(BitSet words) {
-            return isIn(words, section) && words.intersects(refused);
-        }
-    }
+    private record No(BitSet section, BitSet refused) {}
 
     /** An entry. {@code words} is empty if today's rules cannot read it, or find other decisions than it has. */
     private record Seen(Map<Point, BitSet> words, List<Standing> standings) {
@@ -93,7 +91,11 @@ final class LeftOut {
 
     private final SourceKey reader;
     private final Map<String, Integer> numbers = new HashMap<>();
+    /** By the number of a word with a part that is struck out that of the same word as if it were not. */
+    private final Map<Integer, Integer> struck = new HashMap<>();
     private final List<No> noes = new ArrayList<>();
+    /** The words of each decision that a no left out, with those that got no yes since. */
+    private final Map<BitSet, BitSet> leftOut = new HashMap<>();
     private final Set<BitSet> counted = new HashSet<>();
     /** The same, also if a later no was about them. */
     private final Set<BitSet> onceCounted = new HashSet<>();
@@ -121,14 +123,7 @@ final class LeftOut {
     static LeftOut of(SourceKey reader, Consumer<Consumer<Past>> past) {
         var found = new LeftOut(reader);
         past.accept(found::take);
-        found.text = "";
         return found;
-    }
-
-    /** Takes one more entry, which must be the next one of the record. */
-    void add(Past past) {
-        take(past);
-        text = "";
     }
 
     private void take(Past past) {
@@ -167,10 +162,29 @@ final class LeftOut {
         var numbered = new HashMap<Point, BitSet>();
         adr.words().forEach((point, all) -> {
             var set = new BitSet();
-            all.forEach(word -> set.set(numbers.computeIfAbsent(word, _ -> numbers.size())));
+            all.forEach(word -> set.set(number(word)));
             numbered.put(point, set);
         });
         return numbered;
+    }
+
+    private int number(String word) {
+        int number = numbers.computeIfAbsent(word, _ -> numbers.size());
+        var plain = Adr.withoutStrikes(word);
+        if (!plain.equals(word)) {
+            struck.put(number, number(plain));
+        }
+        return number;
+    }
+
+    /** The same words as if nothing were struck out. */
+    private BitSet plain(BitSet words) {
+        if (struck.isEmpty()) {
+            return words;
+        }
+        var plain = new BitSet();
+        words.stream().forEach(word -> plain.set(struck.getOrDefault(word, word)));
+        return plain;
     }
 
     private void answer(boolean yes, Seen seen, Set<Point> points) {
@@ -203,8 +217,13 @@ final class LeftOut {
         var all = seen.words(points);
         noes.forEach(no -> no.refused().andNot(all));
         noes.removeIf(no -> no.refused().isEmpty());
+        leftOut.values().forEach(rest -> rest.andNot(all));
+        leftOut.values().removeIf(BitSet::isEmpty);
         leftSections.remove(seen.section());
-        points.forEach(point -> count(seen, point));
+        points.forEach(point -> {
+            leftOutAlone.remove(seen.words(point));
+            count(seen, point);
+        });
     }
 
     /**
@@ -223,14 +242,18 @@ final class LeftOut {
         leftSections.add(seen.section());
         for (var point : points) {
             counted.remove(seen.words(point));
+            if (!seen.words(point).isEmpty()) {
+                leftOut.put(seen.words(point), seen.words(Set.of(point)));
+            }
             if (alone) {
                 leftOutAlone.add(seen.words(point));
             }
         }
         var refused = seen.words(points);
-        refused.andNot(seen.words(seen.decisions().stream().map(Standing::point)
-                .filter(point -> !points.contains(point)).toList()));
-        noes.add(new No(seen.section(), refused));
+        counting.forEach(refused::andNot);
+        if (!refused.isEmpty()) {
+            noes.add(new No(plain(seen.section()), refused));
+        }
     }
 
     private void count(Seen seen, Point point) {
@@ -244,7 +267,11 @@ final class LeftOut {
 
     private boolean isRefused(Map<Point, BitSet> decisions, Point point) {
         var decision = decisions.getOrDefault(point, new BitSet());
-        return noes.stream().anyMatch(no -> no.isAbout(decision)) && !counted.contains(decision)
+        var plain = plain(decision);
+        return (leftOut.keySet().stream().anyMatch(one -> plain(one).equals(plain))
+                        || noes.stream().anyMatch(no -> isIn(plain, no.section())
+                                && plain(no.refused()).intersects(plain)))
+                && !counted.contains(decision)
                 && !isReturned(decisions.get(Point.WHOLE), decision);
     }
 
@@ -260,7 +287,7 @@ final class LeftOut {
 
     /** The decisions of this text that are refused now; the whole record if it has no list. */
     Set<Point> refused(Adr adr) {
-        return noes.isEmpty() ? Set.of() : refused(numbered(adr));
+        return noes.isEmpty() && leftOut.isEmpty() ? Set.of() : refused(numbered(adr));
     }
 
     private Set<Point> refused(Map<Point, BitSet> decisions) {
@@ -289,13 +316,14 @@ final class LeftOut {
     }
 
     /** The texts of the decisions that a question is about only because they were left out before. */
-    private static Set<BitSet> onlyLeftOut(Map<Point, BitSet> decisions, List<Standing> standings) {
+    private Set<BitSet> onlyLeftOut(Map<Point, BitSet> decisions, List<Standing> standings) {
         if (!otherReasons(standings.getFirst()).isEmpty()) {
             return Set.of();
         }
         return standings.stream().filter(standing -> isLeftOutBefore(standing) && !hasEnded(standing)
                         && otherReasons(standing).isEmpty())
-                .map(standing -> decisions.getOrDefault(standing.point(), new BitSet())).collect(Collectors.toSet());
+                .map(standing -> plain(decisions.getOrDefault(standing.point(), new BitSet())))
+                .collect(Collectors.toSet());
     }
 
     static boolean isLeftOutBefore(Standing standing) {
