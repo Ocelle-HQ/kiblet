@@ -1,6 +1,6 @@
 # Part B: count real corrections in the cloud
 
-**Part B has not started.** The owner approved the set-up on 31 December 2026. The first way to bring in the tool did not work, the second one does. Next come two try-outs. The [decisions of the owner](spec.md#decisions-of-the-owner-for-part-b) are the basis. One reviewer attacked the design before the first check: [the findings](reviews/part-b.review.md).
+**Part B has not started.** The owner approved the set-up on 31 December 2026. The first way to bring in the tool did not work, the second one does. Both [try-outs passed](#result-of-the-try-outs) on 1 January 2027. The count starts when the owner says so. The [decisions of the owner](spec.md#decisions-of-the-owner-for-part-b) are the basis. One reviewer attacked the design before the first check: [the findings](reviews/part-b.review.md).
 
 ## The way to bring in the tool
 
@@ -52,7 +52,7 @@ The lines load a few small files of this trial from a fixed commit, check their 
 | May the agent call the tool without a question? | In the mode "auto" yes, in a real cloud session too. In modes that ask, no. |
 | Can another session read the conversation with all reports? | Yes. The script read all 10 pages of the session that wrote this, and took no message of a tool, helper or other session for a typed one. |
 | How is a message marked that the owner typed? | In the list of events it names the app that the owner typed in (`client_platform`) and no other sender (`inbound_origin`). Seen for messages from the web app, in two conversations, also for one typed while the agent worked. A suggested answer that the owner presses looks the same as a typed one. Only such messages count, with refusals and answers to question forms. The first version of the script waited for the sender `human`, which this list does not give, and would have counted nothing. The try-out showed it. An own answer to a question form came as a normal message, next to a note of the app that the script leaves out. A chosen option: **not seen yet**, only planted in a test. |
-| Does the server stay after a pause, a rebuilt machine or an added repository? | After a pause of two hours, and after `/compact`: yes. A new conversation that starts from the saved copy of the machine: yes. The next day: **not seen yet** |
+| Does the server stay after a pause, a rebuilt machine or an added repository? | After a pause of two hours, and after `/compact`: yes. A new conversation that starts from the saved copy of the machine: yes. After a night: yes. A machine that was surely rebuilt: **not seen** |
 
 **The try-out** has two new conversations in the trial environment, on several repositories without private content, in the mode "auto". The second one starts after the first, because only then does it start from the saved copy of the machine, like most later ones.
 
@@ -66,6 +66,24 @@ The owner writes down what they typed and pressed. A separate session, which is 
 - each report is there with its full text, and no question appeared.
 
 Not passed means that part B does not start. The set-up is changed and tried again, or the owner hears that it does not work. Refusing a tool is not tried, because the mode "auto" does not ask. A pause of one day does not prove that a rebuilt machine keeps the server; the script therefore leaves out each turn without it.
+
+## Result of the try-outs
+
+**Passed**, 31 December 2026 and 1 January 2027. They had made-up content and do not count.
+
+| | |
+|---|---|
+| Server | connected at the start of each turn in both conversations, also after an added repository, `/compact` and a night |
+| Messages that the owner typed | the script finds 22, and the events hold 22 and one `/compact` |
+| Corrections | 8 of 8 reported, each with its full text. The owner says that the other messages were no corrections |
+| Wrong reports | none. One approval was reported, rightly |
+| Permission | the mode "auto" accepted all 9 calls by itself |
+
+**What they do not show.** How well agents report in real work: most of the corrections were short, clear sentences that the owner was given. A correction typed in the middle of work, a chosen option in a question form, and a message from the phone or desktop app did not come up.
+
+**What was done otherwise.** The owner did not write a list of their messages, so the script was compared with the events instead. This cannot find a message that is missing in the events. The try-outs ran on the two projects of the trial, not on public repositories. The session that wrote the script read them, and not a separate one.
+
+**What they were good for.** The counting script had six faults that the made-up tests had not shown. The worst two: it would have found no typed message at all, and it skipped big pages without a word. All are repaired, each with a planted test.
 
 ## What the owner does during part B
 
