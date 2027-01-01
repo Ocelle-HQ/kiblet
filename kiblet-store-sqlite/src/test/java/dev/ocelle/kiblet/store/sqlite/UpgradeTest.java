@@ -42,6 +42,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -227,6 +230,44 @@ class UpgradeTest {
         var upgraded = Files.readAllBytes(database);
         SqliteStore.open(database).close();
         assertEquals(-1, Arrays.mismatch(upgraded, Files.readAllBytes(database)));
+    }
+
+    /** While it changes a large database, a server answers nobody. Then the log must say why, and only then. */
+    @Test
+    void theLogSaysOnceThatAnOlderDatabaseIsChanged() throws Exception {
+        copy("layout-4");
+        assertEquals(List.of("An older database is changed from layout 4 to layout 5. This can take minutes. Do not "
+                + "stop Kiblet; it answers when this is done."), loggedAtTheStart(database));
+        assertEquals(List.of(), loggedAtTheStart(database), "a second start");
+        assertEquals(List.of(), loggedAtTheStart(temp.resolve("new.db")), "a new database");
+    }
+
+    private static List<String> loggedAtTheStart(Path database) {
+        var logged = new ArrayList<String>();
+        var handler = new Handler() {
+            @Override
+            public void publish(LogRecord line) {
+                logged.add(line.getMessage());
+            }
+
+            @Override
+            public void flush() {
+                // Nothing waits.
+            }
+
+            @Override
+            public void close() {
+                // Nothing is open.
+            }
+        };
+        var logger = Logger.getLogger(Layout.class.getPackageName());
+        logger.addHandler(handler);
+        try {
+            SqliteStore.open(database).close();
+        } finally {
+            logger.removeHandler(handler);
+        }
+        return logged;
     }
 
     // The words of the text files

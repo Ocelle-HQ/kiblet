@@ -890,6 +890,38 @@ public abstract class StoreContract {
         write(byOwner(7, new Act.Withdrawn(version(second), Optional.empty())));
         assertEquals(before, alike(BANANA, SPICES), "after a withdrawal");
         assertEquals(List.of(), alike(BANANA, PEPPERS), "the text of a hidden version");
+
+        // And the first one: only there does it show if the yes or its end moves its rule down.
+        write(byOwner(8, new Act.Approved(before.getFirst(), Set.of(), Set.of())));
+        assertEquals(before, alike(BANANA, SPICES), "after a hidden yes to the first");
+        write(byOwner(9, new Act.Withdrawn(before.getFirst(), Optional.empty())));
+        assertEquals(before, alike(BANANA, SPICES), "after the withdrawal of the first");
+    }
+
+    /**
+     * issue 28: a version for another project only is not for this one, also if it is allowed in public. So a yes to it
+     * moves nothing.
+     */
+    @Test
+    @Tag("search")
+    void aYesForAnotherProjectChangesNothingInTheList() {
+        makeApplePrivateAndBananaPublic();
+        for (var number = 1; number <= 4; number++) {
+            write(byProject(BANANA, 3, proposed(number, number * 10 + 1, 1, content(SPICES, IN_BANANA))));
+        }
+        var before = alike(BANANA, SPICES);
+        assertGives(before, 10, versions(List.of(11, 21, 31, 41)), "its own proposals");
+
+        // The last one: only there does it show if the yes moves its rule up.
+        var last = IntStream.rangeClosed(1, 4).filter(number -> version(number * 10 + 1).equals(before.getLast()))
+                .findFirst().orElseThrow();
+        var first = last * 10 + 1;
+        var second = last * 10 + 2;
+        write(byOwner(4, approved(first)));
+        write(byOwner(5, proposed(last, second, 2, content(SPICES, IN_APPLE))));
+        write(byOwner(6, new Act.Approved(version(second), Set.of(version(first)), Set.of())));
+        write(byOwner(7, new Act.AllowedInPublic(version(second))));
+        assertEquals(before, alike(BANANA, SPICES), "after a public yes for another project");
     }
 
     /** What a question about {@link #QUESTION} depends on: how rare a word is, what the best one has, and the end. */

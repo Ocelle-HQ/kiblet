@@ -19,6 +19,7 @@ import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.search.Question;
+import dev.ocelle.kiblet.core.search.Standing;
 import dev.ocelle.kiblet.core.search.Words;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
@@ -485,6 +486,33 @@ final class BrokenStores {
             long place(Stored version) {
                 return version.is().state() == State.IN_FORCE ? version.place() + all.history().size()
                         : version.place();
+            }
+        });
+    }
+
+    /** Among equals by the state that the version really has, also if the project may not know of the yes. */
+    static Supplier<Store> ordersEqualsByTheirRealState() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            List<RuleId> ranked(Hits found, Hits everything, int most) {
+                var states = all.rules().stream().collect(Collectors.toMap(Rule::id, rule -> Standing.forOwner(
+                        rule.versions().stream().map(Version::state).toList())));
+                return found.ranked(found, found.best(), Comparator.comparing(states::get)).stream().limit(most)
+                        .toList();
+            }
+        });
+    }
+
+    /** Among equals, what is in force and allowed in public comes first, also if it is for another project only. */
+    static Supplier<Store> ordersEqualsByAYesForAnotherProject() {
+        return askedByProjects((all, asker, view) -> new Search(all, asker, view) {
+            @Override
+            List<RuleId> ranked(Hits found, Hits everything, int most) {
+                var first = all.rules().stream().filter(rule -> rule.versions().stream().anyMatch(version ->
+                        version.state() == State.IN_FORCE && version.publicPermission().isPresent()))
+                        .map(Rule::id).collect(Collectors.toSet());
+                return found.ranked(found, found.best(), Comparator.comparing(rule -> !first.contains(rule))).stream()
+                        .limit(most).toList();
             }
         });
     }
@@ -1839,10 +1867,16 @@ final class BrokenStores {
 
         /** At least a third of the best, best first, then the one that was stored last. */
         List<RuleId> ranked(Hits counted, double best) {
+            return ranked(counted, best, (_, _) -> 0);
+        }
+
+        /** @param equals the order of two with one score, before that of storing */
+        List<RuleId> ranked(Hits counted, double best, Comparator<RuleId> equals) {
             return rules().stream().filter(this::hasEnough).filter(rule -> score(rule, counted) * 3 >= best)
-                    .sorted(Comparator.<RuleId>comparingDouble(rule -> score(rule, counted)).thenComparingLong(
-                            rule -> with(rule).mapToLong(index -> words.get(index).get(rule)).max().orElseThrow())
-                            .reversed()).toList();
+                    .sorted(Comparator.<RuleId>comparingDouble(rule -> score(rule, counted)).reversed()
+                            .thenComparing(equals).thenComparing(Comparator.<RuleId>comparingLong(rule -> with(rule)
+                                    .mapToLong(index -> words.get(index).get(rule)).max().orElseThrow()).reversed()))
+                    .toList();
         }
 
         private boolean hasEnough(RuleId rule) {
@@ -1888,9 +1922,7 @@ final class BrokenStores {
 
         @Override
         public List<VisibleRule> alike(String text, RuleId without, int most) {
-            var words = Question.of(text).words();
-            var telling = words.stream().filter(word -> !word.isSmall()).toList();
-            var asked = telling.isEmpty() ? words : telling;
+            var asked = Question.of(text).forAlike().words();
             var others = versions.stream().filter(version -> !version.rule().equals(without)).toList();
             return ranked(hits(asked, others.stream().filter(this::applies).filter(this::isFound).toList()),
                     hits(asked, others), most).stream().map(this::shown).toList();

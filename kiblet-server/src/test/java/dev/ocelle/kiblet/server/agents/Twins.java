@@ -74,6 +74,7 @@ final class Twins {
     private static final String UNKNOWN_RULE = "This project has no rule ";
     static final String NO_VERSION = "This project has no such version.";
     static final String ALIKE = "These rules and proposals may look alike.";
+    private static final String NO_LIST = "The list of rules that may look alike comes only with the first answer";
     static final String NO_REQUEST = "This project has no such request.";
 
     /**
@@ -422,17 +423,17 @@ final class Twins {
         assertTrue(answer.contains("can store 200 proposals in 24 hours."), answer);
     }
 
-    /** issue 28, criteria 4 and 5: what may look alike, with search words and without, new and sent again. */
+    /** issue 28, criteria 4 and 5: what may look alike, with search words and without. Sent again, there is no list. */
     void lookAlike(String name) {
-        for (var again = 0; again < 2; again++) {
-            var expected = again == 0 ? STORED : "";
+        for (var isNew : List.of(true, false)) {
+            var expected = isNew ? STORED : NO_LIST;
             for (var text : List.of(QUESTION, "kapstok zeilboot", "walnoot lantaarn")) {
                 var sent = Map.<String, Object>of("text", text + " " + name, "reason", "Because.");
-                assertTrue(same(expected, "propose_rule", sent).contains(ALIKE), text);
+                assertEquals(isNew, same(expected, "propose_rule", sent).contains(ALIKE), text);
             }
             var sent = Map.<String, Object>of("text", "Found by its words " + name, "reason", "Because.",
                     "search_words", List.of(QUESTION.split(" ")));
-            assertEquals(again == 0, same(expected, "propose_rule", sent).contains("\n> vlinder trompet"));
+            assertEquals(isNew, same(expected, "propose_rule", sent).contains("\n> vlinder trompet"));
         }
     }
 

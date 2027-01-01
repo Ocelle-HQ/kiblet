@@ -364,6 +364,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatFindsNothingForAProject() {
         assertSearchFailures(BrokenStores::findsNothingForAProject, Map.ofEntries(
+                Map.entry("aYesForAnotherProjectChangesNothingInTheList",
+                        "its own proposals: nothing"),
                 Map.entry("eachTimeInPublicStartsAfreshAlsoForTheSearch",
                         "kurkuma recipe at time 0"),
                 Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
@@ -488,8 +490,26 @@ class BrokenStoresTest {
     }
 
     @Test
+    void noticesAStoreThatOrdersEqualsByTheirRealState() {
+        assertSearchFailures(BrokenStores::ordersEqualsByTheirRealState, Map.ofEntries(
+                Map.entry("aYesForAnotherProjectChangesNothingInTheList",
+                        "after a public yes for another project"),
+                Map.entry("aHiddenYesChangesNothingInTheList",
+                        "after a hidden yes")));
+    }
+
+    @Test
+    void noticesAStoreThatOrdersEqualsByAYesForAnotherProject() {
+        assertSearchFailures(BrokenStores::ordersEqualsByAYesForAnotherProject, Map.ofEntries(
+                Map.entry("aYesForAnotherProjectChangesNothingInTheList",
+                        "after a public yes for another project")));
+    }
+
+    @Test
     void noticesAStoreThatCountsOverAllRules() {
         assertSearchFailures(BrokenStores::countsOverAllRules, Map.ofEntries(
+                Map.entry("aYesForAnotherProjectChangesNothingInTheList",
+                        "after a public yes for another project"),
                 Map.entry("aHiddenYesChangesNothingInTheList",
                         "after a second one"),
                 Map.entry("whatIsHiddenChangesNothingInTheList",
@@ -513,6 +533,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatCutsBeforeItLeavesOutWhatIsHidden() {
         assertSearchFailures(BrokenStores::cutsBeforeItLeavesOutWhatIsHidden, Map.ofEntries(
+                Map.entry("aYesForAnotherProjectChangesNothingInTheList",
+                        "after a public yes for another project"),
                 Map.entry("aHiddenYesChangesNothingInTheList",
                         "after a second one"),
                 Map.entry("whatIsHiddenChangesNothingInTheList",

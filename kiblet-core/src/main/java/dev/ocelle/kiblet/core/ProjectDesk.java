@@ -151,10 +151,11 @@ public final class ProjectDesk {
      * answer and nothing is stored. White space around the text and the form of its line ends do not count. Of
      * several, the answer is one that the project gets, else one that waits, that was rejected, that has ended.
      *
-     * <p>With the answer come at most ten rules that may look alike: rules that the project gets, and those that it
-     * proposed, in every state. They are found by the words of the text and, if it is stored now, by the search words
-     * sent with it. That is advice: it changes nothing. It rests only on what the project may see. The search words of
-     * others find nothing.
+     * <p>With what is stored come at most ten rules that may look alike: rules that the project gets, and those that it
+     * proposed, in every state. They are found by the words of the text and by the search words sent with it. That is
+     * advice: it changes nothing. It rests only on what the project may see. The search words of others find nothing.
+     * A repeat starts no search and has an empty list. A search takes long in a large store, and no limit counts a
+     * repeat; so each search counts in the {@link Limit}.
      *
      * @param searchWords words by which the rule is found, beside its text. They are no part of it: a repeat with
      *     others stores nothing, and they count for no size. White space around one is cut off, and one that is there
@@ -215,7 +216,7 @@ public final class ProjectDesk {
      * the rule, that is the answer and nothing is stored. Text and reason are compared as in {@link #proposeRule}.
      * What waits or was rejected and somebody else proposed is never confirmed.
      *
-     * <p>What may look alike comes with the answer as in {@link #proposeRule(Content, List, Limit)}.
+     * <p>What may look alike comes with what is stored as in {@link #proposeRule(Content, List, Limit)}.
      *
      * @param searchWords as in {@link #proposeRule(Content, List, Limit)}; those of older versions still find the rule
      * @param limit asked just before storing, so never for a repeat or a refusal
@@ -448,9 +449,10 @@ public final class ProjectDesk {
     /** @param read all that had a yes, and more */
     private static Proposed withAlike(ProjectView view, Project project, List<VisibleRule> read, OwnProposal own,
             Content content, List<String> searchWords) {
-        // Of a repeat only what is there already counts, so that other search words do not change the answer.
-        var question = Stream.concat(own.stored() ? searchWords.stream() : Stream.empty(), Stream.of(content.text()))
-                .collect(Collectors.joining("\n"));
+        if (!own.stored()) {
+            return new Proposed(own, List.of());
+        }
+        var question = Stream.concat(searchWords.stream(), Stream.of(content.text())).collect(Collectors.joining("\n"));
         var alike = view.alike(question, own.rule(), MOST_ALIKE);
         // The state of a proposal depends on all versions of its rule that had a yes, and those were read before.
         var sight = new Sight(project, joined(Stream.concat(read.stream(), alike.stream()).toList()));

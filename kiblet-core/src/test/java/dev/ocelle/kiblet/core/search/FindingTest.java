@@ -22,21 +22,32 @@ class FindingTest {
     private final Map<String, Set<String>> wordsOfRules = new LinkedHashMap<>();
     private final Map<String, Long> numbers = new HashMap<>();
     private final List<Asked> questions = new ArrayList<>();
+    private final List<Asked> sentences = new ArrayList<>();
     private int withSearchWords;
 
     FindingTest() throws IOException {
-        try (var in = FindingTest.class.getResourceAsStream("/search/rules.txt")) {
-            new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
-                    .filter(line -> !line.isEmpty() && !line.startsWith("#")).forEach(this::read);
+        lines("/search/rules.txt").forEach(this::read);
+        lines("/search/sentences.txt").forEach(line -> sentences.add(asked(line)));
+    }
+
+    private static List<String> lines(String file) throws IOException {
+        try (var in = FindingTest.class.getResourceAsStream(file)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#")).toList();
         }
     }
 
-    private void read(String line) {
+    private static Asked asked(String line) {
         var parts = line.split("\\|", -1);
+        return new Asked(parts[0].strip(), parts[1].strip());
+    }
+
+    private void read(String line) {
         if (line.startsWith("?")) {
-            questions.add(new Asked(parts[0].substring(1).strip(), parts[1].strip()));
+            questions.add(asked(line.substring(1)));
             return;
         }
+        var parts = line.split("\\|", -1);
         var name = parts[0].strip();
         withSearchWords += parts[2].isBlank() ? 0 : 1;
         numbers.put(name, (long) numbers.size());
@@ -54,7 +65,7 @@ class FindingTest {
     }
 
     private List<String> firstTen(String question) {
-        return Ranking.all(Question.of(question), this::find).stream().limit(10).toList();
+        return Ranking.all(Question.of(question), this::find, _ -> Map.of()).stream().limit(10).toList();
     }
 
     /** SC-003 of the mission. Some of the words are only in the search words: issue 28, criterion 1. */
@@ -68,11 +79,23 @@ class FindingTest {
                 .filter(asked -> !firstTen(asked.question()).contains(asked.rule())).toList());
     }
 
+    /** Without a lower weight of small words such as "de" and "is", 28 of these 32 come first. */
+    @Test
+    void aWholeSentenceFindsItsRuleFirst() {
+        assertEquals(32, sentences.size());
+        assertEquals(List.of(), sentences.stream()
+                .filter(asked -> !firstTen(asked.question()).contains(asked.rule())).toList());
+
+        var notFirst = sentences.stream()
+                .filter(asked -> !firstTen(asked.question()).getFirst().equals(asked.rule())).toList();
+        assertTrue(notFirst.size() <= 2, notFirst::toString);
+    }
+
     /** Issue 28, criterion 6: the opposite can be found, so nothing may call it the same. */
     @Test
     void theOppositeCanBeFound() {
         var opposite = Question.of("Always commit generated code, so that nobody has to build it again.");
 
-        assertTrue(Ranking.alike(opposite, this::find, 10).contains("generated-ignored"));
+        assertTrue(Ranking.alike(opposite, this::find, _ -> Map.of(), 10).contains("generated-ignored"));
     }
 }

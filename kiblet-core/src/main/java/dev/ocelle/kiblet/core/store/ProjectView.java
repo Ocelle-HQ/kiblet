@@ -88,10 +88,14 @@ public interface ProjectView {
      * <p>Shared: of each rule one version comes back, whether it has the words or not: the given one, or else the
      * newest own one for the asker or for all projects.
      * <p>Adapter: the order itself is not promised, nor how much of what fits less is left out.
-     * {@code core.search} gives one that keeps all this: for equal scores the rule comes first of which the last stored
-     * version that was found is the later one. An entry is stored in the same change as what it is about, and what was
-     * stored before there was a search is found too. The time does not grow with what
-     * others have, nor with what the asker proposed before it became public.
+     * {@code core.search} gives one that keeps all this: for equal scores a rule in force comes first, then one that
+     * waits, then the rest, each as the asker sees it, and then the rule of which the last stored version that was
+     * found is the later one. An entry is stored in the same change as what it is about, and what was
+     * stored before there was a search is found too.
+     * <p>Adapter: it reads nothing of other rules, and of the rules that it finds only facts without text about hidden
+     * versions. What the asker proposed before it became public is hidden too. With SQLite the time grows slowly with how much all projects have stored, by up to about half for a long question with
+     * 3,000 hidden proposals. An agent that asks often can notice this, and perhaps single acts. It does not learn
+     * whose or what.
      */
     List<VisibleRule> alike(String question, RuleId without, int most);
 

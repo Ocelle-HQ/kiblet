@@ -8,11 +8,18 @@ import static dev.ocelle.kiblet.core.DeskFixture.IN_BANANA;
 import static dev.ocelle.kiblet.core.DeskFixture.against;
 import static dev.ocelle.kiblet.core.DeskFixture.content;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.store.Act;
+import dev.ocelle.kiblet.store.tests.MemoryStore;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -25,9 +32,11 @@ class AlikeTest {
     private static final String WORDS = "Sort the walnoot before the vlinder.";
     private static final Limit NO_LIMIT = (_, _) -> { };
 
-    private final DeskFixture desks = new DeskFixture();
+    private final MemoryStore store = new MemoryStore();
+    private final DeskFixture desks = new DeskFixture(store);
     private final OwnerDesk owner = desks.owner;
     private final ProjectDesk apple = desks.apple;
+    private final AtomicInteger searches = new AtomicInteger();
 
     private static Proposed propose(ProjectDesk desk, String text, String... searchWords) {
         return desk.proposeRule(content(text, IN_APPLE), List.of(searchWords), NO_LIMIT);
@@ -63,14 +72,11 @@ class AlikeTest {
     void theRuleOfTheProposalIsNeverListed() {
         var first = propose(apple, WORDS);
         assertEquals(List.of(), first.alike());
-        assertEquals(List.of(), propose(apple, WORDS).alike(), "a repeat");
 
         var second = apple.proposeVersion(first.own().rule(), content(WORDS + " Always.", IN_APPLE), List.of(),
                 NO_LIMIT);
         assertTrue(second.own().stored());
         assertEquals(List.of(), second.alike());
-        assertEquals(List.of(), apple.proposeVersion(first.own().rule(), content(WORDS, IN_APPLE), List.of(),
-                NO_LIMIT).alike(), "a repeat of an older version");
 
         assertEquals(List.of(WORDS + " Always. 2 WAITING"), lines(propose(apple, "A walnoot and a vlinder.")));
     }
@@ -85,13 +91,11 @@ class AlikeTest {
                 .reversed(), lines(propose(apple, WORDS)));
     }
 
-    /** A new proposal asks with its search words and its text, a repeat with its text alone. */
     @Test
     void theSearchWordsOfANewProposalCountInItsQuestion() {
         desks.inForce(WORDS, EVERYWHERE);
 
         assertEquals(List.of(WORDS + " 1 APPROVED"), lines(propose(apple, "Something else.", "walnoot", "vlinder")));
-        assertEquals(List.of(), propose(apple, "Something else.", "walnoot", "vlinder").alike(), "a repeat");
         // The reason of the proposal is not in its question.
         assertEquals(List.of(), apple.proposeRule(new Content("Another thing.", WORDS, null, IN_APPLE, Set.of(),
                 Set.of(), List.of()), List.of(), NO_LIMIT).alike());
@@ -139,8 +143,93 @@ class AlikeTest {
         owner.withdraw(ended.version());
         owner.yes(propose(apple, WORDS + " One is approved.").own().version());
 
-        assertAsInTheList(apple, List.of(ProposalState.APPROVED, ProposalState.ENDED, ProposalState.REJECTED,
-                ProposalState.WAITING));
+        assertAsInTheList(apple, List.of(ProposalState.APPROVED, ProposalState.WAITING, ProposalState.ENDED,
+                ProposalState.REJECTED));
+    }
+
+    private ProjectDesk countingSearches() {
+        return new Kiblet(WatchedStore.of(store, (question, _) -> {
+            if (question.equals("alike")) {
+                searches.incrementAndGet();
+            }
+        }), () -> Instant.EPOCH, UUID::randomUUID).forProject(APPLE, DeskFixture.ROBOT);
+    }
+
+    /**
+     * A search takes long, and only what is stored counts in the limit of a key. So nothing else may start one, or one
+     * key could keep the store busy without an end.
+     */
+    @Test
+    void onlyAProposalThatIsStoredStartsASearch() {
+        var desk = countingSearches();
+        var rule = propose(desk, WORDS).own().rule();
+        desk.proposeVersion(rule, content("Another version.", IN_APPLE), List.of(), NO_LIMIT);
+        assertEquals(2, searches.getAndSet(0), "the searches are not counted");
+
+        assertEquals(List.of(), propose(desk, "Another version.").alike(), "a repeat");
+        assertEquals(List.of(), desk.proposeVersion(rule, content(WORDS, IN_APPLE), List.of(), NO_LIMIT).alike(),
+                "a repeat of an older version");
+        assertEquals(0, searches.get(), "after repeats");
+
+        Limit full = (_, _) -> {
+            throw new IllegalStateException("the limit is reached");
+        };
+        var fresh = content("Something new.", IN_APPLE);
+        assertThrows(IllegalStateException.class, () -> desk.proposeRule(fresh, List.of(), full));
+        assertThrows(IllegalStateException.class, () -> desk.proposeVersion(rule, fresh, List.of(), full));
+        var unknown = DeskFixture.NO_RULE;
+        for (var refused : List.of(content(" ", IN_APPLE), content("For another.", IN_BANANA),
+                content("With a link.", IN_APPLE, new Link.Contradicts(unknown)), content("With another.", IN_APPLE,
+                        DeskFixture.whole(DeskFixture.NO_VERSION)),
+                new Content("With a kind.", "why", null, IN_APPLE, Set.of(new WorkKind("unknown")), Set.of(),
+                        List.of()))) {
+            assertThrows(Refused.class, () -> desk.proposeRule(refused, List.of(), NO_LIMIT), refused::text);
+            assertThrows(Refused.class, () -> desk.proposeVersion(rule, refused, List.of(), NO_LIMIT), refused::text);
+        }
+        assertThrows(Refused.class, () -> desk.proposeVersion(unknown, fresh, List.of(), NO_LIMIT));
+        var forAll = content("For all.", EVERYWHERE);
+        assertThrows(Refused.class, () -> desk.proposeVersion(rule, forAll, List.of(), NO_LIMIT));
+        var blank = List.of(" ");
+        assertThrows(Refused.class, () -> desk.proposeRule(fresh, blank, NO_LIMIT));
+        assertEquals(0, searches.get(), "after refusals");
+    }
+
+    /** Also when the rule has all its versions, or the project has no room left. */
+    @Test
+    void aFullRuleOrProjectStartsNoSearch() {
+        var rule = propose(apple, "Version 1.").own().rule();
+        IntStream.rangeClosed(2, 200).forEach(number -> apple.proposeVersion(rule,
+                content("Version " + number + ".", IN_APPLE)));
+        var desk = countingSearches();
+        var oneMore = content("Version 201.", IN_APPLE);
+        assertEquals(new Reason.TooManyVersions(), assertThrows(Refused.class, () ->
+                desk.proposeVersion(rule, oneMore, List.of(), NO_LIMIT)).reason());
+
+        store.change(APPLE, changes -> {
+            changes.propose(DeskFixture.NOW, DeskFixture.ROBOT, new Act.Proposed(new RuleId(UUID.randomUUID()),
+                    new VersionId(UUID.randomUUID()), 1, content("x".repeat(5_000_000), IN_APPLE), Optional.empty()));
+            return null;
+        });
+        assertEquals(new Reason.TooMuchNotApproved(5_000_000), assertThrows(Refused.class, () ->
+                propose(desk, "One more.")).reason());
+        assertEquals(0, searches.get());
+    }
+
+    /** It would be last if the order knew of the yes: that is what a public project may not hear. */
+    @Test
+    void aHiddenYesDoesNotMoveARuleAmongEquals() {
+        desks.setPublic(APPLE, true);
+        var own = IntStream.range(0, 3).mapToObj(number ->
+                propose(apple, WORDS + " Number" + number).own()).toList();
+        var expected = List.of(WORDS + " Number2 1 WAITING", WORDS + " Number1 1 WAITING",
+                WORDS + " Number0 1 WAITING");
+        owner.yes(own.getFirst().version());
+        assertEquals(expected, lines(propose(apple, "A walnoot and a vlinder.")), "a yes");
+        owner.withdraw(own.getFirst().version());
+        owner.yes(own.getLast().version());
+        owner.withdraw(own.getLast().version());
+        assertEquals(expected, lines(propose(apple, "The walnoot or the vlinder.")).stream()
+                .filter(line -> line.contains("Number")).toList(), "a withdrawal");
     }
 
     @Test
@@ -155,7 +244,7 @@ class AlikeTest {
         // Now the project knows of a version of this rule that was in force.
         desks.released(desks.inForce(hidden, "Nothing of that.", IN_APPLE));
         var newest = apple.proposeVersion(hidden.rule(), content("Nothing of that either.", IN_APPLE));
-        assertEquals(List.of(WORDS + " 1 WAITING", "Nothing of that. 2 APPROVED"),
+        assertEquals(List.of("Nothing of that. 2 APPROVED", WORDS + " 1 WAITING"),
                 lines(propose(apple, "walnoot vlinder")));
         owner.withdraw(owner.rule(hidden.rule()).versions().get(1).id());
 

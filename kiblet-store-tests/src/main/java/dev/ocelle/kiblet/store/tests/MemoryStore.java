@@ -21,6 +21,7 @@ import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.search.Ranking;
+import dev.ocelle.kiblet.core.search.Standing;
 import dev.ocelle.kiblet.core.search.Words;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
@@ -245,9 +246,21 @@ public final class MemoryStore implements Store {
                     && found.get(proposed.rule()).versions().stream()
                             .anyMatch(version -> version.id().equals(proposed.version())),
                     proposed -> own.contains(proposed.version()));
-            return Ranking.alike(Question.of(question), word -> having(word, entries), most).stream()
+            return Ranking.alike(Question.of(question), word -> having(word, entries),
+                            equal -> standings(equal, given.keySet(), isPublic), most).stream()
                     // The versions of a rule come in reverse, so the first one is the newest.
                     .map(id -> onlyFirst(given.getOrDefault(id, found.get(id)))).toList();
+        }
+
+        /** As this project sees them. */
+        private Map<RuleId, Standing> standings(Set<RuleId> equal, Set<RuleId> given, boolean isPublic) {
+            var known = rules(version -> hadAYes(version) && (!isPublic || version.publicPermission().isPresent()))
+                    .stream().map(VisibleRule::id).collect(Collectors.toSet());
+            var own = ownVersions();
+            var newestOwn = rules(version -> own.contains(version.id())).stream()
+                    .collect(Collectors.toMap(VisibleRule::id, rule -> rule.versions().getFirst().state()));
+            return equal.stream().collect(Collectors.toMap(Function.identity(), rule -> given.contains(rule)
+                    ? Standing.IN_FORCE : Standing.ofProposal(newestOwn.get(rule), known.contains(rule))));
         }
 
         private static VisibleRule onlyFirst(VisibleRule rule) {
@@ -420,7 +433,9 @@ public final class MemoryStore implements Store {
         @Override
         public List<RuleId> find(String question) {
             var entries = findable(data.entries(), _ -> true, _ -> true);
-            return Ranking.all(Question.of(question), word -> having(word, entries));
+            return Ranking.all(Question.of(question), word -> having(word, entries), _ -> rules().stream()
+                    .collect(Collectors.toMap(Rule::id, rule -> Standing.forOwner(
+                            rule.versions().stream().map(Version::state).toList()))));
         }
 
         /** Each rule with the versions that are wanted; none without one. */

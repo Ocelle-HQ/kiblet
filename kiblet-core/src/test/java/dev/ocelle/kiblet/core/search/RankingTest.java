@@ -7,6 +7,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -14,6 +17,9 @@ class RankingTest {
 
     /** For each word of a question where it is found. A thing with a higher number was stored later. */
     private final Map<String, Map<String, Long>> found = new HashMap<>();
+    private final Map<String, Standing> standings = new HashMap<>();
+    /** For which things a standing was asked, each time. */
+    private final List<Set<String>> equal = new ArrayList<>();
 
     private void found(String word, Map<String, Long> where) {
         found.put(word, where);
@@ -33,12 +39,22 @@ class RankingTest {
         return found.getOrDefault(word.text(), Map.of());
     }
 
+    private Map<String, Standing> standings(Set<String> things) {
+        equal.add(things);
+        return things.stream().collect(Collectors.toMap(Function.identity(),
+                thing -> standings.getOrDefault(thing, Standing.WAITING)));
+    }
+
     private List<String> all(String question) {
-        return Ranking.all(Question.of(question), this::find);
+        return Ranking.all(Question.of(question), this::find, this::standings);
     }
 
     private List<String> alike(String question) {
-        return Ranking.alike(Question.of(question), this::find, 10);
+        return alike(question, 10);
+    }
+
+    private List<String> alike(String question, int most) {
+        return Ranking.alike(Question.of(question), this::find, this::standings, most);
     }
 
     @Test
@@ -47,8 +63,53 @@ class RankingTest {
         found("blue", Map.of("both", 2L));
         found("the", Map.of("small", 3L));
 
-        // "red" is found twice, "blue" and "the" once. Every word counts for the owner.
-        assertEquals(List.of("both", "small", "one"), all("the red blue green"));
+        // Also what has only a small word, but that says less than the common "red".
+        assertEquals(List.of("both", "one", "small"), all("the red blue green"));
+    }
+
+    @Test
+    void aSmallWordWeighsLittleForTheOwnerIfThereIsAnother() {
+        found("red", others(9, "common"));
+        found("the", Map.of("small", 1L, "both", 1L));
+        found("with", Map.of("small", 1L));
+        found("blue", Map.of("both", 1L, "blue", 2L));
+
+        // It still decides between two that are else the same. "red" weighs 1/(1+ln 10) = 0.30.
+        assertEquals(List.of("both", "blue", "common"), all("with the red blue").subList(0, 3));
+        assertEquals("small", all("with the red blue").getLast());
+        // Without another word each counts in full.
+        assertEquals(List.of("small", "both"), all("with the"));
+    }
+
+    @Test
+    void ofEqualScoresWhatIsInForceComesFirstThenWhatWaits() {
+        var things = Map.of("closed", 9L, "waits", 8L, "old", 1L, "new", 2L);
+        found("red", things);
+        found("blue", things);
+        standings.putAll(Map.of("closed", Standing.CLOSED, "waits", Standing.WAITING, "old", Standing.IN_FORCE,
+                "new", Standing.IN_FORCE));
+
+        assertEquals(List.of("new", "old", "waits", "closed"), all("red blue"));
+        assertEquals(List.of("new", "old", "waits", "closed"), alike("red blue"));
+        assertEquals(List.of("new"), alike("red blue", 1));
+        assertEquals(List.of(things.keySet(), things.keySet(), things.keySet()), equal);
+    }
+
+    /** The question for the standings takes time. */
+    @Test
+    void theStandingIsAskedOnlyIfItDecides() {
+        found("w1", Map.of("best", 1L, "b", 2L, "c", 3L, "d", 4L, "e", 5L));
+        found("w2", Map.of("best", 1L, "b", 2L, "c", 3L, "d", 4L));
+        found("w3", Map.of("best", 1L, "b", 2L));
+        found("w4", Map.of("best", 1L));
+
+        // The scores of c and d are equal, and those of all others differ.
+        assertEquals(List.of("best", "b"), alike("w1 w2 w3 w4", 2));
+        assertEquals(List.of(), equal);
+        assertEquals(List.of("best", "b", "d"), alike("w1 w2 w3 w4", 3));
+        assertEquals(List.of(Set.of("c", "d")), equal);
+        assertEquals(List.of("best", "b", "d", "c", "e"), all("w1 w2 w3 w4"));
+        assertEquals(List.of(Set.of("c", "d"), Set.of("c", "d")), equal);
     }
 
     @Test
@@ -178,7 +239,7 @@ class RankingTest {
         found("blue", others(30));
 
         assertEquals(List.of("other29", "other28", "other27"),
-                Ranking.alike(Question.of("red blue"), this::find, 3));
+                alike("red blue", 3));
         assertEquals(30, all("red blue").size());
     }
 
@@ -196,7 +257,7 @@ class RankingTest {
         Ranking.alike(Question.of("the red with blue"), word -> {
             asked.add(word.text());
             return Map.<String, Long>of();
-        }, 10);
+        }, this::standings, 10);
 
         assertEquals(List.of("red", "blue"), asked);
     }

@@ -76,7 +76,8 @@ class RandomHistoriesFailureTest {
             assertTrue(failureOfFixed(broken).contains("\nalike() of "));
         }
         for (var broken : List.<Supplier<Supplier<Store>>>of(BrokenStores::findsBySearchWordsOfOthers,
-                BrokenStores::movesARuleAfterAHiddenYes, BrokenStores::countsOverAllRules,
+                BrokenStores::movesARuleAfterAHiddenYes, BrokenStores::ordersEqualsByTheirRealState,
+                BrokenStores::countsOverAllRules,
                 BrokenStores::weighsAWordByHiddenRules, BrokenStores::measuresByTheBestHiddenRule,
                 BrokenStores::cutsBeforeItLeavesOutWhatIsHidden)) {
             var message = failureOfFixed(() -> BrokenStores.alsoInChanges(broken.get()));

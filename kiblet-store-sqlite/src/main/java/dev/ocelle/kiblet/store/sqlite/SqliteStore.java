@@ -392,7 +392,7 @@ public final class SqliteStore implements Store {
 
         @Override
         public List<RuleId> find(String question) {
-            return transaction.run(on -> SearchIndex.find(on, Question.of(question)));
+            return SearchIndex.find(transaction, Question.of(question));
         }
 
         @Override

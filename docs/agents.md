@@ -128,17 +128,20 @@ The list has one line for each rule: the newest proposal of the project. It has 
 
 This list shows only the beginning of each proposal, in lines with `> `, also of approved ones. The rules themselves come from `get_rules`.
 
-If an agent sends the same proposal again, Kiblet stores nothing and tells it the state of the first, also when the list no longer shows it.
+If an agent sends the same proposal again, Kiblet stores nothing and tells it the state of the first, also when the list no longer shows it. It does not look again for rules that may look alike, and says so.
 
 **Search words** (`search_words`) help the owner find a rule by words that are not in its text. The agent sends them beside a proposal, about ten in Dutch and ten in English. They are no part of the rule: no agent ever gets them, and the same proposal with other search words is still the same proposal, so nothing is stored. They cannot be added later: only a new version with other content brings new ones. They also help where Kiblet does not find a plural by itself: `lijst` and `lijsten` find each other, but `boom` and `bomen` do not, because the word changes inside.
 
 **After a proposal, the answer can name rules that may look alike**, at most ten. They are rules that the project gets and proposals of its own, in every state, that share words with the new one.
 
 - It is only advice. The proposal is stored all the same, and nothing changes in what `get_rules` gives.
-- Kiblet compares words, not what they mean. So a rule in the list can also say the opposite. The agent has to read both.
-- Kiblet asks with the text of the new proposal and its search words, not with its reason. For a proposal that is sent again it asks with the text alone.
+- Kiblet compares words, not what they mean. So a rule in the list can also say the opposite.
+- The list shows only the first 100 characters of each. `get_rules` gives the approved ones whole. Only the owner can read the others whole. So if one seems to say the same or the opposite, the agent tells the person it works for.
+- Kiblet asks with the text of the new proposal and its search words, not with its reason.
+- The list comes only with the first answer, when the proposal is stored. If the agent sends the proposal again, Kiblet does not search. The answer then says that the list comes only with the first answer. It says so every time, also if the first answer had no list.
 - It looks in the text and the reason of those rules and proposals, and in the search words that this project sent itself. The search words of other projects do not count.
-- Kiblet names nothing that this project may not see. If nothing looks alike, the answer has no such list.
+- If two fit equally well, rules in force come first, then what waits, then the rest.
+- Kiblet names nothing that this project may not see. If nothing looks alike, the first answer has no such list.
 
 **A proposal can still hide something.** Kiblet refuses more than two invisible characters in a row, so a long hidden message in one place does not get through. But up to two can stay behind each visible character, and many of them together can carry a message that you do not see and an agent can read. Kiblet tells the app of the owner which parts of a proposal have such characters, so that it can warn you. Take care with a proposal that comes from a source you do not trust.
 

@@ -122,7 +122,7 @@ A version that the owner writes has no search words. Those of older versions sti
 
 ## Find a rule
 
-`GET /owner/search?words=…` finds rules by words, in every state: by the text, the reason and the search words of every version that a rule ever had. One word is enough, and the best hit comes first. `lijst` also finds `lijsten`, and `geimporteerde` finds `geïmporteerde`. A word of three letters or less finds only itself, except in scripts without spaces. Send at most 500 characters. In `words`, send a `+` as `%2B`, because a bare one is a space: `C%2B%2B` asks for `C++`.
+`GET /owner/search?words=…` finds rules by words, in every state: by the text, the reason and the search words of every version that a rule ever had. One word is enough, and the best hit comes first. Small words such as `de` or `is` count for little beside another word. If rules fit equally well, those in force come first, then those that wait, then the rest. Send at most 500 characters. In `words`, send a `+` as `%2B`, because a bare one is a space, and a `#` as `%23`: `C%2B%2B` asks for `C++`.
 
 ```text
 GET /owner/search?words=zone
@@ -130,6 +130,18 @@ GET /owner/search?words=zone
 200 {"items":[{"rule":"c3036c00-93e3-4436-be0f-7a213970ce96",
      "versions":[{"id":"457fbc97-c393-4cb4-9a8f-17a5244f0a75","number":3,"state":"in-force",…}]}],"next":null}
 ```
+
+What a word finds:
+
+- Capitals and accents play no part: `geimporteerde` finds `geïmporteerde`.
+- A word of four letters or more also finds longer words that begin with it: `lijst` finds `lijsten`. Usual endings are cut off first, if at least four letters are left. So `lijsten` finds `lijst`, and `tests` finds `test`.
+- **A word of three letters or less finds only itself**, and a plural of it does not find it: `bug` does not find `bugs`, and `bugs` does not find `bug`. The same goes for `key` and `keys`. Search for both.
+- A plural that changes inside is not found either: `boom` and `bomen`.
+- Typing mistakes are not corrected.
+- `+` and `#` count only at the end of a word: `c++` and `c#` are words, `read+write` is two words, and `28` finds `#28`.
+- In scripts without spaces, such as Chinese, Japanese or Thai, two signs side by side find every place where they stand like that. A single sign finds only the places where another sign follows it, or where it stands alone. It does not find a place where it is the last of several.
+
+**If nothing is found**, `items` is empty. Say that no rule has these words, and not that there is no such rule. Suggest another word, a single word, or the plural.
 
 Each hit is one rule with the versions that wait or are in force, or else the newest one. **Show the `state` of each**: a rejected or withdrawn rule is found too. The word can stand in an older version, so it need not be in what you show. If rules change while the owner goes from page to page, a rule can come twice or be missing: then start again.
 
@@ -294,7 +306,7 @@ The address is the answer: a yes cannot be narrowed by a field, and an unknown f
 
 `GET /owner/reports` lists what agents have not dealt with yet. A decision of a report has `unclear`: the reasons of the question, with the `record` that each `sentence` is from. It is filled only when the decision counts because the owner said yes to an unclear record, otherwise empty. Show them, each `sentence` as quoted text. `PUT /owner/reports/{report}/dealt-with` (204) ends the wait for all projects. `GET /owner/sources` shows whether a repository can be read.
 
-**There is no list yet** of rejected proposals of a rule that was never in force, of answered questions, or of reports marked as dealt with. If your app should show them, note the ids and answers yourself.
+**There is no list yet** of rejected proposals of a rule that was never in force, of answered questions, or of reports marked as dealt with. If your app should show them, note the ids and answers yourself. [The search](#find-a-rule) finds such a rejected proposal by its words.
 
 ## What Kiblet keeps
 

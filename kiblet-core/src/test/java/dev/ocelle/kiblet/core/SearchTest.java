@@ -52,8 +52,9 @@ class SearchTest {
         desks.inForce("takes its place", EVERYWHERE, DeskFixture.whole(replaced));
 
         for (var words : List.of("zuivel", "Dairy?")) {
-            assertEquals(List.of("replaced[ 1 REPLACED]", "withdrawn[ 1 WITHDRAWN]", "rejected[ 1 REJECTED]",
-                    "in force[ 1 IN_FORCE]", "waits[ 1 WAITING]"), found(words));
+            // They fit equally well, so what is in force comes first, then what waits, then the last one stored.
+            assertEquals(List.of("in force[ 1 IN_FORCE]", "waits[ 1 WAITING]", "replaced[ 1 REPLACED]",
+                    "withdrawn[ 1 WITHDRAWN]", "rejected[ 1 REJECTED]"), found(words));
         }
         // Without search words by its text.
         assertEquals(List.of("takes its place[ 1 IN_FORCE]"), found("places"));

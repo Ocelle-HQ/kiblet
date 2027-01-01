@@ -16,6 +16,8 @@ final class Layout {
         String read(String file) throws IOException;
     }
 
+    private static final System.Logger LOG = System.getLogger(Layout.class.getName());
+
     /** The folders of the layout files, one for each kind of file. */
     static final String RULES = "layout";
     static final String ACCESS = "access-layout";
@@ -53,6 +55,11 @@ final class Layout {
      * and columns. It cannot rebuild a table that others refer to: foreign keys stay on inside a transaction.
      */
     void upgrade(Connection connection, int from) throws IOException, SQLException {
+        // A new database has no layout yet, and its making takes no time.
+        if (from > 0 && from < newest()) {
+            LOG.log(System.Logger.Level.INFO, "An older database is changed from layout " + from + " to layout "
+                    + newest() + ". This can take minutes. Do not stop Kiblet; it answers when this is done.");
+        }
         for (var number = from + 1; number <= newest(); number++) {
             var file = files.get(number - 1);
             var script = source.read(file);

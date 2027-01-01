@@ -1,0 +1,38 @@
+# Whole sentences, as an owner could ask them: question | rule of rules.txt that it should find first.
+# The weight of small words was chosen with the first half. The second half was only used to measure it.
+
+# To choose with
+Mag ik een lege catch laten staan als de fout er niet toe doet? | no-empty-catch
+What do we do with a test that is sometimes red? | flaky-same-day
+Is het de bedoeling dat een knop zegt wat hij doet? | button-verb
+Should I write the test before I fix the bug? | test-first
+Hoe lang mogen we de gegevens van een klant bewaren? | retention
+Can I put the password for the database in the repository? | secrets-repo
+Wat is de regel voor het gebruik van een pointer in C++? | cpp-smart-pointers
+Is it allowed to use a star import in the code? | no-wildcard-import
+Hoe vaak moeten we het terugzetten van de back-up oefenen? | backup-restore
+How many steps may there be in a stream? | streams-short
+Moet er bij de CORS een lijst van de herkomst zijn? | cors-list
+What is the rule for the names of events that are in the past? | event-names
+Wie is de baas over de gegevens in een tabel? | data-owner
+How wide can a line of code be? | max-line
+Kan ik de tekst van een gebruiker zo op de pagina zetten? | html-escaped
+When is it too late to do a release in the week? | friday-release
+
+# To measure with
+Mag er op vrijdag nog iets live worden gezet? | friday-release
+Do we have to give the reason in a comment, or is it for what the code does? | comments-why
+Is er een regel over het gebruik van tabs en spaties in de code? | tabs-spaces
+May I commit the code that is made by the build? | generated-ignored
+Hoe moet het met de tijd als de gebruiker in een andere tijdzone is? | utc-stored
+What should happen with a call to another service that takes too long? | timeouts
+Wat moet er in de naam staan als het om een eenheid gaat? | units-in-names
+How do I ask for the review of a change to the signing in? | security-review
+Kan de sessie van een gebruiker na een tijd zonder activiteit verlopen? | session-timeout
+Is there a limit for the size of a file that a user can upload? | upload-limit
+Wie moet het weten als een taak groter wordt dan er was gevraagd? | ask-scope
+Which of the dependencies should be in the lock file? | lock-file
+Hoe vaak mag een aanroep opnieuw als het is mislukt? | retry-limited
+What is the text of an error page if it is not to show the stack trace? | error-page
+Moet de documentatie in het Nederlands of in het Engels zijn? | language-english
+Can an agent delete a branch that it did not make? | agent-no-delete

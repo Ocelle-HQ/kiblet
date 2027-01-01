@@ -10,9 +10,11 @@ import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.search.Question;
+import dev.ocelle.kiblet.core.search.Standing;
 import dev.ocelle.kiblet.core.store.VisibleRule;
 import dev.ocelle.kiblet.store.sqlite.SqliteStore.AskedBy;
 import dev.ocelle.kiblet.store.sqlite.SqliteStore.StoredVersion;
@@ -43,7 +45,7 @@ final class Proposals {
     /** How many waiting versions are in memory at the same time when the owner goes over all. */
     private static final int PART = 20;
 
-    private static final String STATE =
+    static final String STATE =
             "(SELECT state FROM effect WHERE effect.version = proposal.version ORDER BY effect.seq DESC LIMIT 1)";
     private static final String HAD_A_YES = "EXISTS (SELECT 1 FROM approved_version"
             + " WHERE approved_version.reach = proposal.reach AND approved_version.version = proposal.version)";
@@ -88,6 +90,24 @@ final class Proposals {
             FROM (SELECT * FROM proposal INDEXED BY proposal_by_rule WHERE rule = ?3 AND reach = ?1
                 UNION ALL SELECT * FROM proposal INDEXED BY proposal_by_rule WHERE rule = ?3 AND reach = '') AS proposal
             WHERE is_given OR is_own ORDER BY is_given DESC, number DESC LIMIT 1""".formatted(STATE, IS_OWN);
+
+    /**
+     * Of each of the rules in ?3 what its {@link Standing} rests on, all of it as {@code Sight} sees it: whether the
+     * project gets a version, whether it knows of one that had a yes, and the state of its newest own one. Two looks
+     * into the index as in {@link #MAY_READ}.
+     */
+    static final String STANDING_OF_RULES = """
+            WITH seen AS MATERIALIZED (SELECT rule, number, %1$s AS state, %2$s AS is_own,
+                    ?2 = 0 OR EXISTS (SELECT 1 FROM public_permission
+                        WHERE public_permission.version = proposal.version) AS is_released
+                FROM (SELECT proposal.* FROM json_each(?3) CROSS JOIN proposal INDEXED BY proposal_by_rule
+                        ON rule = value AND reach = ?1
+                    UNION ALL SELECT proposal.* FROM json_each(?3) CROSS JOIN proposal INDEXED BY proposal_by_rule
+                        ON rule = value AND reach = '') AS proposal)
+            SELECT rule, max(is_released AND state = 'IN_FORCE') AS is_given,
+                max(is_released AND state IN ('IN_FORCE', 'REPLACED', 'WITHDRAWN')) AS knows_of_a_yes,
+                substr(max(CASE WHEN is_own THEN format('%%010d', number) || state END), 11) AS newest
+            FROM seen GROUP BY rule""".formatted(STATE, IS_OWN);
 
     /** Rows of a table with copies as rows of the table version. CROSS JOIN: SQLite keeps this order. */
     private static final String AS_VERSION = """
@@ -185,7 +205,7 @@ final class Proposals {
             int most) {
         var order = new ArrayList<RuleId>();
         var found = visible(transaction, asker, (on, ownSince) -> {
-            order.addAll(SearchIndex.alike(on, asker, ownSince, question, without, most));
+            order.addAll(SearchIndex.alike(transaction, asker, ownSince, question, without, most));
             var shown = new ArrayList<VersionId>();
             try (var statement = on.prepareStatement(TO_SHOW)) {
                 for (var rule : order) {
@@ -200,6 +220,15 @@ final class Proposals {
             return versions;
         });
         return found.stream().sorted(Comparator.comparingInt(rule -> order.indexOf(rule.id()))).toList();
+    }
+
+    static Map<RuleId, Standing> standings(Connection on, ProjectId asker, long ownSince, String rules)
+            throws SQLException {
+        return read(on, STANDING_OF_RULES, row -> Map.entry(new RuleId(UUID.fromString(row.getString("rule"))),
+                row.getBoolean("is_given") ? Standing.IN_FORCE : Standing.ofProposal(
+                        State.valueOf(row.getString("newest")), row.getBoolean("knows_of_a_yes"))),
+                asker.value(), ownSince, rules).stream().collect(Collectors.toMap(Map.Entry::getKey,
+                        Map.Entry::getValue));
     }
 
     private static Optional<VisibleRule> one(Transaction transaction, ProjectId asker, String sql, String about) {
@@ -309,7 +338,7 @@ final class Proposals {
     }
 
     /** Identifiers have no character that JSON would write in another way. */
-    private static String json(Stream<String> identifiers) {
+    static String json(Stream<String> identifiers) {
         return identifiers.collect(Collectors.joining("\",\"", "[\"", "\"]"));
     }
 }

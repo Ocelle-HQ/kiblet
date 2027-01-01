@@ -17,6 +17,7 @@ import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.search.Ranking;
+import dev.ocelle.kiblet.core.search.Standing;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -106,8 +107,19 @@ record ProjectSide(Memory.Data data, ProjectId asker) implements ProjectChanges 
         var others = versions.stream().filter(version -> !version.rule().equals(without)).toList();
         var given = byId(rules(book, own, (version, isOwn) -> isGiven(version, isPublic)));
         var proposed = byId(rules(book, own, (version, isOwn) -> isOwn));
-        return Ranking.alike(Question.of(question), word -> RuleBook.having(word, others), most).stream()
+        return Ranking.alike(Question.of(question), word -> RuleBook.having(word, others),
+                        equal -> standings(equal, book, given, proposed, isPublic), most).stream()
                 .map(id -> onlyNewest(given.getOrDefault(id, proposed.get(id)))).toList();
+    }
+
+    /** As the asker sees them: a yes that is hidden from it must not move a rule. */
+    private Map<RuleId, Standing> standings(Set<RuleId> equal, RuleBook book, Map<RuleId, VisibleRule> given,
+            Map<RuleId, VisibleRule> proposed, boolean isPublic) {
+        var known = byId(rules(book, Set.of(), (version, isOwn) -> isForAsker(version) && hadAYes(version)
+                && (!isPublic || version.publicPermission().isPresent())));
+        return equal.stream().collect(Collectors.toMap(Function.identity(), rule -> given.containsKey(rule)
+                ? Standing.IN_FORCE
+                : Standing.ofProposal(proposed.get(rule).versions().getLast().state(), known.containsKey(rule))));
     }
 
     private static boolean isGiven(Version version, boolean isPublic) {

@@ -27,7 +27,8 @@ class QuestionTest {
     @ParameterizedTest
     @CsvSource({"lijst, lijsten", "lijsten, lijst", "import, importeren", "geimporteerde, Geïmporteerde",
         "node, nodes", "nodes, node", "utf8, utf8mb4", "C++, c++", "設, 設定", "コー, コーヒー", "ก, กฎ",
-        "tested, tests", "vergaderingen, vergadering", "dingen, ding", "one, ONE"})
+        "tested, tests", "vergaderingen, vergadering", "dingen, ding", "one, ONE", "28, #28", "#28, 28",
+        "write, read+write", "c++, C++版"})
     void findsAnotherFormOfAWord(String question, String text) {
         assertTrue(finds(question, text));
     }
@@ -91,6 +92,24 @@ class QuestionTest {
         // Also if it comes after the first 50 words.
         var numbers = IntStream.range(1_000, 1_049).mapToObj(Integer::toString).collect(Collectors.joining(" "));
         assertEquals(expected.getFirst(), Question.of("worden " + numbers + " words").words().getFirst());
+    }
+
+    @Test
+    void forAlikeAsksSmallWordsOnlyIfThereIsNoOther() {
+        assertEquals(List.of("regel", "lijst"), Question.of("de regel van een lijst").forAlike().words().stream()
+                .map(Word::text).toList());
+        assertEquals(Question.of("de van het"), Question.of("de van het").forAlike());
+    }
+
+    /** One character is the beginning of very many words, so a proposal of 50 of them took a second. */
+    @Test
+    void forAlikeASingleCharacterIsNoBeginning() {
+        assertEquals(List.of(new Word("設", true, false), new Word("規則", true, false), new Word("word", true, false)),
+                Question.of("設 規則 words").words());
+        assertEquals(List.of(new Word("設", false, false), new Word("規則", true, false), new Word("word", true, false)),
+                Question.of("設 規則 words").forAlike().words());
+        // It takes two chars and is still one character.
+        assertEquals(List.of(new Word("𠮷", false, false)), Question.of("𠮷").forAlike().words());
     }
 
     @Test

@@ -720,8 +720,15 @@ paths:
       description: |
         Finds rules in every state by the words of their text and reason and by their search words, those of older
         versions too. One word is enough. Capitals and accents play no part. A word of four letters or more also finds
-        longer ones that begin with it. A shorter one finds only itself, except in scripts without spaces. No sign has a
-        meaning. The best hit comes first: more of the words, and words that fewer rules have. Needs a sign-in.
+        longer ones that begin with it, and usual endings are cut off first if four letters are left: "tests" finds
+        "test". A shorter word finds only itself, so "bug" and "bugs" do not find each other. Typing mistakes are not
+        corrected. In scripts without spaces two signs side by side are a word, and a single sign finds only the words
+        that begin with it. `+` and `#` belong to a word only at its end, as in "c++"; no other sign has a meaning. If
+        nothing is found, `items` is empty.
+
+        The best hit comes first: more of the words, and words that fewer rules have. Small words such as "the" or "de"
+        count for little beside another word. Between equal hits, rules in force come first, then those that wait, then
+        the rest. Needs a sign-in.
 
         The pages follow each other by the place in this order. If rules change between two pages, a rule can come twice
         or not at all: begin again with the first page to be sure.

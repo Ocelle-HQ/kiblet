@@ -32,7 +32,7 @@ class SearchAddressesTest extends WithRules {
         return hits.stream().map(hit -> hit.get("rule").asString()).toList();
     }
 
-    /** issue 28, criterion 1: the states. */
+    /** issue 28, criterion 1: the states. Between equals, what is in force comes first and then what waits. */
     @Test
     void aHitSaysTheStateOfWhatCountsNowOrOfTheNewest() throws Exception {
         var project = publicProject();
@@ -48,9 +48,9 @@ class SearchAddressesTest extends WithRules {
         var page = get(SEARCH + "tuinkabouters");
 
         assertTrue(page.get("next").isNull());
-        assertEquals(List.of(List.of("1 rejected"), List.of("1 withdrawn"), List.of("3 waiting", "1 in-force"),
-                List.of("1 waiting")), items(page).stream().map(SearchAddressesTest::shown).toList());
-        assertEquals(List.of(rejected.rule(), ended.rule(), rule.rule(), waiting.rule()).stream()
+        assertEquals(List.of(List.of("3 waiting", "1 in-force"), List.of("1 waiting"), List.of("1 rejected"),
+                List.of("1 withdrawn")), items(page).stream().map(SearchAddressesTest::shown).toList());
+        assertEquals(List.of(rule.rule(), waiting.rule(), rejected.rule(), ended.rule()).stream()
                 .map(id -> id.value().toString()).toList(), rules(items(page)));
         // Each version is as at its own address.
         for (var hit : items(page)) {

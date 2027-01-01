@@ -62,6 +62,18 @@ public record Question(List<Word> words) {
         return new Question(List.copyOf(words.values()));
     }
 
+    /**
+     * What is asked to find rules that may look alike. Small words are asked only if there is no other. A single
+     * character of a script without spaces is no beginning here: so many words begin with it that it would say little
+     * and cost much.
+     */
+    public Question forAlike() {
+        var telling = words.stream().filter(word -> !word.isSmall()).toList();
+        return new Question((telling.isEmpty() ? words : telling).stream()
+                .map(word -> new Word(word.text(), word.isBeginning() && letters(word.text()) > 1, word.isSmall()))
+                .toList());
+    }
+
     private static Word asked(String word) {
         boolean isLong = letters(word) >= MIN_LETTERS;
         return new Word(isLong ? withoutEnding(word) : word, isLong || Words.isWithoutSpaces(word),
@@ -69,7 +81,7 @@ public record Question(List<Word> words) {
     }
 
     private static String withoutEnding(String word) {
-        // "utf8s" or "c++en" are names, which have no usual ending.
+        // "utf8s" is a name, which has no usual ending.
         if (word.codePoints().allMatch(Character::isLetter)) {
             for (var ending : ENDINGS) {
                 if (word.endsWith(ending) && letters(word) - ending.length() >= MIN_LETTERS) {

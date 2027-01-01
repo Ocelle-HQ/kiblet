@@ -28,6 +28,8 @@ class WordsTest {
         "De GEÏMPORTEERDE lijst; de geimporteerde Lijst, de geimporteerde lijst",
         "don't don’t don＇t, dont",
         "C++ c# F#., c++ c# f#",
+        "c++11 read+write #28 ++x 1+1=2 c#-y# d+#, c 11 read write 28 x 1 2 c# y# d+#",
+        "c+'d e+\u200Df, c d e f",
         "foo:bar foo_bar a.b/c, foo bar a b c",
         "-x --y NEAR(z*), x y near z",
         "utf8 2026 ½, utf8 2026 1 2",
@@ -45,7 +47,7 @@ class WordsTest {
     void whatIsStoredInAnIndexStaysTheSame() {
         var text = "Don't sort the GEÏMPORTEERDE lijsten_op ﬁets, C++ or #1! ΟΔΟΣ 規則を Javaの한국 " + "a".repeat(70);
 
-        assertEquals(List.of("dont", "sort", "the", "geimporteerde", "lijsten", "op", "fiets", "c++", "or", "#1",
+        assertEquals(List.of("dont", "sort", "the", "geimporteerde", "lijsten", "op", "fiets", "c++", "or", "1",
                 "οδοσ", "規則", "則を", "java", "の", "한국", "a".repeat(64)), words(text),
                 "Stores keep these words. If you change them, add a step to the SQLite layout that fills the index "
                         + "again, and tell the authors of adapters in docs/adapters.md");
@@ -86,6 +88,8 @@ class WordsTest {
         "ーカa, ーカ a",
         "aーカ, aー カ",
         "ーー, ーー",
+        "ー+, ー+",
+        "規則+版#, 規則 版",
         "人々, 人々",
         "𠮷野家, 𠮷野 野家",
         "𗀀𗀁𗀂, 𗀀𗀁 𗀁𗀂"})
@@ -111,7 +115,8 @@ class WordsTest {
         // The letter takes two chars, of which the first would be the 64th.
         assertEquals(List.of("a".repeat(63)), words("a".repeat(63) + "\uD801\uDC28"));
         assertEquals(List.of("a".repeat(62) + "\uD801\uDC28"), words("a".repeat(62) + "\uD801\uDC28b"));
-        assertEquals(List.of(), words("+".repeat(64) + "a"));
+        assertEquals(List.of("a"), words("+".repeat(64) + "a"));
+        assertEquals(List.of("a".repeat(63) + "+"), words("a".repeat(63) + "++"));
     }
 
     @Test

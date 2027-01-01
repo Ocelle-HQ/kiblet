@@ -9,12 +9,15 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.search.Ranking;
+import dev.ocelle.kiblet.core.search.Standing;
 import dev.ocelle.kiblet.core.search.Words;
 import dev.ocelle.kiblet.core.store.Act;
+import dev.ocelle.kiblet.store.sqlite.SqliteStore.Transaction;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -23,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -53,6 +57,10 @@ final class SearchIndex {
     /** The rules of the entries in ?1. CROSS JOIN: SQLite looks for each of them and for no other. */
     static final String RULES_OF_ENTRIES = "SELECT seq, rule FROM json_each(?1)"
             + " CROSS JOIN proposal INDEXED BY proposal_by_seq ON seq = value";
+
+    /** The states that the versions of the rules in ?1 have, for the owner. */
+    static final String STATES = "SELECT DISTINCT rule, " + Proposals.STATE + " AS state FROM json_each(?1)"
+            + " CROSS JOIN proposal INDEXED BY proposal_by_rule ON rule = value";
 
     /** One version, and who may find it. {@code asker}: the project that proposed it. */
     private record Stored(String version, Optional<String> asker, String reach, Set<String> words) {}
@@ -185,8 +193,16 @@ final class SearchIndex {
     // Asking
 
     /** {@code since}: the entry that made the asker public, or 0 if it is private. */
-    static List<RuleId> alike(Connection on, ProjectId asker, long since, Question question, RuleId without, int most)
-            throws SQLException {
+    static List<RuleId> alike(Transaction transaction, ProjectId asker, long since, Question question, RuleId without,
+            int most) {
+        var found = transaction.run(on ->
+                found(on, names(on, asker, since), question.forAlike(), Optional.of(without)));
+        return found.rules(Ranking.alike(question, found.last()::get, equal -> found.standings(transaction, equal,
+                (on, rules) -> Proposals.standings(on, asker, since, rules)), most));
+    }
+
+    /** The names under which the asker looks for each word. */
+    private static List<String> names(Connection on, ProjectId asker, long since) throws SQLException {
         var isPublic = since > 0;
         var names = new ArrayList<>(List.of(own(asker.value(), since)));
         for (var reach : List.of(asker.value(), "")) {
@@ -195,17 +211,30 @@ final class SearchIndex {
                 names.add(given(reach, isPublic));
             }
         }
-        var found = found(on, names, question, Optional.of(without));
-        return found.rules(Ranking.alike(question, found.last()::get, most));
+        return names;
     }
 
     private static boolean hadAYes(Connection on, String reach) throws SQLException {
         return !read(on, "SELECT 1 FROM approved_version WHERE reach = ?1 LIMIT 1", row -> true, reach).isEmpty();
     }
 
-    static List<RuleId> find(Connection on, Question question) throws SQLException {
-        var found = found(on, List.of(OWNER), question, Optional.empty());
-        return found.rules(Ranking.all(question, found.last()::get));
+    static List<RuleId> find(Transaction transaction, Question question) {
+        var found = transaction.run(on -> found(on, List.of(OWNER), question, Optional.empty()));
+        return found.rules(Ranking.all(question, found.last()::get,
+                equal -> found.standings(transaction, equal, SearchIndex::standings)));
+    }
+
+    private static Map<RuleId, Standing> standings(Connection on, String rules) throws SQLException {
+        var states = new HashMap<RuleId, Set<State>>();
+        read(on, STATES, row -> states.computeIfAbsent(new RuleId(UUID.fromString(row.getString("rule"))),
+                _ -> EnumSet.noneOf(State.class)).add(State.valueOf(row.getString("state"))), rules);
+        return states.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, rule -> Standing.forOwner(rule.getValue())));
+    }
+
+    /** One query, however many rules there are. {@code rules}: their identifiers as JSON. */
+    private interface Standings {
+        Map<RuleId, Standing> of(Connection on, String rules) throws SQLException;
     }
 
     /**
@@ -217,6 +246,13 @@ final class SearchIndex {
 
         List<RuleId> rules(List<Long> numbers) {
             return numbers.stream().map(rules::get).toList();
+        }
+
+        Map<Long, Standing> standings(Transaction transaction, Set<Long> numbers, Standings read) {
+            var identifiers = Proposals.json(numbers.stream().map(number -> rules.get(number).value().toString()));
+            var ofRules = transaction.run(on -> read.of(on, identifiers));
+            return numbers.stream().collect(Collectors.toMap(Function.identity(),
+                    number -> ofRules.get(rules.get(number))));
         }
     }
 

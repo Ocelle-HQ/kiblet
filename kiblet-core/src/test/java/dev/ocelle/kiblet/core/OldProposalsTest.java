@@ -99,10 +99,10 @@ class OldProposalsTest {
         assertAsks(Set.of(approved, waiting, "settled[102]"), asked(ProjectDesk::proposals));
 
         var like = "closedLike[" + X.digest() + "]";
-        // Only a proposal that is not refused asks what may look alike, a repeat too.
+        // Only a proposal that is stored asks what may look alike.
         var rule = new RuleId(new UUID(0, 77));
         assertAsks(Set.of(approved, waiting, like, alike("x", rule)), asked(desk -> desk.proposeRule(X), rule));
-        assertAsks(Set.of(approved, waiting, like, alike("x", rule)), asked(desk -> desk.proposeRule(X)));
+        assertAsks(Set.of(approved, waiting, like), asked(desk -> desk.proposeRule(X)));
         var linked = content("linked", IN_APPLE, against(given), new Link.Contradicts(NO_RULE), whole(own),
                 part(given));
         assertAsks(Set.of(approved, waiting, "closedLike[" + linked.digest() + "]", "rule[" + NO_RULE + "]",

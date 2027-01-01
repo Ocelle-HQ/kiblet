@@ -24,9 +24,9 @@ public final class Words {
     private Words() {}
 
     /**
-     * The different words of any text, in their order. A word has small letters without marks, digits, {@code +} and
-     * {@code #}, no other ASCII character, and at most 64 {@code char}s. A script without spaces gives each pair of
-     * neighbouring letters.
+     * The different words of any text, in their order. A word has small letters without marks and digits, no other
+     * ASCII character but {@code +} and {@code #} at its end, as in {@code c++}, and at most 64 {@code char}s. A script
+     * without spaces gives each pair of neighbouring letters.
      */
     public static Set<String> in(String text) {
         var words = new LinkedHashSet<String>();
@@ -49,6 +49,7 @@ public final class Words {
             } else if (run == Side.WITHOUT_SPACES) {
                 addPairs(plain.substring(start, at), words);
             } else {
+                at = afterSigns(plain, at);
                 addWord(plain.substring(start, at), words);
             }
         }
@@ -89,8 +90,18 @@ public final class Words {
         };
     }
 
+    /** The signs of "c++" and "c#" belong to the word. Those of "c++11" and "read+write" separate. */
+    private static int afterSigns(String plain, int end) {
+        int after = end;
+        while (after < plain.length() && (plain.charAt(after) == '+' || plain.charAt(after) == '#')) {
+            after++;
+        }
+        var next = after < plain.length() ? side(plain.codePointAt(after)) : Side.SEPARATOR;
+        return next == Side.SEPARATOR || next == Side.WITHOUT_SPACES ? after : end;
+    }
+
     private static Side side(int character) {
-        if (character == '+' || character == '#' || Character.isDigit(character)) {
+        if (Character.isDigit(character)) {
             return Side.WITH_SPACES;
         }
         if (!Character.isLetter(character)) {
@@ -126,9 +137,6 @@ public final class Words {
         if (end < run.length() && Character.isSurrogatePair(run.charAt(end - 1), run.charAt(end))) {
             end--;
         }
-        var word = run.substring(0, end);
-        if (word.codePoints().anyMatch(Character::isLetterOrDigit)) {
-            words.add(word);
-        }
+        words.add(run.substring(0, end));
     }
 }

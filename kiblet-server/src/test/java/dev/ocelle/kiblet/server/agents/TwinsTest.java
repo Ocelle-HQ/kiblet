@@ -734,7 +734,8 @@ class TwinsTest {
     static Stream<Named> exceptions() {
         var again = Map.<String, Object>of("text", "Own.", "reason", "Because.");
         var repeat = "This was proposed already, as rule ID version 1 (ID), priority P0. %s Nothing of what you sent "
-                + "was stored. To change only the reason, the priority or the links, propose a new version of this "
+                + "was stored. The list of rules that may look alike comes only with the first answer, when a proposal "
+                + "is stored. To change only the reason, the priority or the links, propose a new version of this "
                 + "rule. If Kiblet refuses that, only a person can change it.";
         return Stream.of(
                 newVersion("the number of a version shows that there are others",

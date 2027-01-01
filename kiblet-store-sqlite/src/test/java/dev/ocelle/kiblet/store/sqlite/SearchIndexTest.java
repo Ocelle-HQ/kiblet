@@ -172,6 +172,87 @@ class SearchIndexTest {
         }
     }
 
+    /** Small words stand in very many rules, and only another word decides. So the project does not look for them. */
+    @Test
+    void aProjectAsksTheIndexOnlyForTheWordsThatCount() {
+        var matches = new ArrayList<String>();
+        try (var store = new SqliteStore(Database.open(temp.resolve("kiblet.db"), new Files(), LayoutTest.layoutWith(),
+                real -> recording(real, matches)))) {
+            make(store, APPLE, false);
+            store.ask(APPLE, view -> view.alike("de kaas en het 設", NO_RULE, 10));
+            assertEquals(List.of("\"a_apple_kaas\" *", "\"a_apple_設\""), matches);
+            matches.clear();
+            store.ask(APPLE, view -> view.alike("de het", NO_RULE, 10));
+            assertEquals(List.of("\"a_apple_de\"", "\"a_apple_het\""), matches);
+            matches.clear();
+            store.ask(ALICE, view -> view.find("de kaas en het 設"));
+            assertEquals(List.of("\"o_de\"", "\"o_kaas\" *", "\"o_en\"", "\"o_het\"", "\"o_設\" *"), matches);
+        }
+    }
+
+    /**
+     * Each act leaves a new part of the index, and a question looks for its words in every part. With the merge there
+     * are at most 3 here. Without it there are up to 15, because FTS5 itself waits for 16.
+     */
+    @Test
+    void theIndexStaysInFewPartsAfterManyActs() throws Exception {
+        try (var store = SqliteStore.open(temp.resolve("kiblet.db"))) {
+            make(store, APPLE, false);
+            var most = 0;
+            for (var number = 1; number <= 200; number++) {
+                propose(store, APPLE, number, QUESTION + " number" + number, ALL);
+                most = Math.max(most, parts());
+            }
+            assertTrue(most <= 6, most + " parts");
+        }
+    }
+
+    private int parts() throws SQLException {
+        try (var foreign = LayoutTest.foreign(temp.resolve("kiblet.db"))) {
+            return Integer.parseInt(
+                    LayoutTest.column(foreign, "SELECT count(DISTINCT segid) FROM search_idx").getFirst());
+        }
+    }
+
+    /** issue 28: the state is read for rules that fit equally well, and else not. */
+    @Test
+    void theStateIsAskedOnceAndOnlyBetweenEquals() {
+        var statements = new Statements();
+        try (var store = CrashChild.open(temp.resolve("kiblet.db"), statements)) {
+            make(store, APPLE, false);
+            propose(store, APPLE, MANY + 2, QUESTION, ALL);
+            propose(store, APPLE, MANY + 3, QUESTION + " melk", ALL);
+            assertEquals(List.of(0L, 0L), questionsForStates(store, statements, QUESTION + " melk"));
+            proposeMany(store, BANANA, new Reach.OneProject(BANANA));
+            propose(store, APPLE, MANY + 1, QUESTION, ALL);
+            assertEquals(List.of(1L, 1L), questionsForStates(store, statements, QUESTION));
+        }
+    }
+
+    private static List<Long> questionsForStates(SqliteStore store, Statements statements, String question) {
+        statements.restart();
+        store.ask(APPLE, view -> view.alike(question, NO_RULE, 10));
+        var ofTheProject = statements.seen().stream().filter(Proposals.STANDING_OF_RULES::equals).count();
+        store.ask(ALICE, view -> view.find(question));
+        return List.of(ofTheProject, statements.seen().stream().filter(SearchIndex.STATES::equals).count());
+    }
+
+    /** issue 28: the one that waits was stored first, so only its state puts it before those that have ended. */
+    @Test
+    void amongEqualsWhatWaitsComesBeforeWhatHasEnded() {
+        try (var store = SqliteStore.open(temp.resolve("kiblet.db"))) {
+            make(store, APPLE, false);
+            IntStream.rangeClosed(1, 4).forEach(number -> propose(store, APPLE, number, QUESTION, ALL));
+            add(store, new Act.Approved(version(2), Set.of(), Set.of()));
+            add(store, new Act.Withdrawn(version(2), Optional.empty()));
+            add(store, new Act.Proposed(rule(3), version(5), 2, content(QUESTION, ALL), Optional.of(version(3))));
+            add(store, new Act.Rejected(version(4)));
+            var found = store.ask(APPLE, view -> view.alike(QUESTION, NO_RULE, 10));
+            assertEquals(List.of(State.WAITING, State.REJECTED, State.OUTDATED, State.WITHDRAWN),
+                    found.stream().map(rule -> rule.versions().getFirst().state()).toList());
+        }
+    }
+
     /** A common word is in every rule. A statement for each of them made a proposal slow. */
     @Test
     void howManyStatementsAQuestionNeedsDoesNotGrowWithWhatItFinds() {

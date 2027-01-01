@@ -34,13 +34,16 @@ import java.util.stream.Stream;
 final class ProposalTools {
 
     private static final String LIST_TOOL = "get_proposals";
-    private static final String NOTHING_STORED = "Nothing of what you sent was stored.";
+    /** Said with every repeat, whether or not a list would have something. */
+    private static final String NOTHING_STORED = "Nothing of what you sent was stored. The list of rules that may look "
+            + "alike comes only with the first answer, when a proposal is stored.";
     private static final String ONLY_A_PERSON = " If Kiblet refuses that, only a person can change it.";
+    private static final int CHARS_SHOWN = 100;
     /** Words find an opposite too, so no text here may say that two rules are equal. */
     private static final String ALIKE = "\n\nThese rules and proposals may look alike. They were found by words alone, "
-            + "so one can also say the opposite. Compare them with get_rules and " + LIST_TOOL + ".\n"
-            + Quoted.FROM_PROPOSALS + "\n";
-    private static final int CHARS_SHOWN = 100;
+            + "so one can also say the opposite. This list changes nothing about your proposal. Only the first "
+            + CHARS_SHOWN + " characters of each are here; get_rules gives the approved ones whole. If one seems to "
+            + "say the same or the opposite, tell the person you work for.\n" + Quoted.FROM_PROPOSALS + "\n";
 
     private static final List<Argument> PROPOSAL = List.of(
             Argument.text("text", "The rule.").required(),
