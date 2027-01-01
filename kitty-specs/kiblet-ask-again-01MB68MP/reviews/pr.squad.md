@@ -46,7 +46,7 @@ Fresh reviewers, all agents, looked at the repaired head. The behaviour held: in
 | An answer could store one entry too many for an ended decision | the reason of an ended decision is not compared |
 | Times in the guide were too low, two slow starts were missing | measured again with short sentences |
 
-The measurement before this was again no proof: its sentences were long, and it had no folder without answers.
+The measurement before this was again no proof: its sentences were long, and it had no folder without answers. The first new one was none either: the version with the fault passed it. Only files that are almost all decisions show the fault: 2,000 files of 15 KB, 256 MB, no answers. There the version before ends with too little memory, and this one is as fast as `main`.
 
 `main` with the word search (#40) is merged in. The only conflict was between two helpers in `SqliteStore`.
 
