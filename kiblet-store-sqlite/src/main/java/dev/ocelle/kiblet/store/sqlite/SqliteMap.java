@@ -58,6 +58,7 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
             SELECT seq, id, kind, place, number FROM item NOT INDEXED
              WHERE seq < ?1 AND place IN (SELECT value FROM json_each(?2)) AND (?3 IS NULL OR kind = ?3)
              ORDER BY seq DESC""";
+    private static final String PLACE = "place";
     private static final String ITEM = "SELECT seq, id, kind, place, number FROM item WHERE ";
 
     /** The last entry of record ?2 in the sources whose rows are listed in ?1. */
@@ -94,14 +95,14 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
         });
         configured.forEach(source -> tally.holds(reach(source), 0));
         read(on, IN_PLACES, row -> {
-            var place = row.getLong("place");
+            var place = row.getLong(PLACE);
             if (places.read().contains(place)) {
                 tally.holds(reach(places.sources().get(place)), row.getInt("items"));
             }
             return null;
         });
         read(on, LINKED, row -> {
-            var place = row.getLong("place");
+            var place = row.getLong(PLACE);
             tally.linked(row.getLong("seq"), reach(places.sources().get(place)), places.read().contains(place));
             return null;
         });
@@ -137,7 +138,7 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
 
     private static Row row(ResultSet row) throws SQLException {
         var item = Items.item(row);
-        return new Row(row.getLong("seq"), item.id(), item.kind(), row.getLong("place"), row.getInt("number"));
+        return new Row(row.getLong("seq"), item.id(), item.kind(), row.getLong(PLACE), row.getInt("number"));
     }
 
     @Override

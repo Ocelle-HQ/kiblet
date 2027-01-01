@@ -106,6 +106,14 @@ The upgrade to database layout 5 makes an index of the words of all rules, with 
 
 A database older than layout 4 needs more: the upgrade also keeps a second copy of what the approved and the waiting rules say. With many short rules, such a file grew by up to 2.4 times its size when we tried, from 6.1 to 20.9 MB. So keep three times its size free.
 
+The upgrade to database layout 6 adds what the [overview](approving-app.md#the-overview) needs: one entry for each decision record that your sources ever read, so that a rule can keep which record it comes from, and for each record whether an agent may name its report. It changes nothing that was there. The file grows by about 280 bytes for each record with two reports, and about 55 more for each further report: in our test by 14 MB for 50,000 records, which is half a percent of a file of 2.9 GB with long records and rules, and 10 percent of one of 140 MB with short ones. Later, each rule or new version that an agent proposes from a record adds about 100 bytes, and so does each new report about a record.
+
+On our computer with four processors and `-Xmx256m`, the first start with these two files answered after 6 to 7 seconds, or up to 10 when the large file was not in the memory of the system yet; a later start after about 3.5. It needed about as much free disk as the file grew, 15 MB here. Keeping free twice the size of the database, as above, is more than enough for this step.
+
+The upgrade reads the notes that Kiblet keeps about each record, with a line for each changed heading. A database in which the notes of one record have some 50 million characters needs more than 256 MB of memory for it. The start then ends with an `OutOfMemoryError` and the database stays unchanged, at layout 5: start again with more memory, for example `-Xmx1g`. A Kiblet from before layout 6 needs as much to list the reports of such a database.
+
+An older Kiblet refuses a database with layout 6 and changes nothing in it.
+
 If there is too little room, the new Kiblet does not start and says that the disk is full. Nothing is lost then: make room and start it again.
 
 To go back to the older Kiblet, restore that backup with the old jar, here `old/kiblet-server.jar`. Stop the server, and move the files of the newer database away first:

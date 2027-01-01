@@ -78,7 +78,7 @@ class ItemsTest {
     }
 
     /**
-     * issue 32, criterion 3: another name of the source and a later entry add nothing. Every other part of the source
+     * issue 32: another name of the source and a later entry add nothing. Every other part of the source
      * makes another place. An upgrade gives the same.
      */
     @Test

@@ -193,7 +193,7 @@ class OverviewTest {
 
     // What the link survives, and how a record stands
 
-    /** issue 32, criterion 3: the file changes, and the owner says yes to the record again. */
+    /** issue 32: the file changes, and the owner says yes to the record again. */
     @Test
     void anItemShowsTheNewestTextOfItsRecord() {
         source.configure(open(TEAM));

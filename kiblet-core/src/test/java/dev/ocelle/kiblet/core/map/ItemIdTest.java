@@ -46,7 +46,7 @@ class ItemIdTest {
         assertEquals(ids, ids.stream().distinct().toList());
     }
 
-    /** issue 32, criterion 3: a source that gets another name keeps its links. */
+    /** issue 32: a source that gets another name keeps its links. */
     @Test
     void theNameOfTheSourceDoesNot() {
         assertEquals(id("a", "b", "c", SHOP, 1),

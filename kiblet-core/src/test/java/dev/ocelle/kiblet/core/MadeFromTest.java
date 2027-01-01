@@ -408,7 +408,7 @@ class MadeFromTest {
 
     // What the link survives
 
-    /** issue 32, criterion 3. */
+    /** issue 32: the file changes, and the owner says no to the record. */
     @Test
     void theLinkStaysWhenTheFileChangesAndWhenTheOwnerRefusesTheRecord() {
         source.put(1, "Accepted.", "We do.").read();
@@ -427,7 +427,7 @@ class MadeFromTest {
         assertFalse(source.apple.proposals().toString().contains("We hide"));
     }
 
-    /** issue 32, criterion 3: another name, and no longer in the settings. */
+    /** issue 32: another name, and no longer in the settings. */
     @Test
     void theLinkStaysWhenTheSourceGetsAnotherNameOrIsGone() {
         source.put(1, "Accepted.", "We do.").read();

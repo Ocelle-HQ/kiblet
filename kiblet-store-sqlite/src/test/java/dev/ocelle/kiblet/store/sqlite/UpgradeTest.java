@@ -191,7 +191,7 @@ class UpgradeTest {
     }
 
     /**
-     * issue 32, criterion 8: in the order of the first entries. The shop's source has another name today, two sources
+     * issue 32: in the order of the first entries. The shop's source has another name today, two sources
      * read the handbook for all, and one reads it for the desk.
      */
     @Test
@@ -217,7 +217,7 @@ class UpgradeTest {
         return new SourceKey("any name", "https://example.org/" + name + ".git", "main", "docs/adr", project);
     }
 
-    /** issue 32, criterion 8: the last report of a record that was there before. */
+    /** issue 32: the last report of a record that was there before. */
     @Test
     void aProposalCanComeFromARecordOfBefore() throws Exception {
         copy("layout-5");
@@ -240,7 +240,7 @@ class UpgradeTest {
         }
     }
 
-    /** issue 32, criterion 8: what the upgrade keeps is what the core says for each of them. */
+    /** issue 32: what the upgrade keeps is what the core says for each of them. */
     @Test
     void whetherAReportOfBeforeMayBeNamedIsWhatTheCoreSays() throws Exception {
         copy("layout-5");
