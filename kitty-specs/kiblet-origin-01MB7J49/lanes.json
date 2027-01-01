@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "mission_slug": "kiblet-origin-01MB7J49",
+  "mission_id": "01MB7J49S249YTC2DW3F0A06MM",
+  "mission_branch": "kitty/mission-kiblet-origin-01MB7J49",
+  "target_branch": "feat/kiblet-origin",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/adapters.md",
+        "docs/agents.md",
+        "docs/sources.md",
+        "examples/memory-store/src/main/java/com/example/memorystore/Memory.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/ProjectSide.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/Records.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/RuleBook.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/SourceSide.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/ProjectDesk.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/ProposalRules.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Records.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Version.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/Item.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/ItemId.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/ItemKind.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/package-info.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/Act.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/ProjectView.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/AllowedTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/MadeFromTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/OldProposalsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ValuesTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/map/ItemIdTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/store/PortTest.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/agents/ProposalTools.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/VersionBody.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/AdapterJar.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/CharterInServerTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/OtherProjectTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/ProposalToolsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/Twins.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/TwinsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/ProposalAddressesTest.java",
+        "kiblet-server/src/test/resources/agents/tools.json",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/Items.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/Layout.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/Proposals.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SourceRecords.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SqliteStore.java",
+        "kiblet-store-sqlite/src/main/resources/dev/ocelle/kiblet/store/sqlite/layout/0006-origin.sql",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/BackupTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/CrashChild.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/HistoryGuardTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/ItemsCrashTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/ItemsTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/LayoutCrashTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/LayoutTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/ProjectQuestionTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/RestoreTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SearchIndexCrashTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SearchIndexTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SourceRecordsCrashTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SourceRecordsTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/UpgradeTest.java",
+        "kiblet-store-sqlite/src/test/resources/databases/layout-5.sqlite",
+        "kiblet-store-sqlite/src/test/resources/databases/layout-5.txt",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryRecords.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryStore.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/Samples.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/SourceRecordsContract.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/StoreContract.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenStores.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenStoresTest.java",
+        "openapi/owner.yaml"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "examples/memory-store/README.md",
+        "examples/memory-store/src/main/java/com/example/memorystore/MapSide.java",
+        "examples/memory-store/src/test/java/com/example/memorystore/MemoryMapHistoriesTest.java",
+        "examples/memory-store/src/test/java/com/example/memorystore/MemoryMapTest.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/Choice.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/GroupKey.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/MapView.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/Numbers.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/Tally.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/OwnerView.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ApprovalTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/CoreArchitectureTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/KibletTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/map/ChoiceTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/map/TallyTest.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SqliteMap.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteMapHistoriesTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteMapTest.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MadeUp.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MapContract.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MapHistories.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryMap.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/PlainCount.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/MemoryMapHistoriesTest.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/MemoryMapTest.java"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/approving-app.md",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Overview.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/OverviewItem.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/OverviewRule.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/OwnerDesk.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/OverviewTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/OwnerReadsTest.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/MapAddresses.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/MapBody.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/MapPage.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/Page.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/problem/Problem.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/AgainstTheFile.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/EveryAddressTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/MapAddressesTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/MapGuideTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/OpenApiMatchesServerTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/PageTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/WithRecords.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/problem/ProblemsTest.java"
+      ],
+      "predicted_surfaces": [
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "docs/operating.md",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/WeeklyMapTest.java"
+      ],
+      "predicted_surfaces": [
+        "app-shell"
+      ],
+      "depends_on_lanes": [
+        "lane-c"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2027-01-01T07:07:51.640073+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "6908632c87db8a7966ab7c8f9b0ef7d1a27b00e5"
+}
