@@ -118,7 +118,9 @@ class RandomReadingsTest {
                                 "a refused decision whose sentences stood in others too",
                                 "a no was about the words of a decision in a list",
                                 "a missing file again beside a list that is left out",
-                                "a missing file of a list that is left out"))
+                                "a missing file of a list that is left out",
+                                "a yes only to struck-out words", "a refused text with other struck-out words",
+                                "an answer to the words of a decision that had ended"))
                 .flatMap(names -> names).filter(name -> !counts.containsKey(name)).toList();
         assertEquals(List.of(), missing, "never happened");
     }
@@ -143,7 +145,7 @@ class RandomReadingsTest {
 
     // What the generator writes
 
-    private enum Edit { WORDS, CONTEXT, FORM, RENAME, LIST, RENUMBER, OWN, SAYS, FILE, BACK, ANSWER }
+    private enum Edit { WORDS, CONTEXT, FORM, RENAME, LIST, RENUMBER, STRIKE, OWN, SAYS, FILE, BACK, ANSWER }
 
     private enum FileIs { THERE, GONE, BROKEN, TWICE, OTHER_KIND }
 
@@ -162,9 +164,13 @@ class RandomReadingsTest {
 
     private enum Says { NOTHING, AMENDS, REPLACES, REPLACES_ONE, ASKS, ASKS_ONE, UNCLEAR_ITSELF }
 
-    /** One record as it was meant. {@code words} has one number for each decision; without a list it has one. */
+    /**
+     * One record as it was meant. {@code words} has one number for each decision; without a list it has one. Another
+     * 100 or 200 strikes out a part of its first sentence. If {@code around}, tags in the sections before and after
+     * strike out all.
+     */
     private record Doc(int number, FileIs file, Own own, boolean list, List<Integer> words, int context,
-            boolean bold, boolean moved, Says says, int target, int decision, boolean variant) {
+            boolean bold, boolean moved, Says says, int target, int decision, boolean variant, boolean around) {
 
         Set<Integer> decisions() {
             return list ? IntStream.rangeClosed(1, words.size()).boxed().collect(Collectors.toCollection(TreeSet::new))
@@ -178,7 +184,7 @@ class RandomReadingsTest {
 
         /** The same for texts that differ only in their form or place. */
         String mark() {
-            var all = own.name() + list + words + context + says("itself");
+            var all = own.name() + list + words + around + context + says("itself");
             return "x" + Integer.toHexString(all.hashCode()) + "y";
         }
 
@@ -201,21 +207,34 @@ class RandomReadingsTest {
             };
         }
 
-        /** The sentences of a decision. A number of two digits has two. */
-        static Set<Integer> sentences(int word) {
-            return word < 10 ? Set.of(word) : new HashSet<>(List.of(word / 10, word % 10));
+        /** The sentences of a decision. A number of two digits has two. Those with struck-out words are others. */
+        private static Set<Integer> sentences(int word) {
+            int first = (word >= 100 ? 100 : 0) + (word % 100 < 10 ? word % 100 : word % 100 / 10);
+            return word % 100 < 10 ? Set.of(first) : new HashSet<>(List.of(first, word % 10));
         }
 
         static String says(int word) {
-            return word < 10 ? "Word " + word + "." : "Word " + word / 10 + ". Word " + word % 10 + ".";
+            int first = word % 100 < 10 ? word % 100 : word % 100 / 10;
+            return "Word " + List.of("" + first, "~~" + first + "~~", "<s>" + first + "</s>").get(word / 100) + "."
+                    + (word % 100 < 10 ? "" : " Word " + word % 10 + ".");
         }
 
         Set<Integer> sentencesOf(int point) {
-            return sentences(words.get(Math.max(1, point) - 1));
+            return of(words.get(Math.max(1, point) - 1));
+        }
+
+        private Set<Integer> of(int word) {
+            return around ? plain(sentences(word)).stream().map(sentence -> 200 + sentence).collect(Collectors.toSet())
+                    : sentences(word);
+        }
+
+        /** The same as if nothing were struck out. */
+        static Set<Integer> plain(Set<Integer> sentences) {
+            return sentences.stream().map(sentence -> sentence % 100).collect(Collectors.toSet());
         }
 
         Set<Integer> section() {
-            return words.stream().flatMap(word -> sentences(word).stream()).collect(Collectors.toSet());
+            return words.stream().flatMap(word -> of(word).stream()).collect(Collectors.toSet());
         }
 
         /** What a report speaks about: the decisions, or the record without a list. */
@@ -228,8 +247,9 @@ class RandomReadingsTest {
                     .replaceFirst("Word", "**Word**") : says(words.get(d - 1)))).collect(Collectors.joining("\n"))
                     : says(words.getFirst());
             return SourceFixture.text(number, own.page, own.text + " " + sentence(), decision)
-                    .replace("Rule " + number, "Rule " + mark()) + "\n## Context " + mark() + "\n\nWord " + context
-                    + ".\n";
+                    .replace("Rule " + number, "Rule " + mark())
+                    .replace("## Decision", around ? "## Notes\n\nNote this. <del>\n\n## Decision" : "## Decision")
+                    + "\n## Context " + mark() + "\n\n" + (around ? "</del>" : "") + "Word " + context + ".\n";
         }
 
         String title() {
@@ -242,7 +262,7 @@ class RandomReadingsTest {
 
         /** What a report compares: everything but the form and the place. */
         List<Object> compared() {
-            return List.of(own, list, words, context, sentence());
+            return List.of(own, list, words, around, context, sentence());
         }
 
         boolean isThere() {
@@ -463,13 +483,13 @@ class RandomReadingsTest {
             var rules = List.of(source.owner.rules(), source.owner.history());
             for (int number = 1; number <= RECORDS; number++) {
                 var doc = new Doc(number, FileIs.THERE, Own.ACCEPTED, random.nextInt(4) > 0, List.of(1, 2), 0, false,
-                        false, Says.NOTHING, other(number), 1, false);
+                        false, Says.NOTHING, other(number), 1, false, false);
                 docs.put(number, doc.list ? doc : with(doc, List.of(1)));
             }
             read();
             for (int step = 0; step < STEPS; step++) {
                 var edit = Edit.values()[random.nextInt(Edit.values().length)];
-                int seldom = random.nextInt(28);
+                int seldom = random.nextInt(29);
                 if (edit == Edit.ANSWER) {
                     answer();
                 } else if (seldom < 2) {
@@ -500,6 +520,8 @@ class RandomReadingsTest {
                     returnedAfterAYes();
                 } else if (seldom < 16) {
                     restart();
+                } else if (seldom == 19) {
+                    struckOut();
                 } else if (seldom < 19) {
                     count("another source");
                     turnTo(configured.get(random.nextInt(configured.size())));
@@ -521,14 +543,15 @@ class RandomReadingsTest {
 
         private static Doc with(Doc d, List<Integer> words) {
             return new Doc(d.number, d.file, d.own, d.list, words, d.context, d.bold, d.moved, d.says, d.target,
-                    d.decision, d.variant);
+                    d.decision, d.variant, d.around);
         }
 
         private void edit(Edit edit) {
             count("step " + edit);
             var d = docs.get(1 + random.nextInt(RECORDS));
             var words = new ArrayList<>(d.words);
-            words.replaceAll(word -> word > 9 && random.nextInt(4) == 0 ? word / 10 : word);
+            words.replaceAll(word -> word % 100 > 9 && random.nextInt(4) == 0 ? word / 100 * 100 + word % 100 / 10
+                    : word);
             words.set(random.nextInt(words.size()), random.nextInt(3) > 0 ? random.nextInt(5)
                     : 10 + random.nextInt(50));
             var own = random.nextBoolean() ? Own.ACCEPTED : pick(Own.values());
@@ -536,11 +559,11 @@ class RandomReadingsTest {
             var next = switch (edit) {
                 case WORDS -> with(d, words);
                 case CONTEXT -> new Doc(d.number, d.file, d.own, d.list, d.words, random.nextInt(5), d.bold, d.moved,
-                        d.says, d.target, d.decision, d.variant);
+                        d.says, d.target, d.decision, d.variant, d.around);
                 case FORM -> new Doc(d.number, d.file, d.own, d.list, d.words, d.context, !d.bold, d.moved, d.says,
-                        d.target, d.decision, d.variant);
+                        d.target, d.decision, d.variant, d.around);
                 case RENAME -> new Doc(d.number, d.file, d.own, d.list, d.words, d.context, d.bold, !d.moved, d.says,
-                        d.target, d.decision, d.variant);
+                        d.target, d.decision, d.variant, d.around);
                 case LIST -> {
                     boolean list = random.nextInt(4) > 0;
                     int size = list ? 1 + random.nextInt(3) : 1;
@@ -549,19 +572,20 @@ class RandomReadingsTest {
                         all.add(random.nextInt(5));
                     }
                     yield new Doc(d.number, d.file, d.own, list, List.copyOf(all.subList(0, size)), d.context, d.bold,
-                            d.moved, d.says, d.target, d.decision, d.variant);
+                            d.moved, d.says, d.target, d.decision, d.variant, d.around);
                 }
                 case RENUMBER -> {
                     var turned = new ArrayList<>(d.words);
                     Collections.rotate(turned, 1);
                     yield with(d, List.copyOf(turned));
                 }
+                case STRIKE -> struck(d, random.nextInt(4));
                 case OWN -> new Doc(d.number, d.file, own, d.list, d.words, d.context, d.bold, d.moved, d.says,
-                        d.target, d.decision, d.variant);
+                        d.target, d.decision, d.variant, d.around);
                 case SAYS -> new Doc(d.number, d.file, d.own, d.list, d.words, d.context, d.bold, d.moved,
-                        pick(Says.values()), other(d.number), 1 + random.nextInt(2), random.nextBoolean());
+                        pick(Says.values()), other(d.number), 1 + random.nextInt(2), random.nextBoolean(), d.around);
                 case FILE -> new Doc(d.number, file, d.own, d.list, d.words, d.context, d.bold, d.moved, d.says,
-                        d.target, d.decision, d.variant);
+                        d.target, d.decision, d.variant, d.around);
                 case BACK -> before.getOrDefault(d.number, d);
                 case ANSWER -> throw new IllegalStateException();
             };
@@ -572,6 +596,29 @@ class RandomReadingsTest {
             count("says " + next.says);
         }
 
+        /** The first decision with no mark or one of the two, or, for 3, all as it is with or without tags around. */
+        private static Doc struck(Doc d, int how) {
+            var words = new ArrayList<>(d.words);
+            words.set(0, words.getFirst() % 100 + 100 * (how % 3));
+            return new Doc(d.number, d.file, d.own, d.list, how == 3 ? d.words : List.copyOf(words), d.context, d.bold,
+                    d.moved, d.says, d.target, d.decision, d.variant, how == 3 && !d.around);
+        }
+
+        /** A text gets a no with or without struck-out words, then a yes with others, and then it is as before. */
+        private void struckOut() {
+            var number = 1 + random.nextInt(RECORDS);
+            int first = random.nextInt(4);
+            int second = (first + 1 + random.nextInt(3)) % 4;
+            put(struck(docs.get(number), first), FileIs.THERE, Own.DISAGREE);
+            read();
+            answerAbout(number, false);
+            put(struck(docs.get(number), second), FileIs.THERE, Own.ACCEPTED);
+            read();
+            answerAbout(number, random.nextInt(4) > 0);
+            put(struck(docs.get(number), first), FileIs.THERE, Own.ACCEPTED);
+            read();
+        }
+
         /** Two cases that single edits seldom reach. */
         private void together() {
             var d = docs.get(1 + random.nextInt(RECORDS));
@@ -579,9 +626,9 @@ class RandomReadingsTest {
             boolean leaves = random.nextBoolean();
             docs.put(d.number, new Doc(d.number, FileIs.THERE, Own.ACCEPTED, d.list, leaves ? d.words.subList(0, 1)
                     : d.words.stream().map(word -> word + 1).toList(), d.context, d.bold, d.moved, Says.NOTHING,
-                    d.target, d.decision, d.variant));
+                    d.target, d.decision, d.variant, d.around));
             docs.put(o.number, new Doc(o.number, FileIs.THERE, Own.ACCEPTED, o.list, o.words, o.context, o.bold,
-                    o.moved, leaves ? Says.REPLACES_ONE : Says.ASKS, d.number, 1, true));
+                    o.moved, leaves ? Says.REPLACES_ONE : Says.ASKS, d.number, 1, true, o.around));
             read();
             if (!leaves) {
                 edit(d, FileIs.GONE);
@@ -594,10 +641,10 @@ class RandomReadingsTest {
         private void refusedAgain() {
             var d = docs.get(1 + random.nextInt(RECORDS));
             var first = new Doc(d.number, FileIs.THERE, Own.ACCEPTED, d.list, d.words, d.context, d.bold, d.moved,
-                    Says.NOTHING, d.target, d.decision, d.variant);
+                    Says.NOTHING, d.target, d.decision, d.variant, d.around);
             var second = new Doc(d.number, FileIs.THERE, Own.ACCEPTED, d.list,
                     d.words.stream().map(word -> word + 1).toList(), d.context, d.bold, d.moved, Says.UNCLEAR_ITSELF,
-                    d.target, d.decision, d.variant);
+                    d.target, d.decision, d.variant, d.around);
             for (var doc : List.of(first, second, first, second)) {
                 docs.put(d.number, doc);
                 read();
@@ -615,9 +662,9 @@ class RandomReadingsTest {
             var d = docs.get(1 + random.nextInt(RECORDS));
             var o = docs.get(other(d.number));
             docs.put(d.number, new Doc(d.number, FileIs.THERE, Own.ACCEPTED, true, List.of(random.nextInt(5), 5),
-                    d.context, d.bold, d.moved, Says.NOTHING, d.target, d.decision, d.variant));
+                    d.context, d.bold, d.moved, Says.NOTHING, d.target, d.decision, d.variant, d.around));
             docs.put(o.number, new Doc(o.number, FileIs.THERE, Own.ACCEPTED, o.list, o.words, o.context, o.bold,
-                    o.moved, Says.ASKS_ONE, d.number, 1, random.nextBoolean()));
+                    o.moved, Says.ASKS_ONE, d.number, 1, random.nextBoolean(), o.around));
             read();
             answerAbout(d.number, false);
         }
@@ -701,7 +748,7 @@ class RandomReadingsTest {
             var number = 1 + random.nextInt(RECORDS);
             var o = docs.get(other(number));
             docs.put(o.number, new Doc(o.number, FileIs.THERE, Own.ACCEPTED, o.list, o.words, o.context, o.bold,
-                    o.moved, Says.REPLACES_ONE, number, 2, o.variant));
+                    o.moved, Says.REPLACES_ONE, number, 2, o.variant, o.around));
             var words = List.of(random.nextInt(5), random.nextInt(5), 5 + random.nextInt(5));
             list(number, words, Own.ACCEPTED);
             list(number, List.of(5 + random.nextInt(5), words.get(1), words.get(2)), Own.DISAGREE);
@@ -782,26 +829,26 @@ class RandomReadingsTest {
         private void says(int number, Says says, int target, int decision) {
             var d = docs.get(number);
             docs.put(number, new Doc(number, FileIs.THERE, Own.ACCEPTED, d.list, d.words, d.context, d.bold, d.moved,
-                    says, target, decision, d.variant));
+                    says, target, decision, d.variant, d.around));
         }
 
         private void list(int number, List<Integer> words, Own own) {
             var d = docs.get(number);
             docs.put(number, new Doc(number, FileIs.THERE, own, true, words, d.context, d.bold, d.moved, Says.NOTHING,
-                    d.target, d.decision, d.variant));
+                    d.target, d.decision, d.variant, d.around));
             read();
         }
 
         private void unlisted(int number, List<Integer> words, Own own) {
             var d = docs.get(number);
             docs.put(number, new Doc(number, FileIs.THERE, own, false, words, d.context, d.bold, d.moved,
-                    Says.NOTHING, d.target, d.decision, d.variant));
+                    Says.NOTHING, d.target, d.decision, d.variant, d.around));
             read();
         }
 
         private void put(Doc d, FileIs file, Own own) {
             docs.put(d.number, new Doc(d.number, file, own, d.list, d.words, d.context, d.bold, d.moved, Says.NOTHING,
-                    d.target, d.decision, d.variant));
+                    d.target, d.decision, d.variant, d.around));
         }
 
         private void answerAbout(int number, boolean yes) {
@@ -812,7 +859,7 @@ class RandomReadingsTest {
         private void edit(Doc of, FileIs file) {
             var d = docs.get(of.number);
             docs.put(d.number, new Doc(d.number, file, d.own, d.list, d.words, d.context, d.bold, d.moved, d.says,
-                    d.target, d.decision, d.variant));
+                    d.target, d.decision, d.variant, d.around));
         }
 
         private <T> T pick(T[] values) {
@@ -924,9 +971,8 @@ class RandomReadingsTest {
 
         private boolean isLeftOut(List<Said> all, Set<Integer> section, boolean list, Set<Integer> decision) {
             var open = IntStream.range(0, all.size()).filter(i -> all.get(i).voice == Voice.NO
-                            && all.get(i).section.containsAll(decision)
-                            && (isStillRefused(decision, all, i)
-                                    || decision.stream().anyMatch(sentence -> isStillRefused(sentence, all, i))))
+                            && Doc.plain(all.get(i).section).containsAll(Doc.plain(decision))
+                            && (isTextStillRefused(decision, all, i) || isPartStillRefused(decision, all, i)))
                     .mapToObj(all::get).toList();
             if (open.isEmpty()) {
                 if (all.stream().anyMatch(one -> one.voice == Voice.NO && one.section.containsAll(decision)
@@ -935,6 +981,9 @@ class RandomReadingsTest {
                     countNow("a yes to other decisions with all these words");
                 }
                 return false;
+            }
+            if (open.stream().noneMatch(one -> one.section.containsAll(decision))) {
+                countNow("a refused text with other struck-out words");
             }
             var last = all.stream().filter(one -> one.isAbout(decision)).reduce((_, later) -> later);
             if (last.filter(one -> one.voice != Voice.NO).isPresent()) {
@@ -953,21 +1002,31 @@ class RandomReadingsTest {
         }
 
         /** Whether this no left out exactly this decision, and not all of its sentences got a yes since. */
-        private boolean isStillRefused(Set<Integer> decision, List<Said> all, int no) {
-            boolean still = all.get(no).isAbout(decision) && !all.stream().skip(no)
-                    .filter(later -> later.voice == Voice.YES).flatMap(later -> later.decisions.stream())
-                    .flatMap(Set::stream).collect(Collectors.toSet()).containsAll(decision);
-            if (still && decision.stream().noneMatch(all.get(no).refused::contains)) {
+        private boolean isTextStillRefused(Set<Integer> decision, List<Said> all, int no) {
+            var later = agreed(all, no);
+            boolean still = all.get(no).decisions.stream()
+                    .anyMatch(text -> Doc.plain(text).equals(Doc.plain(decision)) && !later.containsAll(text));
+            if (still && Collections.disjoint(Doc.plain(decision), Doc.plain(all.get(no).refused))) {
                 countNow("a refused decision whose sentences stood in others too");
             }
             return still;
         }
 
-        /** Whether this no left the sentence out, and no later yes was about a decision that has it. */
-        private static boolean isStillRefused(int sentence, List<Said> all, int no) {
-            return all.get(no).refused.contains(sentence) && all.stream().skip(no)
-                    .noneMatch(later -> later.voice == Voice.YES
-                            && later.decisions.stream().anyMatch(decision -> decision.contains(sentence)));
+        /** Whether this no left a sentence of it out, and no later yes was about a decision that has it just so. */
+        private boolean isPartStillRefused(Set<Integer> decision, List<Said> all, int no) {
+            var refused = all.get(no).refused.stream()
+                    .filter(sentence -> Doc.plain(decision).contains(sentence % 100)).collect(Collectors.toSet());
+            var later = agreed(all, no);
+            if (!refused.isEmpty() && !later.containsAll(refused) && Doc.plain(later).containsAll(Doc.plain(refused))) {
+                countNow("a yes only to struck-out words");
+            }
+            return !later.containsAll(refused);
+        }
+
+        /** All sentences that got a yes after this no. */
+        private static Set<Integer> agreed(List<Said> all, int no) {
+            return all.stream().skip(no).filter(later -> later.voice == Voice.YES)
+                    .flatMap(later -> later.decisions.stream()).flatMap(Set::stream).collect(Collectors.toSet());
         }
 
         /** The last answer about the section was a yes, or it had none, and since then the decision counted in it. */
@@ -1074,13 +1133,10 @@ class RandomReadingsTest {
             var ended = memory.doc.offered().stream().filter(point -> memory.hows.get(point) == How.NO_LONGER_COUNTS
                     || memory.hows.get(point) == How.NOT_ACCEPTED_YET).collect(Collectors.toSet());
             if (ended.stream().anyMatch(point -> memory.left.contains(point) != isLeftOut(memory.doc, point))) {
-                // It has the words of the answer too. Whether these were left out is kept with it, so there is one
-                // more entry, without a question.
+                // It has the words of the answer too. That makes no new entry.
                 count("an answer to the words of a decision that had ended");
-                read();
-            } else {
-                again();
             }
+            again();
         }
 
         /** An answer without a file is about what counted in the last report, and a no about the newest text too. */
@@ -1229,7 +1285,7 @@ class RandomReadingsTest {
                 }
             }
             var asked = new Asked(points, doc.own, words,
-                    again.stream().map(doc::sentencesOf).collect(Collectors.toSet()));
+                    again.stream().map(doc::sentencesOf).map(Doc::plain).collect(Collectors.toSet()));
             var inQuestion = Stream.concat(points.keySet().stream(), again.stream()).toList();
             boolean isOverruled = Boolean.TRUE.equals(memory.answer)
                     && inQuestion.stream().anyMatch(memory.left::contains);
@@ -1249,9 +1305,9 @@ class RandomReadingsTest {
             inQuestion.forEach(point -> hows.put(point, memory.answer == null ? How.WAITS
                     : memory.answer ? How.COUNTS : How.LEFT_OUT));
             memory.hows = hows;
-            var ended = memory.left.stream().filter(point -> hows.get(point) != How.COUNTS
-                    && hows.get(point) != How.LEFT_OUT).collect(Collectors.toSet());
-            var entry = List.<Object>of(doc.text(), doc.path(), memory.reasons, hows, ended);
+            var waiting = memory.left.stream().filter(point -> hows.get(point) == How.WAITS)
+                    .collect(Collectors.toSet());
+            var entry = List.<Object>of(doc.text(), doc.path(), memory.reasons, hows, waiting);
             if (!entry.equals(memory.entry)) {
                 say(Voice.COUNTS, doc, countingWithout(memory, Set.of()), Set.of(), false, Set.of());
             }

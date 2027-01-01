@@ -164,9 +164,12 @@ You still see the whole text. The file stays in the repository, and an agent tha
 *The same text*: a decision has no sentence that "Decision" did not have when you said no, and at least one of those that you left out. Link targets and lines of code belong to it. These do not matter:
 
 - the order, a repeated sentence, the mark at the end of a sentence, and the number of a decision
-- emphasis, strike-through, backticks around words, and HTML tags that only change how words look
-- whether a sign is written as itself or as a code such as `&amp;`
+- emphasis, strike-through, and backticks around words
+- these HTML tags, with or without attributes: `abbr`, `b`, `big`, `blockquote`, `br`, `center`, `cite`, `code`, `del`, `dfn`, `div`, `em`, `font`, `h1` to `h6`, `i`, `ins`, `kbd`, `mark`, `p`, `q`, `s`, `samp`, `small`, `span`, `strike`, `strong`, `sub`, `sup`, `tt`, `u`, `var`, `wbr`
+- whether a sign is written as itself, as its number (`&#38;`, `&#x26;`), or as one of these names: `&amp;`, `&apos;`, `&emsp;`, `&ensp;`, `&gt;`, `&hellip;`, `&ldquo;`, `&lsquo;`, `&lt;`, `&mdash;`, `&nbsp;`, `&ndash;`, `&quot;`, `&rdquo;`, `&rsquo;`, `&shy;`, `&thinsp;`, `&zwj;`, `&zwnj;`
 - the marks of lists, tables and quotations, the box of a task, and the language name of a code block (inside a quotation, that name does matter)
+
+Any other tag or name makes a new text, and so does a number with more than ten signs from `&` to `;`.
 
 So a list that is numbered anew, a decision that lost a sentence, and two that were joined are still found. Two joined ones are found if both stood there at the same no. A text that counted before you refused a change of it can come back without a question.
 
@@ -208,10 +211,11 @@ A no or a yes can also count in another source, for the record with the same num
 | is no longer in the settings, and had the same address, branch and folder | yes | yes |
 | is no longer in the settings, and differed in one of these | yes | no |
 
-So a closed source that you rename or move keeps its answers, and a public project notices nothing of a source that is closed to it. This has two consequences:
+So a closed source that you rename or move keeps its answers, and a public project notices nothing of a source in the settings that is closed to it. This has three consequences:
 
 - If you remove a source from the settings, its answers count from then on for the closed sources with the same `project` setting that stay, also if it was about something else.
 - Two sources in the settings that read other branches or folders of one repository do not share answers.
+- If you remove a closed source and an open one reads the same address, branch and folder, the answers of the closed one count there too. So a public project can notice that you left out a text. It can read that text in the files anyway.
 
 After a no, the reports of the other source show at once only what counts there, and sentences of that record are left out of reasons. Whether the text itself still counts there, Kiblet decides only after the next commit on its branch, or after a restart of the server: not when it looks again after a few minutes and finds nothing new.
 
@@ -264,9 +268,9 @@ While a source cannot be read, nothing that is known of it changes, and the othe
 - Repositories with SHA-256 are not read. Another repository that is linked in is not read. A symbolic link is not followed.
 - A folder may hold 2,000 `.md` files of 256 KiB each and 32 MiB together. A larger file gets a message. More files, more text, or a path over 4,096 bytes stop the whole reading.
 - Over HTTPS one fetch may bring 1,000,000 objects (files, folders and commits), none larger than 100 MB. This counts for the whole repository, also outside the folder.
-- A reading needs memory of Java (the heap, by default a quarter of the memory of the computer). Small folders do not matter: four with 1.6 MB each passed with 64 MB. A folder with 2,000 files and about 30 MB passed with 256 MB, also when every file had changed. Four of them at once passed the first time with 512 MB. But then nobody else was connected: with 166 agents at the same moment, one such folder filled 255 of 256 MB. Kiblet leaves half of the heap to the readings when it has a source, and the other half to connections. So leave room, and give it 1 GB for one full folder (`java -Xmx1g -jar kiblet-server.jar`) and 2 GB for four.
+- A reading needs memory of Java (the heap, by default a quarter of the memory of the computer). Small folders do not matter: four with 1.6 MB each passed with 64 MB. A folder with 2,000 files and about 30 MB passed with NUMBER-A MB, also when every file had changed. Four of them at once passed the first time with 512 MB. But then nobody else was connected: with 166 agents at the same moment, one such folder filled 255 of 256 MB. Kiblet leaves half of the heap to the readings when it has a source, and the other half to connections. So leave room, and give it 1 GB for one full folder (`java -Xmx1g -jar kiblet-server.jar`) and 2 GB for four.
 - With too little memory, a reading ends with `TOO_MUCH`, or it takes minutes while other requests wait. If many visitors connect at the same time, and seldom without them, the server itself can run out of memory. Then it ends with a message, and systemd or Docker starts it again if you set it up as in [Access](access.md#first-start).
-- At the start and after each commit on the branch, Kiblet compares all records with what it knows, and other requests wait. With 100 records that took under a second, with a full folder in which everything had changed 20 seconds on a busy machine. There is no fixed upper limit. The worst case is that you once left out all records of a full folder, several times, and all are repaired in one commit: Kiblet then goes through all that was ever said about each. With 256 MB for Java, 2,000 records of 14 KB and 5 old answers for each took 15 seconds, and 4 seconds with the Kiblet before this one. If you stop the server meanwhile, nothing of it is stored, and the next start does it again.
+- At the start and after each commit on the branch, Kiblet compares all records with what it knows, and other requests wait. With 100 records that took under a second, with a full folder in which everything had changed 20 seconds on a busy machine. There is no fixed upper limit. The worst case is that you once left out all records of a full folder, several times, and all are repaired in one commit: Kiblet then goes through all that was ever said about each. With 256 MB for Java and 2,000 records of 14 KB this took NUMBER-B seconds with 5 old answers for each, and NUMBER-C seconds with 20: the time grows in a straight line with the answers. Two starts are slow too: the first one after a source got a new name, if 2,000 records have 5 old answers each and Kiblet asks about all of them (NUMBER-D seconds), and one with eight sources that read the same full folder (NUMBER-E seconds). If you stop the server meanwhile, nothing of it is stored, and the next start does it again.
 - A repository on this computer is only read: Kiblet sees what is committed. If files in it are pipes, or it is on a network folder that does not answer, its reading can hang for ever. Kiblet reads up to four sources at a time, so up to three such sources stop no other. While a source hangs or a large folder is compared, the server takes up to nine seconds to stop. `docker stop` ends it by force after ten, so on a slow computer give it more time, for example `docker stop -t 30`.
 - While git packs such a repository, one reading may fail, and the next is right.
 

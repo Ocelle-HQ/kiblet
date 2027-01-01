@@ -2,9 +2,9 @@
 package dev.ocelle.kiblet.core;
 
 import dev.ocelle.kiblet.core.source.Cause;
+import dev.ocelle.kiblet.core.source.Page;
 import dev.ocelle.kiblet.core.source.Point;
 import dev.ocelle.kiblet.core.source.QuestionId;
-import dev.ocelle.kiblet.core.source.RecordReader.Adr;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.source.Standing;
 import dev.ocelle.kiblet.core.source.Standing.How;
@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 /**
  * Which texts of one record the owner left out, as the last answer about each says. It goes through the entries of the
  * record in the source of a reader and in its siblings, one after the other. A text is here the set of its words, as
- * {@link Adr#words} gives them: a "word" is a whole sentence with the targets of its links, or a line of code.
+ * {@link Page#words} gives them: a "word" is a whole sentence with the targets of its links, or a line of code.
  *
  * <p>A decision is refused if a no left out exactly this one, or at least one of its words while all of them stood in
  * the section "Decision", and it has not counted. A word that another decision had too was not left out by itself. It
@@ -111,7 +111,7 @@ final class LeftOut {
     private final Map<SourceKey, Seen> reported = new HashMap<>();
     /** By a question of the reader the texts that it was last about only because they were left out before. */
     private final Map<QuestionId, Set<BitSet>> asked = new HashMap<>();
-    /** The text of the last entry and its words: an answer has the text of its question. */
+    /** The text that was read last and its words: an answer has the text of its question. */
     private String text = "";
     private Map<Point, BitSet> words = Map.of();
 
@@ -149,28 +149,29 @@ final class LeftOut {
     }
 
     private Seen seen(Records.Kept kept) {
-        if (!kept.entry().text().equals(text)) {
-            text = kept.entry().text();
-            words = kept.page().adr().map(this::numbered).orElse(Map.of());
-        }
+        var said = words(kept.page());
         var standings = kept.standings();
-        return new Seen(standings.stream().map(Standing::point).collect(Collectors.toSet()).equals(words.keySet())
-                ? words : Map.of(), standings);
+        return new Seen(standings.stream().map(Standing::point).collect(Collectors.toSet()).equals(said.keySet())
+                ? said : Map.of(), standings);
     }
 
-    private Map<Point, BitSet> numbered(Adr adr) {
-        var numbered = new HashMap<Point, BitSet>();
-        adr.words().forEach((point, all) -> {
-            var set = new BitSet();
-            all.forEach(word -> set.set(number(word)));
-            numbered.put(point, set);
-        });
-        return numbered;
+    private Map<Point, BitSet> words(Page page) {
+        if (!page.text().equals(text)) {
+            var numbered = new HashMap<Point, BitSet>();
+            page.words().forEach((point, all) -> {
+                var set = new BitSet();
+                all.forEach(word -> set.set(number(word)));
+                numbered.put(point, set);
+            });
+            text = page.text();
+            words = numbered;
+        }
+        return words;
     }
 
     private int number(String word) {
         int number = numbers.computeIfAbsent(word, _ -> numbers.size());
-        var plain = Adr.withoutStrikes(word);
+        var plain = Page.withoutStrikes(word);
         if (!plain.equals(word)) {
             struck.put(number, number(plain));
         }
@@ -286,8 +287,8 @@ final class LeftOut {
     }
 
     /** The decisions of this text that are refused now; the whole record if it has no list. */
-    Set<Point> refused(Adr adr) {
-        return noes.isEmpty() && leftOut.isEmpty() ? Set.of() : refused(numbered(adr));
+    Set<Point> refused(Page page) {
+        return noes.isEmpty() && leftOut.isEmpty() ? Set.of() : refused(words(page));
     }
 
     private Set<Point> refused(Map<Point, BitSet> decisions) {
@@ -310,9 +311,9 @@ final class LeftOut {
      * Whether each decision that waits only because it was left out before was in this question for the same reason,
      * under whatever number.
      */
-    boolean wereAsked(QuestionId question, Adr adr, List<Standing> open) {
+    boolean wereAsked(QuestionId question, Page page, List<Standing> open) {
         return open.stream().noneMatch(LeftOut::isLeftOutBefore)
-                || asked.getOrDefault(question, Set.of()).containsAll(onlyLeftOut(numbered(adr), open));
+                || asked.getOrDefault(question, Set.of()).containsAll(onlyLeftOut(words(page), open));
     }
 
     /** The texts of the decisions that a question is about only because they were left out before. */

@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -31,6 +32,14 @@ class RecordReaderTest {
 
     static Adr read(String text) {
         return assertInstanceOf(Adr.class, RecordReader.read(text));
+    }
+
+    private static Map<Point, Set<String>> words(String decision) {
+        var page = new Page("a.md", "r1", FIELDS + "## Status\n\nAccepted.\n\n## Decision\n\n" + decision + "\n");
+        var points = Stream.concat(Stream.of(Point.WHOLE), page.adr().orElseThrow().decisions().stream()
+                .map(one -> Point.of(one.number()))).collect(Collectors.toSet());
+        assertEquals(points, page.words().keySet());
+        return page.words();
     }
 
     private static List<Integer> numbers(String decision) {
@@ -276,7 +285,8 @@ class RecordReaderTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"*", "[", "]", "`", "``a`", "<!--", "<!-- a\n", "- ", "> ", "1. ", "a", "a ", "a.", ".) ",
-        "[](", "[a](a \"", "[a](a (", "<a ", "http://", "_a ", "a* ", "|", "|a|\n|-|\n", "\n", "#", "\\", "-->"})
+        "[](", "[a](a \"", "[a](a (", "<a ", "http://", "_a ", "a* ", "|", "|a|\n|-|\n", "\n", "#", "\\", "-->",
+        "<b \"", "<b \"<b '", "<b \" '", "<s>", "&#1", "~a"})
     void aHostileTextEndsInTime(String piece) {
         var text = piece.repeat(256 * 1024 / piece.length());
 
@@ -284,6 +294,7 @@ class RecordReaderTest {
             RecordReader.read(FIELDS + "## Status\n\n" + text + "\n\n## Decision\n\n" + text + "\n");
             RecordReader.read(FIELDS + "## Status\n1. " + text + "\n## Decision\n1. " + text);
             RecordReader.read(FIELDS + "## Status\nx\n## Decision\nx\n## More\n" + text);
+            words(text);
             RecordReader.read("---\nkind: ADR\ndoc_status: active\ntitle: \"" + text.replace("\n", " ") + "\"\n---\n");
         });
     }
@@ -490,7 +501,7 @@ class RecordReaderTest {
 
     @Test
     void theWordsOfADecisionAreItsSentencesWithLinksAndCode() {
-        var words = adr("Accepted.", """
+        var words = words("""
                 Before.
 
                 1. **Keep** them! Why? Read [the guide](https://example.org/a).
@@ -501,7 +512,7 @@ class RecordReaderTest {
 
                    Before.
                    ```
-                """).words();
+                """);
 
         assertEquals(Map.of(Point.WHOLE, Set.of("Before", "Keep them", "Why", "Read the guide\nhttps://example.org/a",
                         "```\nkeep", "```\nBefore."),
@@ -514,14 +525,14 @@ class RecordReaderTest {
     @CsvSource({"'```\nkeep\n  all\n```'", "'```sh\nkeep\n  all\n```'", "'~~~ sh -x\nkeep \t\n  all  \n~~~'",
             "'```sh\nkeep\n  all'", "'    keep\n      all'"})
     void theWordsOfCodeAreItsLinesWithoutItsLanguage(String code) {
-        assertEquals(Set.of("a", "```\nkeep", "```\n  all"), adr("Accepted.", "a\n\n" + code).words().get(Point.WHOLE));
+        assertEquals(Set.of("a", "```\nkeep", "```\n  all"), words("a\n\n" + code).get(Point.WHOLE));
     }
 
     @Test
     void codeWithoutALineHasOnlyItsLanguage() {
-        assertEquals(Set.of("a"), adr("Accepted.", "a\n\n```\n\n```").words().get(Point.WHOLE));
-        assertEquals(Set.of("a", "```\nsh"), adr("Accepted.", "a\n\n```sh\n```").words().get(Point.WHOLE));
-        assertEquals(Set.of("a", "```\nsh"), adr("Accepted.", "a\n\n```sh").words().get(Point.WHOLE));
+        assertEquals(Set.of("a"), words("a\n\n```\n\n```").get(Point.WHOLE));
+        assertEquals(Set.of("a", "```\nsh"), words("a\n\n```sh\n```").get(Point.WHOLE));
+        assertEquals(Set.of("a", "```\nsh"), words("a\n\n```sh").get(Point.WHOLE));
     }
 
     /** issue 37: what only changes the look of words is no part of them. The sentences of a decision keep it. */
@@ -543,18 +554,26 @@ class RecordReaderTest {
             &lt;b&gt; &amp;lt; &quot; => <b> &lt; "
             a&shy;b&#8203;c&nbsp;d&#xA0;e => abc d e
             &#65;&#x42;&#X43; => ABC
-            &#0; &#xD800; &#128512; &#; &#x; &#-5; &foo; & a; => &#0; &#xD800; &#128512; &#; &#x; &#-5; &foo; & a;
+            a&#128512;b&#x1F600;&#x10FFFF; => a\uD83D\uDE00b\uD83D\uDE00\uDBFF\uDFFF
+            a&#xE0001;b&#917760; => ab
+            &#0; &#xD800; &#x110000; &#; &#x; &#-5; &foo; & a; => &#0; &#xD800; &#x110000; &#; &#x; &#-5; &foo; & a;
+            a <dfn>b</dfn> <cite>c</cite> <q>d</q> <abbr title="e">f</abbr><wbr>g => a b c d fg
+            a<h1>b</h1>c<H6 id=d>e</H6>f<blockquote>g</blockquote> => a b c e f g
+            a <h7>b</h7> <h>c => a <h7>b</h7> <h>c
+            a <span title="b>c<d">e</span> <b title='"f>'>g</b> => a e g
+            a <b title="c>d => a <b title="c>d
+            a <b title="c">d" <b e='>f => a d" <b e='>f
             &averylongname; => &averylongname;
             a\\~b\\~ \\<b> => a~b~ <b>
             [ ] One => [ ] One
             """)
     void marksAreNoPartOfTheWords(String text, String words) {
-        assertEquals(Set.of(words.split(";(?=[A-Z])")), withoutNotes(adr("Accepted.", text)));
+        assertEquals(Set.of(words.split(";(?=[A-Z])")), withoutNotes(words(text)));
     }
 
     /** The words of the section without the notes of what is struck out. */
-    private static Set<String> withoutNotes(RecordReader.Adr adr) {
-        return adr.words().get(Point.WHOLE).stream().map(Adr::withoutStrikes)
+    private static Set<String> withoutNotes(Map<Point, Set<String>> words) {
+        return words.get(Point.WHOLE).stream().map(Page::withoutStrikes)
                 .collect(Collectors.toSet());
     }
 
@@ -569,32 +588,64 @@ class RecordReaderTest {
             ~~Go. May not~~ go. => {0, 1, 2, 3, 4, 5, 6}May not go
             """)
     void aNoteSaysWhatIsStruckOut(String text, String note) {
-        assertTrue(adr("Accepted.", text).words().get(Point.WHOLE).contains("\n~~" + note), text);
+        assertTrue(words(text).get(Point.WHOLE).contains("\n~~" + note), text);
+    }
+
+    /** issue 37: tags strike out all between them, also in other paragraphs. A "~~" ends with its paragraph. */
+    @ParameterizedTest
+    @CsvSource(delimiterString = " => ", textBlock = """
+            '<del>\n\nA.\n\n</del>\n\nB.' => A => B
+            'A <s>b.\n\n- C.\n\n</s> D.' => C => D
+            '<s>\n\n<del>A.</del>\n\nB.\n\n</s>\n\nC.' => B => C
+            '</s>\n\n<s>\n\nA.\n\n</s></s>\n\nB.' => A => B
+            '<del>\n\n| A. |\n|---|\n\n</del>\n\nB.' => A => B
+            """)
+    void tagsStrikeOutWhatStandsBetweenThem(String text, String struck, String plain) {
+        var words = words(text.replace("\\n", "\n")).get(Point.WHOLE);
+
+        assertTrue(words.contains("\n~~{0, 1}" + struck), words.toString());
+        assertTrue(words.contains(plain), words.toString());
+    }
+
+    @Test
+    void tagsStrikeOutCodeAndReachIntoTheSection() {
+        assertEquals(Set.of("\n~~{0, 1}```\nab", "c"),
+                words("<s>\n\n```\nab\n```\n\n</s>c").get(Point.WHOLE));
+        assertEquals(Set.of("\n~~{0}a", "b"), new Page("a.md", "r1", FIELDS + "<s>\n## Status\n\nAccepted.\n\n"
+                + "## Decision\n\na\n\n</s>\n\nb\n").words().get(Point.WHOLE));
+        assertTrue(words("~~a b\n\nc~~").get(Point.WHOLE).contains("c"));
     }
 
     @Test
     void aSentenceWithAndWithoutTheMarksIsTwo() {
         assertEquals(Set.of("\n~~{4, 5, 6}May not go", "May not go"),
-                adr("Accepted.", "May ~~not~~ go. May not go.").words().get(Point.WHOLE));
+                words("May ~~not~~ go. May not go.").get(Point.WHOLE));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"May **not** go.", "May <u>not</u> go.", "May ~3 go.",
             "May \\~not\\~ go.", "May `~~not~~` go."})
     void whatIsNotStruckOutHasNoNote(String text) {
-        assertEquals(withoutNotes(adr("Accepted.", text)), adr("Accepted.", text).words().get(Point.WHOLE));
+        assertEquals(withoutNotes(words(text)), words(text).get(Point.WHOLE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "a", "---\nkind: Guide\n---\n", "---\nkind: ADR\n---\n"})
+    void aTextThatIsNoRecordHasNoWords(String text) {
+        assertEquals(Map.of(), new Page("a.md", "r1", text).words());
+        assertEquals(Map.of(), new Page("a.md", "r1", withFields("doc_status: draft\nkind: ADR")).words());
     }
 
     @Test
     void theBoxOfATaskIsNoPartOfTheWords() {
         assertEquals(Set.of("One", "Two", "[y] Three"),
-                adr("Accepted.", "- [ ] One.\n- [X] Two.\n- [y] Three.").words().get(Point.WHOLE));
+                words("- [ ] One.\n- [X] Two.\n- [y] Three.").get(Point.WHOLE));
     }
 
     @Test
     void aStruckOutAddressIsTheSameLink() {
         assertEquals(Set.of("https://example.org/a\nhttps://example.org/a"),
-                withoutNotes(adr("Accepted.", "~~https://example.org/a~~")));
+                withoutNotes(words("~~https://example.org/a~~")));
     }
 
     @Test
@@ -606,6 +657,6 @@ class RecordReaderTest {
     @Test
     void withoutAListTheWordsAreThoseOfTheSection() {
         assertEquals(Map.of(Point.WHOLE, Set.of("Keep them", "Always")),
-                adr("Accepted.", "Keep them. Always. Keep them.").words());
+                words("Keep them. Always. Keep them."));
     }
 }

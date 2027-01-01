@@ -22,10 +22,12 @@ final class Inline {
     private static final String NO_BREAK_SPACE = "&nbsp;";
     /** The tags that only change how words look. */
     private static final Set<String> LOOKS = Set.of("b", "strong", "i", "em", "u", "ins", "s", "del", "strike", "mark",
-            "kbd", "code", "samp", "tt", "var", "small", "big", "sub", "sup", "span", "font");
-    private static final Set<String> STRIKES = Set.of("s", "del", "strike");
+            "kbd", "code", "samp", "tt", "var", "small", "big", "sub", "sup", "span", "font", "dfn", "cite", "q",
+            "abbr", "wbr");
+    private static final Set<String> STRIKING = Set.of("s", "del", "strike");
     /** The tags that also part words. */
-    private static final Set<String> PARTS = Set.of("br", "p", "div", "center");
+    private static final Set<String> PARTS = Set.of("br", "p", "div", "center", "blockquote", "h1", "h2", "h3", "h4",
+            "h5", "h6");
     /** What the usual names of characters stand for. */
     private static final Map<String, Integer> NAMES = Map.ofEntries(Map.entry("nbsp", 0xa0), Map.entry("ensp", 0x2002),
             Map.entry("emsp", 0x2003), Map.entry("thinsp", 0x2009), Map.entry("shy", 0xad), Map.entry("zwnj", 0x200c),
@@ -47,7 +49,9 @@ final class Inline {
     private final boolean marksGo;
     /** What stands between marks of strike-through. */
     final BitSet struck = new BitSet();
+    /** Whether a "~" or "~~" is open, and how many tags for strike-through are. Only tags reach into the next block. */
     private boolean isStriking;
+    private int openStrikes;
     final ArrayList<Span> links = new ArrayList<>();
     /** Where the "[" stand that are not closed yet, and the last "[" at all. */
     private final Deque<Integer> brackets = new ArrayDeque<>();
@@ -59,19 +63,22 @@ final class Inline {
     private int shown;
 
     Inline(String source, Map<String, String> definitions) {
-        this(source, definitions, false);
+        this(source, definitions, false, 0);
     }
 
     /**
      * Also without strike-through, the backticks of code and the usual tags for the look of words, and with the
      * characters that names and numbers such as {@code &amp;} stand for.
+     *
+     * @param openStrikes how many tags for strike-through are open at the start
      */
-    static Inline withoutMarks(String source, Map<String, String> definitions) {
-        return new Inline(source, definitions, true);
+    static Inline withoutMarks(String source, Map<String, String> definitions, int openStrikes) {
+        return new Inline(source, definitions, true, openStrikes);
     }
 
-    private Inline(String source, Map<String, String> definitions, boolean marksGo) {
+    private Inline(String source, Map<String, String> definitions, boolean marksGo, int openStrikes) {
         this.source = source;
+        this.openStrikes = openStrikes;
         this.marksGo = marksGo;
         this.definitions = definitions;
         dropped = new boolean[source.length()];
@@ -86,9 +93,14 @@ final class Inline {
         int i = 0;
         while (i < source.length()) {
             int next = step(i);
-            struck.set(i, next, isStriking);
+            struck.set(i, next, isStriking || this.openStrikes > 0);
             i = next;
         }
+    }
+
+    /** How many tags for strike-through are open at the end. */
+    int openStrikes() {
+        return openStrikes;
     }
 
     /** Whether the character at "i" is not part of the text that a reader sees. */
@@ -210,22 +222,33 @@ final class Inline {
     private int tag(int i) {
         int from = source.startsWith("/", i + 1) ? i + 2 : i + 1;
         int to = from;
-        while (to < source.length() && Character.isLetter(source.charAt(to))) {
+        while (to < source.length() && Character.isLetterOrDigit(source.charAt(to))) {
             to++;
         }
         var name = source.substring(from, to).toLowerCase(Locale.ROOT);
         boolean parts = PARTS.contains(name);
-        int end = until(to, "<>");
+        int end = tagEnd(to);
         if (!parts && !LOOKS.contains(name) || !source.startsWith(">", end)
                 || to < end && source.charAt(to) != '/' && !isGap(source.charAt(to))) {
             return i + 1;
         }
         drop(parts ? i + 1 : i, end + 1);
-        isStriking = STRIKES.contains(name) ? from == i + 1 : isStriking;
+        if (STRIKING.contains(name)) {
+            openStrikes = Math.max(0, openStrikes + (from == i + 1 ? 1 : -1));
+        }
         if (parts) {
             shownAs[i] = ' ';
         }
         return end + 1;
+    }
+
+    /** The next "<" or ">" that does not stand in quotes, or the end. */
+    private int tagEnd(int i) {
+        while (i < source.length() && "<>".indexOf(source.charAt(i)) < 0) {
+            int close = "\"'".indexOf(source.charAt(i)) < 0 ? i : source.indexOf(source.charAt(i), i + 1);
+            i = close < 0 ? source.length() : close + 1;
+        }
+        return i;
     }
 
     /** A character that is written as its name or number. */
@@ -235,12 +258,13 @@ final class Inline {
         if (found < 0) {
             return i + 1;
         }
-        drop(isHidden(found) ? i : i + 1, end + 1);
-        shownAs[i] = (char) found;
+        var signs = isHidden(found) ? new char[0] : Character.toChars(found);
+        System.arraycopy(signs, 0, shownAs, i, signs.length);
+        drop(i + signs.length, end + 1);
         return end + 1;
     }
 
-    /** The character for "amp", "#38" or "#x26", or -1. Those that need two places stay as they are written. */
+    /** The character for "amp", "#38" or "#x26", or -1. */
     private static int character(String name) {
         if (!name.startsWith("#")) {
             return NAMES.getOrDefault(name, -1);
@@ -248,7 +272,8 @@ final class Inline {
         boolean hex = name.startsWith("x", 1) || name.startsWith("X", 1);
         try {
             int found = Integer.parseInt(name.substring(hex ? 2 : 1), hex ? 16 : 10);
-            return found > 0 && found <= Character.MAX_VALUE && !Character.isSurrogate((char) found) ? found : -1;
+            return found > 0 && Character.isValidCodePoint(found)
+                    && Character.getType(found) != Character.SURROGATE ? found : -1;
         } catch (NumberFormatException _) {
             return -1;
         }

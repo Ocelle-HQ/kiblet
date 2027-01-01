@@ -48,16 +48,11 @@ public final class RecordReader {
      * A record. {@code sections} are in the order of the text, the text outside them last. No {@code decisions}
      * means that the whole "Decision" section is one decision without a number. {@code status} and
      * {@code decision} are the sentences of the two sections, {@code top} those of the title, the headings of
-     * level 2 and the text above the first of them. {@code said} has what "Decision" says without any marks: its
-     * sentences and the lines of its code blocks.
+     * level 2 and the text above the first of them.
      */
     public record Adr(int number, String title, DocStatus docStatus, TextStatus textStatus,
             List<Section> sections, List<Decision> decisions, List<Sentences.Sentence> status,
-            List<Sentences.Sentence> decision, List<Sentences.Sentence> top, List<Sentences.Sentence> said)
-            implements Reading {
-
-        /** No sentence and no line of code begins so. */
-        private static final String STRUCK = "\n~~";
+            List<Sentences.Sentence> decision, List<Sentences.Sentence> top) implements Reading {
 
         public Adr {
             sections = List.copyOf(sections);
@@ -65,39 +60,63 @@ public final class RecordReader {
             status = List.copyOf(status);
             decision = List.copyOf(decision);
             top = List.copyOf(top);
-            said = List.copyOf(said);
-        }
-
-        /**
-         * What the section "Decision" and each decision of its list say, to tell whether two texts are the same: the
-         * sentences as a reader sees them, each with the targets of its links, and the lines of code. Marks around
-         * words and at the end of a sentence, the order and repetitions are left out. {@code Point.WHOLE} has all of
-         * the section. Before a sentence of which a part is struck out stands a note of that part, see
-         * {@link #withoutStrikes}.
-         */
-        public Map<Point, Set<String>> words() {
-            var words = new HashMap<Point, Set<String>>();
-            words.put(Point.WHOLE, new HashSet<>());
-            decisions.forEach(decision -> words.put(Point.of(decision.number()), new HashSet<>()));
-            said.forEach(sentence -> add(words, sentence.point(), (sentence.struck().isEmpty() ? ""
-                    : STRUCK + sentence.struck()) + sentence.words()));
-            return words;
-        }
-
-        /** The same words as if nothing were struck out. */
-        public static String withoutStrikes(String words) {
-            return words.startsWith(STRUCK) ? words.substring(words.indexOf('}') + 1) : words;
-        }
-
-        private static void add(Map<Point, Set<String>> words, Point point, String text) {
-            words.get(Point.WHOLE).add(text);
-            words.get(point).add(text);
         }
     }
+
+    private record Body(String name, List<Markdown.Block> blocks) {}
+
+    /** A record in its blocks. {@code bodies} are the sections, and {@code top} and {@code outside} as in an Adr. */
+    private record Parts(int number, String title, DocStatus docStatus, Markdown markdown, List<Body> bodies,
+            List<Markdown.Block> outside, List<Markdown.Block> top, List<Markdown.Block> status,
+            List<Markdown.Block> decision) implements Reading {}
 
     private RecordReader() {}
 
     static Reading read(String text) {
+        var reading = parts(text);
+        return reading instanceof Parts parts ? adr(parts) : reading;
+    }
+
+    /** See {@link Page#words}. */
+    static Map<Point, Set<String>> words(String text) {
+        return parts(text) instanceof Parts parts ? words(parts) : Map.of();
+    }
+
+    private static Adr adr(Parts parts) {
+        var sections = new ArrayList<Section>();
+        parts.bodies().forEach(body -> sections.add(new Section(body.name(), Sentences.normal(body.blocks()))));
+        if (!parts.outside().isEmpty()) {
+            sections.add(new Section("", Sentences.normal(parts.outside())));
+        }
+        var points = points(parts.decision());
+        var decisions = new ArrayList<Decision>();
+        points.forEach((point, body) -> decisions.add(new Decision(point, Sentences.normal(body))));
+        var definitions = parts.markdown().definitions;
+        var status = Sentences.of(parts.status(), definitions, Map.of());
+        return new Adr(parts.number(), parts.title(), parts.docStatus(), textStatus(status), sections, decisions,
+                status, Sentences.of(parts.decision(), definitions, numbers(points)),
+                Sentences.of(parts.top(), definitions, Map.of()));
+    }
+
+    private static Map<Point, Set<String>> words(Parts parts) {
+        var points = points(parts.decision());
+        var words = new HashMap<Point, Set<String>>();
+        words.put(Point.WHOLE, new HashSet<>());
+        points.keySet().forEach(point -> words.put(Point.of(point), new HashSet<>()));
+        Sentences.said(parts.markdown(), parts.decision(), numbers(points)).forEach(said -> {
+            words.get(Point.WHOLE).add(said.words());
+            words.get(said.point()).add(said.words());
+        });
+        return words;
+    }
+
+    private static Map<Markdown.Block, Integer> numbers(Map<Integer, List<Markdown.Block>> points) {
+        var numbers = new HashMap<Markdown.Block, Integer>();
+        points.forEach((point, body) -> body.forEach(block -> numbers.put(block, point)));
+        return numbers;
+    }
+
+    private static Reading parts(String text) {
         var lines = lines(text.startsWith("\uFEFF") ? text.substring(1) : text);
         if (!isFence(lines.getFirst())) {
             return new Faulty(FileFault.NO_FIELDS);
@@ -247,7 +266,7 @@ public final class RecordReader {
         if (number < 0) {
             return docStatus.get() == DocStatus.DRAFT ? new Watched() : new Faulty(FileFault.NO_NUMBER);
         }
-        return adr(number, title, docStatus.get(), new Markdown(body));
+        return parts(number, title, docStatus.get(), new Markdown(body));
     }
 
     /** The number of "ADR-0012: ...", or -1. A number of more than nine digits is none. */
@@ -262,8 +281,7 @@ public final class RecordReader {
         return end > 4 && title.startsWith(":", end) ? Names.number(title.substring(4, end)) : -1;
     }
 
-    /** The sections of a record, their points and sentences. */
-    private static Reading adr(int number, String title, DocStatus docStatus, Markdown markdown) {
+    private static Reading parts(int number, String title, DocStatus docStatus, Markdown markdown) {
         var bodies = new LinkedHashMap<Markdown.Block, List<Markdown.Block>>();
         var outside = new ArrayList<Markdown.Block>();
         List<Markdown.Block> into = outside;
@@ -283,12 +301,12 @@ public final class RecordReader {
                 }
             }
         }
-        var sections = new ArrayList<Section>();
+        var named = new ArrayList<Body>();
         var status = new ArrayList<List<Markdown.Block>>();
         var decision = new ArrayList<List<Markdown.Block>>();
         bodies.forEach((heading, body) -> {
             var name = Sentences.normal(heading.text.toString());
-            sections.add(new Section(name, Sentences.normal(body)));
+            named.add(new Body(name, body));
             var seen = Inline.withoutHidden(name);
             if (seen.equalsIgnoreCase("Status")) {
                 status.add(body);
@@ -299,21 +317,8 @@ public final class RecordReader {
         if (status.size() != 1 || decision.size() != 1) {
             return new Faulty(FileFault.SECTIONS);
         }
-        if (!outside.isEmpty()) {
-            sections.add(new Section("", Sentences.normal(outside)));
-        }
-        var points = points(decision.getFirst());
-        var statusSentences = Sentences.of(status.getFirst(), markdown.definitions, Map.of());
-        var decisions = new ArrayList<Decision>();
-        var numbers = new HashMap<Markdown.Block, Integer>();
-        points.forEach((point, body) -> {
-            decisions.add(new Decision(point, Sentences.normal(body)));
-            body.forEach(block -> numbers.put(block, point));
-        });
-        return new Adr(number, title, docStatus, textStatus(statusSentences), sections, decisions,
-                statusSentences, Sentences.of(decision.getFirst(), markdown.definitions, numbers),
-                Sentences.of(top, markdown.definitions, Map.of()),
-                Sentences.said(decision.getFirst(), markdown.definitions, numbers));
+        return new Parts(number, title, docStatus, markdown, named, outside, top, status.getFirst(),
+                decision.getFirst());
     }
 
     /**

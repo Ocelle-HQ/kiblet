@@ -248,12 +248,12 @@ public final class ReadingDesk {
         var before = newest.flatMap(kept -> kept.page().text().equals(found.page().text())
                 ? Optional.of(found.adr()) : kept.page().adr());
         var reasons = new HashMap<>(standings.goOn(number, newest.map(Kept::standings).orElse(List.of()), before));
-        past.refused(found.adr()).forEach(point -> addLeftOutBefore(reasons, point));
+        past.refused(found.page()).forEach(point -> addLeftOutBefore(reasons, point));
         var open = Standings.stand(found.adr(), reasons, Optional.empty());
         var now = open;
         var question = Optional.<QuestionId>empty();
         if (open.stream().anyMatch(standing -> standing.how() == How.WAITS)) {
-            var same = newest.flatMap(kept -> sameQuestion(kept, before, found.adr(), open, past));
+            var same = newest.flatMap(kept -> sameQuestion(kept, before, found, open, past));
             var answer = same.map(id -> record.orElseThrow().answers().get(id)).map(Answer::yes);
             if (answer.orElse(false) && open.stream().anyMatch(s -> s.how() == How.WAITS && isLeftOutBefore(s))) {
                 // The last answer about these words was a no, so the yes is older.
@@ -274,17 +274,17 @@ public final class ReadingDesk {
     }
 
     /**
-     * Whether a record stands otherwise than in its newest entry. Whether a decision that counts or got a no was left
-     * out before is no difference: else each answer would make one more entry.
+     * Whether a record stands otherwise than in its newest entry. Whether a decision was left out before is only a
+     * difference while it waits: else each answer would make one more entry. No view shows it for the others, and when
+     * one waits again, it is found anew.
      */
     private static boolean differ(List<Standing> newest, List<Standing> now) {
         return !compared(newest).equals(compared(now));
     }
 
     private static List<Standing> compared(List<Standing> standings) {
-        return standings.stream().map(standing -> standing.how() == How.COUNTS
-                || standing.how() == How.LEFT_OUT ? with(standing, standing.how(), false, false) : standing)
-                .toList();
+        return standings.stream().map(standing -> standing.how() == How.WAITS ? standing
+                : with(standing, standing.how(), false, false)).toList();
     }
 
     /**
@@ -351,11 +351,12 @@ public final class ReadingDesk {
      * before is not compared, unless this is its only reason: then its words must have been in the question for it,
      * whatever their number. If no point has another reason, the statuses and the text are not compared.
      */
-    private static Optional<QuestionId> sameQuestion(Kept newest, Optional<Adr> before, Adr now,
+    private static Optional<QuestionId> sameQuestion(Kept newest, Optional<Adr> before, Standings.Found found,
             List<Standing> open, LeftOut past) {
+        var now = found.adr();
         var asked = asked(open);
         var question = newest.hasNoFile() ? newest.says().earlierQuestion() : newest.entry().question();
-        return question.filter(id -> past.wereAsked(id, now, open) && asked.equals(asked(newest.standings())))
+        return question.filter(id -> past.wereAsked(id, found.page(), open) && asked.equals(asked(newest.standings())))
                 .filter(_ -> asked.isEmpty() || before.filter(adr -> adr.docStatus() == now.docStatus()
                         && adr.textStatus() == now.textStatus()
                         && texts(adr, asked.keySet()).equals(texts(now, asked.keySet()))).isPresent());

@@ -68,8 +68,9 @@ final class Records {
     /**
      * Whether an answer in the other source counts in this configured one too. Both have the same project setting, and
      * a source over other files shares its answers only when it is no longer configured. A source that is open to
-     * public projects takes nothing from one that is, or can have been, closed to them; only over the same files the
-     * answers of a source that is gone stay, because this one reads them now.
+     * public projects takes nothing from one that is, or can have been, closed to them. Only over the same files the
+     * answers of a source that is no longer configured stay. So public projects can notice a no of a closed source
+     * that is gone: they can read its text in these files anyway.
      */
     boolean sharesAnswers(SourceKey source, SourceKey other) {
         if (source.equals(other)) {

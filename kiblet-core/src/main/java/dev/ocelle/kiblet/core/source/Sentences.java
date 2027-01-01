@@ -6,6 +6,7 @@ import java.util.BitSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 
 /**
@@ -25,21 +26,15 @@ final class Sentences {
     /** A link in a sentence: its target as written, and where its own text starts and ends in the sentence. */
     record Link(String target, int start, int end) {}
 
-    /**
-     * The text as a reader sees it, a link being only its own text. {@code struck} has the places that are struck out,
-     * and is only filled where marks are left out.
-     */
-    record Sentence(String text, List<Link> links, Point point, BitSet struck) {
+    /** The text as a reader sees it, a link being only its own text. */
+    record Sentence(String text, List<Link> links, Point point) {
 
         public Sentence {
             links = List.copyOf(links);
         }
 
-        /** Without the marks at its end, and with the targets of its links on lines of their own. Code stays. */
+        /** Without the marks at its end, and with the targets of its links on lines of their own. */
         String words() {
-            if (text.startsWith(CODE)) {
-                return text;
-            }
             int end = text.length();
             while (end > 0 && ".?! ".indexOf(text.charAt(end - 1)) >= 0) {
                 end--;
@@ -50,9 +45,14 @@ final class Sentences {
         }
     }
 
+    /** What a sentence or a line of code says, see {@link Page#words}. */
+    record Said(Point point, String words) {}
+
     private static final Pattern TASK = Pattern.compile("\\[[ xX]] ");
     /** What the sentence for a line of code begins with. */
     private static final String CODE = "```\n";
+    /** What the note of a struck-out part begins with. No sentence and no line of code begins so. */
+    private static final String STRUCK = "\n~~";
 
     private Sentences() {}
 
@@ -63,32 +63,64 @@ final class Sentences {
         for (var block : part) {
             if (block.kind != Markdown.Kind.CODE && block.kind != Markdown.Kind.BREAK) {
                 var inline = new Inline(text(block), known(block, definitions));
-                new Plain(inline).split(point(points.get(block)), sentences);
+                new Plain(inline).split(point(points.get(block)), (sentence, _) -> sentences.add(sentence));
             }
         }
         return sentences;
     }
 
     /**
-     * What the part says, whatever marks stand around its words: they are left out before the text is cut into
-     * sentences, and so is the box of a task. The lines of the code blocks that are not blank come too, each as a
-     * sentence that no other text can have.
+     * What a part of this text says, whatever marks stand around its words: they are left out before the text is cut
+     * into sentences, and so is the box of a task. The lines of the code blocks that are not blank come too, each so
+     * that no sentence is the same. Tags for strike-through can stand in other blocks than what they strike out, also
+     * before the part.
      */
-    static List<Sentence> said(List<Markdown.Block> part, Map<String, String> definitions,
-            Map<Markdown.Block, Integer> points) {
-        var said = new ArrayList<Sentence>();
+    static List<Said> said(Markdown markdown, List<Markdown.Block> part, Map<Markdown.Block, Integer> points) {
+        var said = new ArrayList<Said>();
+        int strikes = strikesBefore(markdown, part);
         for (var block : part) {
             var point = point(points.get(block));
             if (block.kind == Markdown.Kind.CODE) {
-                code(block.text.toString()).forEach(line ->
-                        said.add(new Sentence(CODE + line, List.of(), point, new BitSet())));
+                for (var line : code(block.text.toString())) {
+                    var struck = new BitSet();
+                    struck.set(0, line.length(), strikes > 0);
+                    said.add(new Said(point, note(struck) + CODE + line));
+                }
             } else if (block.kind != Markdown.Kind.BREAK) {
-                var text = text(block);
-                var words = block.marker != null && TASK.matcher(text).lookingAt() ? text.substring(3) : text;
-                new Plain(Inline.withoutMarks(words, known(block, definitions))).split(point, said);
+                var inline = Inline.withoutMarks(withoutBox(block), known(block, markdown.definitions), strikes);
+                strikes = inline.openStrikes();
+                new Plain(inline).split(point,
+                        (sentence, struck) -> said.add(new Said(point, note(struck) + sentence.words())));
             }
         }
         return said;
+    }
+
+    /** How many tags for strike-through are open where the part starts. */
+    private static int strikesBefore(Markdown markdown, List<Markdown.Block> part) {
+        int strikes = 0;
+        var before = part.isEmpty() ? part : markdown.blocks.subList(0, markdown.blocks.indexOf(part.getFirst()));
+        for (var block : before) {
+            if (block.kind != Markdown.Kind.CODE && block.text.indexOf("<") >= 0) {
+                strikes = Inline.withoutMarks(text(block), Map.of(), strikes).openStrikes();
+            }
+        }
+        return strikes;
+    }
+
+    /** The text of a block without the box of a task. */
+    private static String withoutBox(Markdown.Block block) {
+        var text = text(block);
+        return block.marker != null && TASK.matcher(text).lookingAt() ? text.substring(3) : text;
+    }
+
+    private static String note(BitSet struck) {
+        return struck.isEmpty() ? "" : STRUCK + struck;
+    }
+
+    /** See {@link Page#withoutStrikes}. */
+    static String withoutStrikes(String words) {
+        return words.startsWith(STRUCK) ? words.substring(words.indexOf('}') + 1) : words;
     }
 
     /** The line of a definition is no link to itself. */
@@ -219,7 +251,8 @@ final class Sentences {
             }
         }
 
-        void split(Point point, List<Sentence> sentences) {
+        /** @param sentences gets each sentence with the places in it that are struck out */
+        void split(Point point, BiConsumer<Sentence, BitSet> sentences) {
             int from = 0;
             int link = 0;
             for (int i = 0; i <= text.length(); i++) {
@@ -238,7 +271,7 @@ final class Sentences {
                             Math.min(found.end(), to) - from));
                 }
                 if (to > from) {
-                    sentences.add(new Sentence(text.substring(from, to), inside, point, struck.get(from, to)));
+                    sentences.accept(new Sentence(text.substring(from, to), inside, point), struck.get(from, to));
                 }
                 from = end < text.length() ? end + 1 : end;
                 i = Math.max(i, end);

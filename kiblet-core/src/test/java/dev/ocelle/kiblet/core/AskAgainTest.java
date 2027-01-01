@@ -387,7 +387,7 @@ class AskAgainTest {
             source.put(2, ASKS_2, "We do.");
             clear(list);
         }
-        answerAndRead(false);
+        no();
 
         source.put(2, "Accepted.", "We do.").put(3, ends, "We do.");
         clear(list);
@@ -395,15 +395,8 @@ class AskAgainTest {
         assertEquals(List.of("1: " + (why.equals("status") ? "2, 3" : "2")), source.questions());
         assertTrue(source.reasons(1).contains("2: " + BEFORE), source.reasons(1).toString());
         assertNoZebra();
-        answerAndRead(true);
+        yes();
         assertNoQuestion();
-    }
-
-    /** One more entry notes whether the words of a decision that has ended are left out now. */
-    private void answerAndRead(boolean yes) {
-        var question = source.question(1);
-        source.owner.answer(question.id(), question.entry(), yes);
-        source.read();
     }
 
     // issue 37, criterion 6: new texts
@@ -467,7 +460,9 @@ class AskAgainTest {
             "~~We paint~~ each zebra.", "<del>We paint each zebra.</del>", "<S>We paint</S> each zebra.",
             "<strike class=\"a\">We paint</strike> each zebra.", "We <u>paint</u> <ins>each</ins> zebra.",
             "<b>We</b> <mark>paint</mark> <kbd>each</kbd> zebra.", "We `paint` each zebra.",
-            "We **paint** _each_ zebra.",
+            "We **paint** _each_ zebra.", "We <dfn>paint</dfn> <cite>each</cite> zebra.",
+            "We <q>paint</q> <abbr>each</abbr> ze<wbr>bra.", "<h2>We paint each zebra.</h2>",
+            "<blockquote>We paint each zebra.</blockquote>", "We <span title=\"a>b\">paint</span> each zebra.",
             "We paint&nbsp;each &#122;ebr&#x61;.", "We paint<br>each zebra.", "We paint each zebra\\.",
             "> We paint each zebra.", "### We paint each zebra.", "- [ ] We paint each zebra.",
             "- [x] We paint each zebra.", "- We paint each zebra.", "| We paint each zebra. |\n|---|"})
@@ -522,6 +517,26 @@ class AskAgainTest {
         clear(plain).assertAsksAgain("whole");
         no();
         clear(struck).assertGiven(struck);
+    }
+
+    /** issue 37: tags strike out whatever stands between them, also other paragraphs, a list and code. */
+    @ParameterizedTest
+    @ValueSource(strings = {"We walk. <del>\n\n%s\n\n</del>", "We walk.\n\n- So <S>\n\n%s\n\n</S>",
+            "We <strike>walk.\n\n%s\n\nWe sing.</strike>", "We walk. <del>\n\n%s"})
+    void aYesToATextBetweenStrikingTagsIsNoYesToTheTextWithoutThem(String around) {
+        for (var text : List.of("We paint a zebra.", "1. We paint a zebra.\n2. Two zebras.",
+                "```\npaint a zebra\n```")) {
+            var struck = around.formatted(text);
+            var plain = struck.replaceAll("</?\\w+>", "");
+            var points = text.startsWith("1") ? "1, 2" : "whole";
+            var story = new AskAgainTest();
+            story.refuse(plain);
+            story.clear(struck).assertAsksAgain(points);
+            story.yes();
+            story.assertNoQuestion();
+
+            story.clear(plain).assertAsksAgain(points);
+        }
     }
 
     /** The same if a sentence more was refused, and beside a decision that has the sentence too and counts. */
