@@ -72,7 +72,7 @@ An entry that today's rules cannot read, or in which they find other decision nu
    - At the whole record of a list the reason is only there for a missing file, and `sameQuestion` leaves it out like `NO_FILE`.
 7. The owner reads that the text, or a sentence in it, was left out before, here or in a source whose answers count here, that Kiblet therefore asks, and what a yes and a no do.
 
-The kind is a new word in the stored text of an entry, at the end of `Cause.Kind`. The layout stays the same, but an older Kiblet cannot read such an entry. `docs/operating.md` says so: after this version, go back only with the backup.
+The kind is a new word in the stored text of an entry, at the end of `Cause.Kind`. This adds no layout of its own, but an older Kiblet cannot read such an entry. `docs/operating.md` says so: after this version, go back only with the backup.
 
 Rejected: a mark in a new column (a migration, and old databases stay open); a comparison with only the newest entry (an old no is forgotten after one more change); a separate kind of question (changes the owner's interface).
 
@@ -139,7 +139,7 @@ V9 stays open and has no test: it is in the guide.
 | `docs/approving-app.md` | *Questions about records*: when Kiblet asks again; what leaving out does, also for siblings; `unclear` can be empty after a yes to only this reason |
 | `docs/agents.md` | *Decision records*: a no also in another source with the same project setting |
 | `docs/adapters.md` | what a reading sees, the table of promises, the upgrade |
-| `docs/operating.md` | going back needs the backup, although the layout is the same |
+| `docs/operating.md` | going back needs the backup, also if the layout is the same |
 | `openapi/owner.yaml` | only descriptions: `leaveRecordOut`, `treatRecordAsAccepted`, the questions, `unclear`, `earlierText` |
 | comments | `SourceChanges`, `Store`, `Cause`, `ReadingDesk`, `Withheld`, `RefusedTextTest` |
 

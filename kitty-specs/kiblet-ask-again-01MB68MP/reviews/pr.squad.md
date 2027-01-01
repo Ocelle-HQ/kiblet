@@ -31,3 +31,23 @@ Smaller points: a needless question after a yes, a story for a rule that only ra
 The first measurement was no proof: its texts repeated many sentences, and Java had more memory. The new one uses a real server, 256 MB and unique sentences, and shows the fault in the first version.
 
 **Independent review of the repair** (reviewer-renata, opus, had not seen the work before): seven findings, two of them sev3: a refused sentence beside its own struck-out form counted without a question, and a placeholder in the guide. The rest were guides and two needless questions. All repaired, and checked again by the same reviewer: PASS. Two leftovers are on the safe side and are named in the plan (PD-1, PD-4): one needless question, and a yes of another source that is seen late in a rare case.
+
+## Delta review of the repair
+
+Fresh reviewers, all agents, looked at the repaired head. The behaviour held: in their random histories no refused text came through. One blocking finding, the rest small.
+
+| Point | Repair |
+|---|---|
+| With sentences of about 100 characters the memory was full again, even for a folder that never got a no: a reading kept a second copy of all sentences of each record | the words are computed from the text, and only for records that ever got a no; `ReadingMemoryTest` fails on the version before |
+| Reading an old text did the work of a whole reading | a smaller read from the same splitting of the text |
+| A strike-through tag around several blocks was forgotten at the next block | open tags are carried on |
+| Some tags and signs made a new text; the guide did not say which are known | more are known, and the guide names all of them |
+| A closed source over the same files as an open one is removed: a public project can notice its no | accepted, because it can read these files; named in the guide |
+| An answer could store one entry too many for an ended decision | the reason of an ended decision is not compared |
+| Times in the guide were too low, two slow starts were missing | measured again with short sentences |
+
+The measurement before this was again no proof: its sentences were long, and it had no folder without answers.
+
+`main` with the word search (#40) is merged in. The only conflict was between two helpers in `SqliteStore`.
+
+**Independent review of this repair and the merge** (reviewer-renata, opus): PASS, nothing new in the code. In 600,000 generated texts the smaller read gives the same words as the full one before, except where the repair was meant to change them. 18,000 histories against a check written from the specification: nothing unsafe. 5,000 histories without a no are the same as on `main`.
