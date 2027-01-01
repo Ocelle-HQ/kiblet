@@ -77,7 +77,7 @@ Not passed means that part B does not start. The set-up is changed and tried aga
 | Messages that the owner typed | the script finds 22, and the events hold 22 and one `/compact` |
 | Corrections | 8 of 8 reported, each with its full text. The owner says that the other messages were no corrections |
 | Wrong reports | none. One approval was reported, rightly |
-| Permission | the mode "auto" accepted all 9 calls by itself |
+| Permission | the mode "auto" accepted all 9 calls by itself, and the owner saw no question |
 
 **What they do not show.** How well agents report in real work: most of the corrections were short, clear sentences that the owner was given. A correction typed in the middle of work, a chosen option in a question form, and a message from the phone or desktop app did not come up.
 
