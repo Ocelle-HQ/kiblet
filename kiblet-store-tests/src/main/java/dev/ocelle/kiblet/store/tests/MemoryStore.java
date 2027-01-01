@@ -19,6 +19,10 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.search.Question;
+import dev.ocelle.kiblet.core.search.Ranking;
+import dev.ocelle.kiblet.core.search.Standing;
+import dev.ocelle.kiblet.core.search.Words;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -41,6 +45,7 @@ import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -48,12 +53,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -208,8 +215,7 @@ public final class MemoryStore implements Store {
                             .sorted(Comparator.comparing(rule -> rule.id().value().toString())))
                     .findFirst()
                     // The versions of a rule come in reverse, so the first one has the highest number.
-                    .map(rule -> new VisibleRule(rule.id(), rule.versions().subList(0, 1), rule.onlyForAsker(),
-                            rule.firstProposedByAsker(), rule.everInForce(), rule.newestOfAsker()));
+                    .map(ForProject::onlyFirst);
         }
 
         @Override
@@ -222,6 +228,45 @@ public final class MemoryStore implements Store {
         public Optional<VisibleRule> version(VersionId id) {
             var own = ownVersions();
             return rules(version -> version.id().equals(id) && mayRead(version, own)).stream().findFirst();
+        }
+
+        @Override
+        public List<VisibleRule> alike(String question, RuleId without, int most) {
+            var own = ownVersions();
+            var isPublic = project().filter(Project::isPublic).isPresent();
+            Predicate<Version> isGiven = version -> version.state() == State.IN_FORCE
+                    && (!isPublic || version.publicPermission().isPresent());
+            var given = rules(isGiven).stream().collect(Collectors.toMap(VisibleRule::id, Function.identity()));
+            var found = new HashMap<RuleId, VisibleRule>();
+            for (var rule : rules(version -> own.contains(version.id()) || isGiven.test(version))) {
+                if (!rule.id().equals(without)) {
+                    found.put(rule.id(), rule);
+                }
+            }
+            var entries = findable(data.entries(), proposed -> found.containsKey(proposed.rule())
+                    && found.get(proposed.rule()).versions().stream()
+                            .anyMatch(version -> version.id().equals(proposed.version())),
+                    proposed -> own.contains(proposed.version()));
+            return Ranking.alike(Question.of(question), word -> having(word, entries),
+                            equal -> standings(equal, given.keySet(), isPublic), most).stream()
+                    // The versions of a rule come in reverse, so the first one is the newest.
+                    .map(id -> onlyFirst(given.getOrDefault(id, found.get(id)))).toList();
+        }
+
+        /** As this project sees them. */
+        private Map<RuleId, Standing> standings(Set<RuleId> equal, Set<RuleId> given, boolean isPublic) {
+            var known = rules(version -> hadAYes(version) && (!isPublic || version.publicPermission().isPresent()))
+                    .stream().map(VisibleRule::id).collect(Collectors.toSet());
+            var own = ownVersions();
+            var newestOwn = rules(version -> own.contains(version.id())).stream()
+                    .collect(Collectors.toMap(VisibleRule::id, rule -> rule.versions().getFirst().state()));
+            return equal.stream().collect(Collectors.toMap(Function.identity(), rule -> given.contains(rule)
+                    ? Standing.IN_FORCE : Standing.ofProposal(newestOwn.get(rule), known.contains(rule))));
+        }
+
+        private static VisibleRule onlyFirst(VisibleRule rule) {
+            return new VisibleRule(rule.id(), rule.versions().subList(0, 1), rule.onlyForAsker(),
+                    rule.firstProposedByAsker(), rule.everInForce(), rule.newestOfAsker());
         }
 
         private boolean mayRead(Version version, Set<VersionId> own) {
@@ -386,6 +431,14 @@ public final class MemoryStore implements Store {
             rules(version -> version.state() == State.WAITING).forEach(each);
         }
 
+        @Override
+        public List<RuleId> find(String question) {
+            var entries = findable(data.entries(), _ -> true, _ -> true);
+            return Ranking.all(Question.of(question), word -> having(word, entries), _ -> rules().stream()
+                    .collect(Collectors.toMap(Rule::id, rule -> Standing.forOwner(
+                            rule.versions().stream().map(Version::state).toList()))));
+        }
+
         /** Each rule with the versions that are wanted; none without one. */
         private List<Rule> rules(Predicate<Version> wanted) {
             return rules().stream()
@@ -501,6 +554,38 @@ public final class MemoryStore implements Store {
         }
     }
 
+    /** The words by which a version is found. {@code stored}: the place of its entry in the history. */
+    private record Findable(RuleId rule, long stored, Set<String> words) {}
+
+    /** Kept while the text is in use: otherwise each proposal splits all texts again, which takes most of a test. */
+    private static final Map<String, Set<String>> WORDS_OF = Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static Set<String> wordsIn(String text) {
+        return WORDS_OF.computeIfAbsent(text, Words::in);
+    }
+
+    private static List<Findable> findable(List<Entry> entries, Predicate<Act.Proposed> wanted,
+            Predicate<Act.Proposed> withSearchWords) {
+        var found = new ArrayList<Findable>();
+        for (var index = 0; index < entries.size(); index++) {
+            if (entries.get(index).act() instanceof Act.Proposed proposed && wanted.test(proposed)) {
+                var words = new HashSet<>(wordsIn(proposed.content().text()));
+                words.addAll(wordsIn(proposed.content().reason()));
+                if (withSearchWords.test(proposed)) {
+                    proposed.searchWords().forEach(word -> words.addAll(wordsIn(word)));
+                }
+                found.add(new Findable(proposed.rule(), index, words));
+            }
+        }
+        return found;
+    }
+
+    /** Each rule that has the word, with the place of its last version that has it. */
+    private static Map<RuleId, Long> having(Question.Word word, List<Findable> versions) {
+        return versions.stream().filter(version -> version.words().stream().anyMatch(word::matches))
+                .collect(Collectors.toMap(Findable::rule, Findable::stored, Math::max));
+    }
+
     private static List<Project> projects(List<Entry> entries) {
         var newest = new LinkedHashMap<ProjectId, Project>();
         for (var entry : entries) {
@@ -556,7 +641,7 @@ public final class MemoryStore implements Store {
                 var id = proposed.version();
                 var version = new Version(id, proposed.number(), proposed.content(), entry.by(), entry.at(),
                         entry.project(), states.get(id), Optional.ofNullable(answers.get(id)),
-                        Optional.ofNullable(permissions.get(id)));
+                        Optional.ofNullable(permissions.get(id)), proposed.searchWords());
                 versions.computeIfAbsent(proposed.rule(), rule -> new ArrayList<>()).add(version);
             }
         }

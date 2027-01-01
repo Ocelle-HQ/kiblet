@@ -32,6 +32,8 @@ class CoreArchitectureTest {
                     "java.util.stream",
                     "java.time..",
                     "java.math")
+                    // The rest of java.text follows the country of the computer.
+                    .or(belongToAnyOf(java.text.Normalizer.class, java.text.Normalizer.Form.class))
                     // These are in allowed packages but reach files, processes, the console or a log.
                     .and(not(belongToAnyOf(
                             ProcessBuilder.class, Process.class, ProcessHandle.class, Runtime.class,
@@ -59,6 +61,18 @@ class CoreArchitectureTest {
     @Test
     void readingTheConsoleIsRefused() {
         assertRefused(ReadsConsole.class, "java.util.Scanner");
+    }
+
+    /** Of java.text only what makes texts comparable. */
+    @Test
+    void writingNumbersForACountryIsRefused() {
+        assertRefused(FormatsNumbers.class, "java.text.NumberFormat");
+    }
+
+    private static final class FormatsNumbers {
+        String text(int number) {
+            return java.text.NumberFormat.getInstance().format(number);
+        }
     }
 
     @Test

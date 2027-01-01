@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.store.tests;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.store.Store;
 import java.util.List;
 import java.util.function.Supplier;
@@ -63,6 +65,35 @@ class RandomHistoriesFailureTest {
             assertTrue(message.contains(" ==> expected: <"), message);
             assertTrue(SEED.matcher(message).find(), message);
         }
+    }
+
+    /** issue 28, criteria 4 and 5: what is hidden shows only in the list of what may look alike. */
+    @Test
+    void theFixedHistoriesFindAListThatDependsOnWhatIsHidden() {
+        for (var broken : List.<Supplier<Supplier<Store>>>of(BrokenStores::findsAHiddenRule,
+                () -> BrokenStores.stillFindsWhatWas(State.WITHDRAWN), BrokenStores::stillFindsWhatWasAllowedInPublic,
+                BrokenStores::findsWhatWasProposedBeforePublic)) {
+            assertTrue(failureOfFixed(broken).contains("\nalike() of "));
+        }
+        for (var broken : List.<Supplier<Supplier<Store>>>of(BrokenStores::findsBySearchWordsOfOthers,
+                BrokenStores::movesARuleAfterAHiddenYes, BrokenStores::ordersEqualsByTheirRealState,
+                BrokenStores::countsOverAllRules,
+                BrokenStores::weighsAWordByHiddenRules, BrokenStores::measuresByTheBestHiddenRule,
+                BrokenStores::cutsBeforeItLeavesOutWhatIsHidden)) {
+            var message = failureOfFixed(() -> BrokenStores.alsoInChanges(broken.get()));
+            assertTrue(message.contains(" learns"), message);
+        }
+    }
+
+    @Test
+    void theFixedHistoriesAllowASearchThatRanksInItsOwnWay() {
+        var histories = historiesOn(() -> BrokenStores.alsoInChanges(BrokenStores.ranksInItsOwnWay()));
+        assertDoesNotThrow(histories::historiesWithAFixedSeedReachEverything);
+    }
+
+    private static String failureOfFixed(Supplier<Supplier<Store>> places) {
+        return assertThrows(AssertionError.class,
+                historiesOn(places)::historiesWithAFixedSeedReachEverything).getMessage();
     }
 
     private static String failure() {

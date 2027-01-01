@@ -162,6 +162,12 @@ final class Sight {
                         .thenComparing(OwnProposal::number, Comparator.reverseOrder()));
     }
 
+    /** These rules, each with the one version that is given, as {@link #proposals} shows it. */
+    List<OwnProposal> alike(List<VisibleRule> found) {
+        return found.stream().flatMap(one -> rules.stream().filter(rule -> rule.id().equals(one.id()))
+                .map(rule -> own(rule, one.versions().getFirst()))).toList();
+    }
+
     private OwnProposal own(VisibleRule rule, VisibleVersion version) {
         return new OwnProposal(rule.id(), version.id(), version.number(), withoutHiddenLinks(version.content()),
                 state(rule, version), false);

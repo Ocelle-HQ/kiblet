@@ -8,6 +8,8 @@ import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.search.Question;
+import dev.ocelle.kiblet.core.search.Words;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Effect;
 import dev.ocelle.kiblet.core.store.Entry;
@@ -19,14 +21,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /** The rules that the history gives. It reads the entries once, when it is made. */
 final class RuleBook {
+
+    /** The words by which one version is found, and its place in the order of storing. */
+    record Findable(RuleId rule, long place, Set<String> words) {}
 
     private final Map<VersionId, State> states = new HashMap<>();
     private final Set<VersionId> inForceOnce = new HashSet<>();
     private final Map<VersionId, Answer> answers = new HashMap<>();
     private final Map<VersionId, PublicPermission> permissions = new HashMap<>();
+    private final Map<VersionId, Integer> places = new HashMap<>();
     private final List<Rule> rules;
 
     RuleBook(List<Entry> entries) {
@@ -44,6 +52,32 @@ final class RuleBook {
 
     boolean wasEverInForce(Rule rule) {
         return rule.versions().stream().anyMatch(version -> inForceOnce.contains(version.id()));
+    }
+
+    /**
+     * The versions that are wanted, each with the words of its text and reason, and of its search words if
+     * {@code withSearchWords} says so. This makes the words anew for each question. A database keeps them in an index
+     * and stores each entry in the same change as the version.
+     */
+    List<Findable> findable(Predicate<Version> wanted, Predicate<Version> withSearchWords) {
+        var found = new ArrayList<Findable>();
+        for (var rule : rules) {
+            for (var version : rule.versions().stream().filter(wanted).toList()) {
+                var words = new HashSet<>(Words.in(version.content().text()));
+                words.addAll(Words.in(version.content().reason()));
+                if (withSearchWords.test(version)) {
+                    version.searchWords().forEach(word -> words.addAll(Words.in(word)));
+                }
+                found.add(new Findable(rule.id(), places.get(version.id()), words));
+            }
+        }
+        return found;
+    }
+
+    /** Each rule that has the word, with the place of its last version that has it. */
+    static Map<RuleId, Long> having(Question.Word word, List<Findable> versions) {
+        return versions.stream().filter(version -> version.words().stream().anyMatch(word::matches))
+                .collect(Collectors.toMap(Findable::rule, Findable::place, Math::max));
     }
 
     /** The newest effect on a version is its state. */
@@ -70,6 +104,7 @@ final class RuleBook {
         var versions = new LinkedHashMap<RuleId, List<Version>>();
         for (var entry : entries) {
             if (entry.act() instanceof Act.Proposed proposed) {
+                places.put(proposed.version(), places.size());
                 versions.computeIfAbsent(proposed.rule(), id -> new ArrayList<>()).add(version(entry, proposed));
             }
         }
@@ -80,6 +115,7 @@ final class RuleBook {
     private Version version(Entry entry, Act.Proposed proposed) {
         var id = proposed.version();
         return new Version(id, proposed.number(), proposed.content(), entry.by(), entry.at(), entry.project(),
-                states.get(id), Optional.ofNullable(answers.get(id)), Optional.ofNullable(permissions.get(id)));
+                states.get(id), Optional.ofNullable(answers.get(id)), Optional.ofNullable(permissions.get(id)),
+                proposed.searchWords());
     }
 }

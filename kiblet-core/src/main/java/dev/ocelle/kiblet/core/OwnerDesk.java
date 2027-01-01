@@ -129,7 +129,7 @@ public final class OwnerDesk {
             var rules = ProposalRules.ofOwner(withLinked(changes, Optional.empty(), content));
             checkTargets(changes, rules, content);
             rules.replacedAsWhole(content, Set.of());
-            return rules.next(new RuleId(ids.get()), new VersionId(ids.get()), content);
+            return rules.next(new RuleId(ids.get()), new VersionId(ids.get()), content, List.of());
         });
     }
 
@@ -157,7 +157,7 @@ public final class OwnerDesk {
             rules.checkNoLinkToOwnRule(rule, content);
             checkTargets(changes, rules, content);
             rules.replacedAsWhole(content, rules.replacedSoFar(rule));
-            return rules.next(rule, new VersionId(ids.get()), content);
+            return rules.next(rule, new VersionId(ids.get()), content, List.of());
         });
     }
 
@@ -206,7 +206,7 @@ public final class OwnerDesk {
         }
         rule.ifPresent(existing -> rules.checkNoLinkToOwnRule(existing, content));
         checkTargets(changes, rules, content);
-        return rules.next(rule.orElseGet(() -> new RuleId(ids.get())), id, content);
+        return rules.next(rule.orElseGet(() -> new RuleId(ids.get())), id, content, List.of());
     }
 
     /**
@@ -401,6 +401,20 @@ public final class OwnerDesk {
     public List<Rule> endedRules() {
         return store.ask(owner, view -> view.approved().stream().filter(rule -> inState(rule, State.IN_FORCE).isEmpty())
                 .map(rule -> new Rule(rule.id(), List.of(newest(rule)))).sorted(ORDER).toList());
+    }
+
+    /**
+     * A part of the rules that these words find, best first: by the text, the reason and the search words of every
+     * version that a rule ever had, in every state. Each has its versions that wait or are in force or, if there is
+     * none, the newest. Only the rules of this part are read.
+     *
+     * @param words any text; without a word in it nothing is found
+     * @param passed how many of the best are left out, because an earlier part had them
+     * @param most how many at most
+     */
+    public List<Rule> search(String words, long passed, int most) {
+        return store.ask(owner, view -> view.find(words).stream().skip(passed).limit(most)
+                .flatMap(rule -> view.now(rule).stream()).map(rule -> only(rule, _ -> true)).toList());
     }
 
     /** Every rule with every version, also rules of which nothing is in force. */

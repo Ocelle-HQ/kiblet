@@ -6,6 +6,7 @@ import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.VersionId;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -40,13 +41,20 @@ public sealed interface Act {
         }
     }
 
+    /** {@code searchWords} are kept as given, in their order. They are no part of the content. */
     record Proposed(RuleId rule, VersionId version, int number, Content content,
-            Optional<VersionId> outdated) implements Act {
+            Optional<VersionId> outdated, List<String> searchWords) implements Act {
         public Proposed {
             Objects.requireNonNull(rule, "rule");
             Objects.requireNonNull(version, "version");
             Objects.requireNonNull(content, "content");
             Objects.requireNonNull(outdated, "outdated");
+            searchWords = List.copyOf(searchWords);
+        }
+
+        /** Without search words. */
+        public Proposed(RuleId rule, VersionId version, int number, Content content, Optional<VersionId> outdated) {
+            this(rule, version, number, content, outdated, List.of());
         }
 
         @Override

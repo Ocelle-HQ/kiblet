@@ -111,6 +111,7 @@ class ValuesTest {
         var version = new Version(VERSION, 1, content, PERSON, AT, Optional.empty(), State.WAITING,
                 Optional.empty(), Optional.empty());
         var given = new GivenRule(RULE, VERSION, 1, content);
+        var own = new OwnProposal(RULE, VERSION, 1, content, ProposalState.WAITING, true);
 
         assertMissing(() -> new Identity(null, Identity.Kind.PERSON), () -> new Identity("a", null),
                 () -> new Owner(null),
@@ -165,6 +166,7 @@ class ValuesTest {
                 () -> new Look(RULE, version, Optional.empty(), List.of(), null, List.of()),
                 () -> new Look(RULE, version, Optional.empty(), List.of(), List.of(), null),
                 () -> new Look.Named(null, version), () -> new Look.Named(RULE, null),
+                () -> new Proposed(null, List.of()), () -> new Proposed(own, null),
                 () -> new Preview(null, given, List.of()), () -> new Preview(Set.of(), null, List.of()),
                 () -> new Preview(Set.of(), given, null), () -> new Preview.LeftOut(null, true));
     }
@@ -219,8 +221,8 @@ class ValuesTest {
                 "QuestionAnswered(answer)", "VersionExists(version)", "NeedsSeparateYes()",
                 "UnknownExceptionRequest(request)", "ExceptionAnswered(answer,withdrawn)", "ExceptionEnded(request)",
                 "ExceptionNotApproved(request)", "TooManyWaiting(limit)"), reasons);
-        assertEquals("[TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, PROJECT_NAME, IDENTITY_NAME, WORK, "
-                        + "PLACE, WRONG, SIDE_EFFECTS, REFUTATION]",
+        assertEquals("[TEXT, REASON, SOURCE, PART, PATHS, KINDS, LINKS, SEARCH_WORDS, PROJECT_NAME, IDENTITY_NAME, "
+                        + "WORK, PLACE, WRONG, SIDE_EFFECTS, REFUTATION]",
                 Arrays.toString(Reason.Field.values()));
     }
 

@@ -5,6 +5,7 @@ import static java.util.stream.Collectors.joining;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.Link;
@@ -115,6 +116,23 @@ class AgentRulesAddressTest extends WithRules {
             // The other tests of this server share its rules for all projects.
             desk().withdraw(everywhere.version());
         }
+    }
+
+    /** issue 28: agents do not get search words, so the list of what they get has none. */
+    @Test
+    void noSearchWordIsInWhatAgentsGet() throws Exception {
+        var project = project();
+        var proposal = agent(project, "Example agent")
+                .proposeRule(content(project, "counted"), List.of("xylograaf"), (_, _) -> {}).own();
+        desk().yes(proposal.version());
+
+        var answer = get(of(project)).toString();
+
+        assertEquals("[\"xylograaf\"]",
+                get("/owner/versions/" + proposal.version().value()).at("/version/searchWords").toString(),
+                "the word was not stored");
+        assertTrue(answer.contains("counted"), answer);
+        assertFalse(answer.contains("xylograaf"), answer);
     }
 
     private Proposal yes(Proposal proposal) {

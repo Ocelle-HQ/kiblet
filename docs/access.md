@@ -212,7 +212,7 @@ unset PASSWORD
 curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/versions/$VERSION"; echo
 ```
 
-Read all of it. `inForce` and `ends` are what your yes ends. If `hiddenCharacters` is not `[]`, the text has characters that you do not see here: do not approve it. [What must be on the screen](approving-app.md#what-must-be-on-the-screen-before-a-yes) explains every part.
+Read all of it. `inForce` and `ends` are what your yes ends. If `hiddenCharacters` is not `[]`, or `searchWordsHiddenCharacters` is `true`, there are characters that you do not see here: do not approve it. [What must be on the screen](approving-app.md#what-must-be-on-the-screen-before-a-yes) explains every part.
 
 **4. Approve what you saw**, within 10 minutes of the proof:
 
@@ -221,6 +221,17 @@ curl -sS -X PUT -H @<(auth "$SIGNIN") "$KIBLET/owner/versions/$VERSION/approval"
 ```
 
 It worked if the answer has `"state":"in-force"`. To say no, write `rejection` in place of `approval`. For a public project, the rule also needs [a yes for public projects](approving-app.md#public-projects).
+
+## Find a rule by hand
+
+You can look for rules by words, also for those that wait, were rejected or have ended. Use these commands in the shell where you [signed in](#sign-in-make-a-project-and-a-key).
+
+```bash
+IFS= read -rp 'Words: ' WORDS
+curl -sS -G -H @<(auth "$SIGNIN") --data-urlencode "words=$WORDS" "$KIBLET/owner/search"; echo
+```
+
+The best hit comes first. The `state` of each version says what became of it. `"items":[]` means that nothing was found: try another word, or only one. When `next` is not `null`, there are more: add `--data-urlencode "after=…"` with its value. [Find a rule](approving-app.md#find-a-rule) says which words find what.
 
 ## Answer a request for an exception by hand
 
@@ -411,7 +422,7 @@ IFS= read -rp 'Rule: ' RULE
 curl -sS -H @<(auth "$SIGNIN") "$KIBLET/owner/rules/$RULE/versions?limit=100"; echo
 ```
 
-`answer` and `publicApproval` say who answered and when. The name is that of the owner account, whoever used it, so look at the time `at`. A version that was withdrawn or replaced shows only its old approval: who withdrew it, and when, cannot be seen yet. **Some things are in no list:** a rejected proposal of a rule that was never in force, answered questions and reports marked as dealt with.
+`answer` and `publicApproval` say who answered and when. The name is that of the owner account, whoever used it, so look at the time `at`. A version that was withdrawn or replaced shows only its old approval: who withdrew it, and when, cannot be seen yet. **Some things are in no list:** a rejected proposal of a rule that was never in force, answered questions and reports marked as dealt with. Such a proposal you can still [find by its words](#find-a-rule-by-hand).
 
 What can be undone:
 
@@ -463,5 +474,5 @@ The owner account, the sign-ins and the keys are in the **access file**. Passwor
 
 ## Settings to be careful with
 
-- **The log.** You may set the level of the whole log to `DEBUG` or `TRACE`: Kiblet keeps passwords, keys and sign-ins out of it. **Do not set the level of single loggers** whose names start with `org.apache` or `org.springframework`: some of them write whole requests, secrets included.
+- **The log.** You may set the level of the whole log to `DEBUG` or `TRACE`: Kiblet keeps passwords, keys and sign-ins out of it. The words of a [search](#find-a-rule-by-hand) can be in it then, because they are part of the address. They can also be in the log of a proxy, at any level. **Do not set the level of single loggers** whose names start with `org.apache` or `org.springframework`: some of them write whole requests, secrets included.
 - **A separate management port.** With `management.server.port`, also set `management.server.address=127.0.0.1`. Otherwise that port listens on every address.

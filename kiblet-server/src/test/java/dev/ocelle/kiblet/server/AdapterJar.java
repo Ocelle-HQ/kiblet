@@ -56,6 +56,9 @@ final class AdapterJar {
                         public Optional<VisibleRule> closedLike(String digest) { return Optional.empty(); }
                         public Optional<VisibleRule> rule(RuleId rule) { return Optional.empty(); }
                         public Optional<VisibleRule> version(VersionId version) { return Optional.empty(); }
+                        public List<VisibleRule> alike(String question, RuleId without, int most) {
+                            return List.of();
+                        }
                         public List<VisibleReport> reports() { return List.of(); }
                         public Map<dev.ocelle.kiblet.core.source.SourceKey, Set<Integer>> refusedRecords() {
                             return Map.of();
@@ -75,6 +78,7 @@ final class AdapterJar {
                         public Optional<Rule> now(RuleId rule) { return Optional.empty(); }
                         public Optional<Rule> version(VersionId version) { return Optional.empty(); }
                         public void waiting(Consumer<Rule> each) { }
+                        public List<RuleId> find(String question) { return List.of(); }
                         public List<Entry> history() { return List.of(); }
                         public List<KnownSource> sources() { return List.of(); }
                         public List<ExceptionRequest> exceptions() { return List.of(); }

@@ -66,6 +66,15 @@ public interface OwnerView {
     void waiting(Consumer<Rule> each);
 
     /**
+     * Shared: the rules that this text of any kind finds, best first, each once: by the text, the reason and the search
+     * words of every version that a rule ever had, in every state. A rule that shares no word with
+     * the text, nor the beginning of one, is not found, so a text without a word finds nothing.
+     * <p>Adapter: the order is not promised. As in {@link ProjectView#alike}, an entry is stored in the same change as
+     * what it is about, and what was stored before there was a search is found too.
+     */
+    List<RuleId> find(String question);
+
+    /**
      * Shared: every source that has an entry or a state, each as {@link SourceChanges#known()} gives it, in no promised
      * order; the core sorts.
      */

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.store.tests;
 
+import static dev.ocelle.kiblet.store.tests.Parts.NO_RULE;
 import static dev.ocelle.kiblet.store.tests.Samples.ALICE;
 import static dev.ocelle.kiblet.store.tests.Samples.APPLE;
 import static dev.ocelle.kiblet.store.tests.Samples.BANANA;
@@ -35,7 +36,9 @@ import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.PublicPermission;
+import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Rule;
+import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
@@ -47,6 +50,7 @@ import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.core.store.VisibleRule;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -60,13 +64,17 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
 import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -340,17 +348,20 @@ public abstract class StoreContract {
     void everythingOneQuestionOfTheOwnerReadsIsFromOneMoment() {
         write(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false))));
         write(byOwner(2, proposed(1, 11, 1, content("one", IN_APPLE))));
-        var before = store.ask(new Owner(ALICE), view -> List.of(view.projects(), view.rules(), view.history()));
+        Function<OwnerView, List<Object>> everything =
+                view -> List.of(view.projects(), view.rules(), view.history(), view.find("one"));
+        var before = store.ask(new Owner(ALICE), everything);
 
         var other = store.ask(new Owner(ALICE), view -> {
             assertEquals(before.get(0), view.projects(), "projects() changed without a change");
             var change = onAnotherThread(() -> store.change(new Owner(BORIS), changes -> {
                 changes.add(at(3), new Act.ProjectChanged(project(APPLE, "Changed", true)));
                 changes.add(at(4), approved(11));
+                changes.add(at(5), proposed(2, 21, 1, content("one", IN_APPLE)));
                 return null;
             }));
             waitAShortTimeFor(change);
-            assertEquals(before, List.of(view.projects(), view.rules(), view.history()),
+            assertEquals(before, everything.apply(view),
                     "one question of the owner read from two moments");
             return change;
         });
@@ -364,7 +375,7 @@ public abstract class StoreContract {
         write(byProject(APPLE, 2, proposed(1, 11, 1, content)));
         Function<ProjectView, List<Object>> everything = view -> List.of(view.project(), view.approved(),
                 view.waiting(), view.settled(1), view.closedLike(content.digest()), view.rule(rule(1)),
-                view.version(version(11)));
+                view.version(version(11)), view.alike("one", NO_RULE, 10));
         var before = store.ask(APPLE, everything);
 
         var other = store.ask(APPLE, view -> {
@@ -703,6 +714,436 @@ public abstract class StoreContract {
         assertSeenBy(apple, expected.toArray(VisibleRule[]::new));
     }
 
+    // Search. The order, and how much of what fits less is left out, is up to the store. So the stories ask
+    // only that the right rule is found, that nothing is found that shares no word, and that nothing hidden shows.
+    // The stories with the tag are those that a store fails if only its search is wrong.
+
+    private static final String SPICES = "Sort the kurkuma lists first.";
+    private static final String PEPPERS = "Keep every paprika table short.";
+
+    /**
+     * issue 28: what each act does to what a private and a public project and the owner find. The acts that a project
+     * may not see change nothing for it.
+     */
+    @Test
+    @Tag("search")
+    void whatIsFoundFollowsEachAct() {
+        makeApplePrivateAndBananaPublic();
+        write(byOwner(3, proposed(1, 11, 1, content(SPICES, EVERYWHERE))));
+        assertFound(SPICES, List.of(), List.of(), rule(1));
+        write(byOwner(4, approved(11)));
+        assertFound(SPICES, List.of(11), List.of(), rule(1));
+        write(byOwner(5, new Act.AllowedInPublic(version(11))));
+        assertFound(SPICES, List.of(11), List.of(11), rule(1));
+
+        // A newer version, as long as it waits, is found by nobody but the owner.
+        write(byOwner(6, proposed(1, 12, 2, content(PEPPERS, EVERYWHERE))));
+        assertFound(SPICES, List.of(11), List.of(11), rule(1));
+        assertFound(PEPPERS, List.of(), List.of(), rule(1));
+        // The yes replaces the first version, and with it ends the permission.
+        write(byOwner(7, new Act.Approved(version(12), Set.of(version(11)), Set.of())));
+        assertFound(SPICES, List.of(), List.of(), rule(1));
+        assertFound(PEPPERS, List.of(12), List.of(), rule(1));
+        write(byOwner(8, new Act.AllowedInPublic(version(12))));
+        assertFound(PEPPERS, List.of(12), List.of(12), rule(1));
+        write(byOwner(9, new Act.Withdrawn(version(12), Optional.empty())));
+        assertFound(SPICES, List.of(), List.of(), rule(1));
+        assertFound(PEPPERS, List.of(), List.of(), rule(1));
+    }
+
+    @Test
+    @Tag("search")
+    void anOwnProposalIsFoundInEveryStateByItsProjectAlone() {
+        makeApplePrivateAndBananaPublic();
+        write(byProject(APPLE, 3, proposed(1, 11, 1, content(SPICES, EVERYWHERE))));
+        write(byProject(BANANA, 4, proposed(2, 21, 1, content(PEPPERS, IN_BANANA))));
+        assertFound(SPICES, List.of(11), List.of(), rule(1));
+        assertFound(PEPPERS, List.of(), List.of(21), rule(2));
+        write(byOwner(5, new Act.Rejected(version(11))));
+        write(byOwner(6, new Act.Rejected(version(21))));
+        assertFound(SPICES, List.of(11), List.of(), rule(1));
+        assertFound(PEPPERS, List.of(), List.of(21), rule(2));
+
+        // One line for a rule: its newest own version, also if only an older one has the words.
+        write(byProject(BANANA, 7, proposed(2, 22, 2, content("Nothing of that.", IN_BANANA))));
+        assertFound(PEPPERS, List.of(), List.of(22), rule(2));
+        write(byOwner(8, new Act.Proposed(rule(2), version(23), 3, content(SPICES, IN_BANANA),
+                Optional.of(version(22)))));
+        assertFound(PEPPERS, List.of(), List.of(22), rule(2));
+        assertFound(SPICES, List.of(11), List.of(), rule(1), rule(2));
+        // The given one stands before a newer own one.
+        write(byOwner(9, new Act.Approved(version(23), Set.of(), Set.of())));
+        write(byOwner(10, new Act.AllowedInPublic(version(23))));
+        write(byProject(BANANA, 11, proposed(2, 24, 4, content("Nothing of that either.", IN_BANANA))));
+        assertFound(PEPPERS, List.of(), List.of(23), rule(2));
+        // A rule for another project.
+        assertFound(SPICES, List.of(11), List.of(23), rule(1), rule(2));
+        write(byOwner(12, new Act.ProjectMade(project(new ProjectId("cherry"), "Cherry", false))));
+        assertEquals(List.of(), alike(new ProjectId("cherry"), SPICES), "a new project");
+    }
+
+    /** The core refuses such a proposal today. A store finds it for the owner alone. */
+    @Test
+    @Tag("search")
+    void anOwnProposalForAnotherProjectIsNotFoundByIt() {
+        makeApplePrivateAndBananaPublic();
+        write(byProject(APPLE, 3, proposed(1, 11, 1, content(SPICES, IN_BANANA), List.of("geel"))));
+        assertFound(SPICES, List.of(), List.of(), rule(1));
+        assertFound("geel", List.of(), List.of(), rule(1));
+
+        write(byOwner(4, approved(11)));
+        write(byOwner(5, new Act.AllowedInPublic(version(11))));
+        assertFound(SPICES, List.of(), List.of(11), rule(1));
+    }
+
+    /** A word that is only in the reason finds a rule, and so does a search word that its newest version lacks. */
+    @Test
+    @Tag("search")
+    void theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule() {
+        makeApplePrivateAndBananaPublic();
+        write(byOwner(3, proposed(1, 11, 1, new Content("one", SPICES, Priority.P0, EVERYWHERE, Set.of(), Set.of(),
+                List.of()))));
+        write(byOwner(4, approved(11)));
+        assertFound(SPICES, List.of(11), List.of(), rule(1));
+
+        write(byProject(APPLE, 5, proposed(2, 21, 1, content("two", IN_APPLE), List.of("geel"))));
+        write(byProject(APPLE, 6, proposed(2, 22, 2, content("three", IN_APPLE))));
+        assertFound("geel", List.of(22), List.of(), rule(2));
+    }
+
+    /** issue 28: agents do not get search words, so those of others never make a hit. */
+    @Test
+    @Tag("search")
+    void searchWordsFindARuleOnlyForTheOwnerAndTheProjectThatSentThem() {
+        makeApplePrivateAndBananaPublic();
+        write(byProject(BANANA, 3, proposed(1, 11, 1, content(SPICES, EVERYWHERE), List.of("paprika table", "geel"))));
+        assertFound(PEPPERS, List.of(), List.of(11), rule(1));
+        write(byOwner(4, approved(11)));
+        write(byOwner(5, new Act.AllowedInPublic(version(11))));
+
+        assertFound(PEPPERS, List.of(), List.of(11), rule(1));
+        assertFound(SPICES, List.of(11), List.of(11), rule(1));
+        assertEquals(List.of(rule(1)), find("Geel?"), "one search word");
+        // As the only word of a question.
+        assertEquals(List.of(), alike(APPLE, "geel"), "a search word of another project");
+        assertEquals(List.of(version(11)), alike(BANANA, "geel"), "its own search word");
+    }
+
+    @Test
+    @Tag("search")
+    void whatOnlyASourceOrALinkSaysFindsNothing() {
+        makeApplePrivateAndBananaPublic();
+        write(byOwner(3, proposed(1, 11, 1, content("one", EVERYWHERE))));
+        write(byOwner(4, approved(11)));
+        write(byProject(APPLE, 5, proposed(2, 21, 1, content("two", EVERYWHERE, new Link.ComesFrom(SPICES),
+                new Link.Replaces(version(11), Optional.of(PEPPERS))))));
+        write(byOwner(6, approved(21)));
+        write(byOwner(7, new Act.AllowedInPublic(version(21))));
+
+        assertFound(SPICES, List.of(), List.of());
+        assertFound(PEPPERS, List.of(), List.of());
+        assertFound("two", List.of(21), List.of(21), rule(2));
+    }
+
+    /** issue 28: no trace of what was proposed before the project became public, and all of it when it is private. */
+    @Test
+    @Tag("search")
+    void eachTimeInPublicStartsAfreshAlsoForTheSearch() {
+        var times = List.of("kurkuma recipe", "paprika recipe", "saffraan recipe", "komijn recipe");
+        var expected = List.of(List.of(1), List.of(2), List.of(1, 2, 3), List.of(4));
+        for (var time = 0; time < times.size(); time++) {
+            var apple = project(APPLE, "Apple", time % 2 == 1);
+            write(byOwner(1, time == 0 ? new Act.ProjectMade(apple) : new Act.ProjectChanged(apple)));
+            write(byProject(APPLE, 2, proposed(time + 1, time + 1, 1, content(times.get(time), IN_APPLE))));
+            for (var asked = 0; asked <= time; asked++) {
+                assertEquals(expected.get(time).contains(asked + 1) ? List.of(version(asked + 1)) : List.of(),
+                        alike(APPLE, times.get(asked).replace("recipe", "")), times.get(asked) + " at time " + time);
+            }
+        }
+        assertParts();
+    }
+
+    /**
+     * issue 28: a public project is not told of a yes without a permission. Neither the list nor the order shows it,
+     * nor what follows from it.
+     */
+    @Test
+    @Tag("search")
+    void aHiddenYesChangesNothingInTheList() {
+        makeApplePrivateAndBananaPublic();
+        for (var number = 1; number <= 4; number++) {
+            write(byProject(BANANA, 3, proposed(number, number * 10 + 1, 1, content(SPICES, IN_BANANA))));
+        }
+        var before = alike(BANANA, SPICES);
+        assertGives(before, 10, versions(List.of(11, 21, 31, 41)), "its own proposals");
+
+        // The last one: only there does it show if the yes moves its rule up.
+        var last = IntStream.rangeClosed(1, 4).filter(number -> version(number * 10 + 1).equals(before.getLast()))
+                .findFirst().orElseThrow();
+        var first = last * 10 + 1;
+        var second = last * 10 + 2;
+        write(byOwner(4, approved(first)));
+        assertEquals(before, alike(BANANA, SPICES), "after a hidden yes");
+        write(byOwner(5, proposed(last, second, 2, content(SPICES + " " + PEPPERS, IN_BANANA))));
+        write(byOwner(6, new Act.Approved(version(second), Set.of(version(first)), Set.of())));
+        assertEquals(before, alike(BANANA, SPICES), "after a second one");
+        write(byOwner(7, new Act.Withdrawn(version(second), Optional.empty())));
+        assertEquals(before, alike(BANANA, SPICES), "after a withdrawal");
+        assertEquals(List.of(), alike(BANANA, PEPPERS), "the text of a hidden version");
+
+        // And the first one: only there does it show if the yes or its end moves its rule down.
+        write(byOwner(8, new Act.Approved(before.getFirst(), Set.of(), Set.of())));
+        assertEquals(before, alike(BANANA, SPICES), "after a hidden yes to the first");
+        write(byOwner(9, new Act.Withdrawn(before.getFirst(), Optional.empty())));
+        assertEquals(before, alike(BANANA, SPICES), "after the withdrawal of the first");
+    }
+
+    /**
+     * issue 28: a version for another project only is not for this one, also if it is allowed in public. So a yes to it
+     * moves nothing.
+     */
+    @Test
+    @Tag("search")
+    void aYesForAnotherProjectChangesNothingInTheList() {
+        makeApplePrivateAndBananaPublic();
+        for (var number = 1; number <= 4; number++) {
+            write(byProject(BANANA, 3, proposed(number, number * 10 + 1, 1, content(SPICES, IN_BANANA))));
+        }
+        var before = alike(BANANA, SPICES);
+        assertGives(before, 10, versions(List.of(11, 21, 31, 41)), "its own proposals");
+
+        // The last one: only there does it show if the yes moves its rule up.
+        var last = IntStream.rangeClosed(1, 4).filter(number -> version(number * 10 + 1).equals(before.getLast()))
+                .findFirst().orElseThrow();
+        var first = last * 10 + 1;
+        var second = last * 10 + 2;
+        write(byOwner(4, approved(first)));
+        write(byOwner(5, proposed(last, second, 2, content(SPICES, IN_APPLE))));
+        write(byOwner(6, new Act.Approved(version(second), Set.of(version(first)), Set.of())));
+        write(byOwner(7, new Act.AllowedInPublic(version(second))));
+        assertEquals(before, alike(BANANA, SPICES), "after a public yes for another project");
+    }
+
+    /** What a question about {@link #QUESTION} depends on: how rare a word is, what the best one has, and the end. */
+    private static final List<String> SHOWN = List.of("vlinder trompet", "walnoot perzik", "kapstok zeilboot",
+            "kapstok perzik", "kapstok perzik", "zeilboot perzik", "zeilboot perzik", "perzik lantaarn",
+            "perzik lantaarn", "perzik lantaarn", "perzik lantaarn", "perzik lantaarn");
+    private static final String QUESTION = "walnoot perzik kapstok zeilboot lantaarn vlinder trompet";
+    /** One that is better than all, some that make a rare word a common one, and many like the last ones. */
+    private static final List<String> HIDDEN = Stream.of(List.of("vlinder trompet kapstok"),
+            Collections.nCopies(4, "walnoot"), Collections.nCopies(60, "perzik lantaarn")).flatMap(List::stream).toList();
+
+    /** issue 28, criterion 5: two stores that differ only in what a project may not see give it the same list. */
+    @Test
+    @Tag("search")
+    void whatIsHiddenChangesNothingInTheList() {
+        var cherry = new ProjectId("cherry");
+        var forCherry = new Reach.OneProject(cherry);
+        for (var isPublic : List.of(false, true)) {
+            var expected = listBeside(isPublic, _ -> { });
+            assertTrue(alike(APPLE, SHOWN.getFirst()).contains(version(1)), "the rule that has the whole question");
+            var shown = versions(IntStream.rangeClosed(1, SHOWN.size()).boxed().toList());
+            assertGives(expected.getFirst(), 10, shown, "at most ten");
+            assertGives(expected.getLast(), 100, shown, "at most a hundred");
+            assertEquals(expected, listBeside(isPublic, hidden -> propose(cherry, hidden, EVERYWHERE)),
+                    "beside proposals of others for all, public: " + isPublic);
+            assertEquals(expected, listBeside(isPublic, hidden -> {
+                propose(cherry, hidden, forCherry);
+                approve(hidden, true);
+            }), "beside rules of another project, public: " + isPublic);
+            assertEquals(expected, listBeside(isPublic, hidden -> {
+                propose(cherry, hidden, EVERYWHERE);
+                approve(hidden, true);
+                withdraw(hidden);
+            }), "beside rules that are no longer in force, public: " + isPublic);
+        }
+        var expected = listBeside(true, _ -> { });
+        assertEquals(expected, listBeside(true, hidden -> {
+            propose(cherry, hidden, EVERYWHERE);
+            approve(hidden, false);
+        }), "beside rules without a permission");
+        assertEquals(expected, listBeside(true, hidden -> {
+            change(APPLE, false);
+            propose(APPLE, hidden, IN_APPLE);
+            change(APPLE, true);
+        }), "beside its own from before it was public");
+    }
+
+    /** The port promises no more about a list: some of these, at most {@code most}, each once. */
+    private static void assertGives(List<VersionId> list, int most, Set<VersionId> allowed, String what) {
+        assertFalse(list.isEmpty(), what + ": nothing");
+        assertTrue(list.size() <= most, () -> what + ": too many: " + list);
+        assertEquals(list.size(), Set.copyOf(list).size(), () -> what + ": one twice: " + list);
+        assertTrue(allowed.containsAll(list), () -> what + ": one that it may not find: " + list);
+    }
+
+    /** The two lists of apple in a new store with the rules of {@link #SHOWN}, half of them after the hidden ones. */
+    private List<List<VersionId>> listBeside(boolean isPublic, Consumer<List<Integer>> hide) {
+        store.close();
+        place = newPlace();
+        store = place.get();
+        write(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", isPublic))));
+        write(byOwner(1, new Act.ProjectMade(project(new ProjectId("cherry"), "Cherry", false))));
+        var numbers = IntStream.rangeClosed(1, SHOWN.size()).boxed().toList();
+        var half = numbers.subList(0, SHOWN.size() / 2);
+        var rest = numbers.subList(SHOWN.size() / 2, SHOWN.size());
+        show(half);
+        hide.accept(IntStream.rangeClosed(101, 100 + HIDDEN.size()).boxed().toList());
+        show(rest);
+        reopen();
+        return List.of(alike(APPLE, QUESTION, NO_RULE, 10), alike(APPLE, QUESTION, NO_RULE, 100));
+    }
+
+    private void show(List<Integer> numbers) {
+        propose(BANANA, numbers, EVERYWHERE);
+        approve(numbers, true);
+    }
+
+    /** One rule for each number, all in one change. */
+    private void propose(ProjectId project, List<Integer> numbers, Reach reach) {
+        store.change(project, changes -> {
+            numbers.forEach(number -> changes.propose(at(2), ROBOT, proposed(number, number, 1, content(
+                    number > 100 ? HIDDEN.get(number - 101) : SHOWN.get(number - 1), reach))));
+            return null;
+        });
+    }
+
+    private void approve(List<Integer> numbers, boolean inPublic) {
+        store.change(new Owner(ALICE), changes -> {
+            numbers.forEach(number -> {
+                changes.add(at(3), approved(number));
+                if (inPublic) {
+                    changes.add(at(3), new Act.AllowedInPublic(version(number)));
+                }
+            });
+            return null;
+        });
+    }
+
+    private void withdraw(List<Integer> numbers) {
+        store.change(new Owner(ALICE), changes -> {
+            numbers.forEach(number -> changes.add(at(4), new Act.Withdrawn(version(number), Optional.empty())));
+            return null;
+        });
+    }
+
+    private void change(ProjectId project, boolean isPublic) {
+        write(byOwner(4, new Act.ProjectChanged(project(project, "Apple", isPublic))));
+    }
+
+    /** The rule of the proposal itself would be the best one, and so push others out. */
+    @Test
+    @Tag("search")
+    void theRuleThatIsLeftOutCountsForNothing() {
+        var expected = listBeside(false, _ -> { });
+        listBeside(false, _ -> propose(APPLE, List.of(101), EVERYWHERE));
+        assertTrue(alike(APPLE, HIDDEN.getFirst()).contains(version(101)), "it is there");
+        assertEquals(expected, List.of(alike(APPLE, QUESTION, rule(101), 10), alike(APPLE, QUESTION, rule(101), 100)),
+                "without the rule that is left out");
+    }
+
+    @Test
+    @Tag("search")
+    void theRightRuleIsAmongTheFirstTenAlsoForALongProposal() {
+        makeApplePrivateAndBananaPublic();
+        store.change(new Owner(ALICE), changes -> {
+            for (var number = 1; number <= 40; number++) {
+                changes.add(at(3), proposed(number, number, 1, content(
+                        number == 7 ? "Close the walnoot vlinder with a trompet, a zeilboot and a kapstok."
+                                : "Write the lantaarn before the perzik, number" + number + ".", EVERYWHERE)));
+                changes.add(at(3), approved(number));
+            }
+            return null;
+        });
+        var sent = IntStream.rangeClosed(1, 20).mapToObj(number -> "zoekwoord" + number)
+                .collect(Collectors.joining("\n"));
+        assertTrue(alike(APPLE, "walnoot vlinder").contains(version(7)), "two words of the text");
+        assertTrue(find("walnoot vlinder").stream().limit(10).toList().contains(rule(7)),
+                "two words of the text, for the owner");
+        assertTrue(alike(APPLE, sent + "\nA walnoot, a vlinder, a trompet, a zeilboot and a kapstok, and then "
+                + "x".repeat(9_000)).contains(version(7)), "five words beside twenty search words");
+        for (var nothing : List.of("", " \n", "?!", "\"", "*", "NEAR(", "-", "\0", "\uD83D")) {
+            assertEquals(List.of(), alike(APPLE, nothing), "a question without a word");
+            assertEquals(List.of(), find(nothing), "a question without a word");
+        }
+    }
+
+    /** issue 28: every answer to the owner that has a version has its search words too. */
+    @Test
+    void searchWordsComeBackAsGivenWithEveryVersion() {
+        var words = List.of("zuivel", " Kaas\t", "zuivel", "", "\uD83E\uDDC0 'a' \"b\"", "ключ");
+        var waits = byProject(APPLE, 2, proposed(1, 11, 1, content("one", IN_APPLE), words));
+        var inForce = byOwner(3, proposed(2, 21, 1, content("two", EVERYWHERE), words.reversed()));
+        var yes = byOwner(4, approved(21));
+        var history = List.of(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false))), waits, inForce, yes);
+        history.forEach(this::write);
+        reopen();
+
+        assertHistory(history);
+        assertRules(new Rule(rule(1), List.of(seenByOwner(waits, State.WAITING, Optional.empty(), Optional.empty()))),
+                new Rule(rule(2), List.of(seenByOwner(inForce, State.IN_FORCE, yes(yes), Optional.empty()))));
+        store.ask(new Owner(ALICE), view -> {
+            var waiting = new ArrayList<Rule>();
+            view.waiting(waiting::add);
+            for (var rules : List.of(waiting, view.rule(rule(1)).stream().toList(),
+                    view.now(rule(1)).stream().toList(), view.version(version(11)).stream().toList())) {
+                assertEquals(words, rules.getFirst().versions().getFirst().searchWords(), "the words of rule 1");
+            }
+            assertEquals(words.reversed(), view.approved().getFirst().versions().getFirst().searchWords(),
+                    "the words of rule 2");
+            return null;
+        });
+        assertParts();
+    }
+
+    @Test
+    @Tag("search")
+    void aChangeFindsWhatItHasAddedAndAChangeThatThrowsLeavesNothingToFind() {
+        makeApplePrivateAndBananaPublic();
+        var thrown = new Error("thrown by the function");
+        assertSame(thrown, assertThrows(Error.class, () -> store.change(APPLE, changes -> {
+            changes.propose(at(3), ROBOT, proposed(1, 11, 1, content(SPICES, IN_APPLE)));
+            assertEquals(1, changes.alike(SPICES, NO_RULE, 10).size(), "a change does not find what it added");
+            throw thrown;
+        })));
+        assertFound(SPICES, List.of(), List.of());
+        write(byProject(APPLE, 4, proposed(1, 11, 1, content(SPICES, IN_APPLE))));
+        assertFound(SPICES, List.of(11), List.of(), rule(1));
+        store.close();
+        store = place.get();
+        assertFound(SPICES, List.of(11), List.of(), rule(1));
+    }
+
+    private void makeApplePrivateAndBananaPublic() {
+        write(byOwner(1, new Act.ProjectMade(project(APPLE, "Apple", false))));
+        write(byOwner(2, new Act.ProjectMade(project(BANANA, "Banana", true))));
+    }
+
+    /** The versions that apple and banana find, and the rules that the owner finds, in any order. */
+    private void assertFound(String question, List<Integer> apple, List<Integer> banana, RuleId... owner) {
+        assertEquals(versions(apple), Set.copyOf(alike(APPLE, question)), "what apple finds by: " + question);
+        assertEquals(versions(banana), Set.copyOf(alike(BANANA, question)), "what banana finds by: " + question);
+        assertEquals(Set.of(owner), Set.copyOf(find(question)), "what the owner finds by: " + question);
+        assertParts();
+    }
+
+    private static Set<VersionId> versions(List<Integer> numbers) {
+        return numbers.stream().map(Samples::version).collect(Collectors.toSet());
+    }
+
+    private List<VersionId> alike(ProjectId asker, String question) {
+        return alike(asker, question, NO_RULE, 10);
+    }
+
+    private List<VersionId> alike(ProjectId asker, String question, RuleId without, int most) {
+        return store.ask(asker, view -> view.alike(question, without, most)).stream()
+                .map(rule -> rule.versions().getFirst().id()).toList();
+    }
+
+    private List<RuleId> find(String question) {
+        return store.ask(new Owner(ALICE), view -> view.find(question));
+    }
+
     @Test
     void aCallFromInsideACallIsRefused() {
         var calls = fourCalls();
@@ -894,7 +1335,7 @@ public abstract class StoreContract {
             Optional<PublicPermission> permission) {
         var act = (Act.Proposed) entry.act();
         return new Version(act.version(), act.number(), act.content(), entry.by(), entry.at(), entry.project(),
-                state, answer, permission);
+                state, answer, permission, act.searchWords());
     }
 
     private void assertHistory(List<Entry> expected) {

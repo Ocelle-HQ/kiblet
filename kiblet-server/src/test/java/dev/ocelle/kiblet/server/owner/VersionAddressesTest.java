@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Content;
+import dev.ocelle.kiblet.core.Limit;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.Project;
@@ -27,6 +28,8 @@ class VersionAddressesTest extends WithRules {
     private static String at(VersionId version) {
         return "/owner/versions/" + version.value();
     }
+
+    private static final Limit NO_LIMIT = (_, _) -> { };
 
     private static String preview(VersionId version) {
         return at(version) + "/public-preview";
@@ -57,6 +60,25 @@ class VersionAddressesTest extends WithRules {
         assertEquals(first.version().value().toString(), look.get("inForce").get("id").asString());
         assertEquals("[]", look.get("ends").toString());
         assertEquals("[]", look.get("others").toString());
+    }
+
+    /** They are no part of the rule, so they are not in what differs. */
+    @Test
+    void theSearchWordsAreThereWithTheirHiddenCharacters() throws Exception {
+        var project = project();
+        var agent = agent(project, "Example agent");
+        var first = agent.proposeRule(content(project, "one"), List.of("zuivel", "ken\u200Cmerk"), NO_LIMIT).own();
+        desk().yes(first.version());
+        var next = agent.proposeVersion(first.rule(), content(project, "two"), List.of("dairy"), NO_LIMIT).own();
+
+        var look = get(at(next.version()));
+
+        assertEquals("[\"dairy\"]", look.at("/version/searchWords").toString());
+        assertEquals("false", look.at("/version/searchWordsHiddenCharacters").toString());
+        assertEquals("[\"zuivel\",\"ken\u200Cmerk\"]", look.at("/inForce/searchWords").toString());
+        assertEquals("true", look.at("/inForce/searchWordsHiddenCharacters").toString());
+        assertEquals("[]", look.at("/inForce/hiddenCharacters").toString());
+        assertEquals("[\"text\"]", look.get("differs").toString());
     }
 
     @Test

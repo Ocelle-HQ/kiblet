@@ -88,9 +88,10 @@ final class ProposalRules {
     }
 
     /** The next version of the rule, or the first one of a new rule. */
-    Act.Proposed next(RuleId rule, VersionId version, Content content) {
+    Act.Proposed next(RuleId rule, VersionId version, Content content, List<String> searchWords) {
         var number = 1 + ofRule(rule).mapToInt(Known::number).max().orElse(0);
-        return new Act.Proposed(rule, version, number, content, inState(State.WAITING, rule).map(Known::id));
+        return new Act.Proposed(rule, version, number, content, inState(State.WAITING, rule).map(Known::id),
+                searchWords);
     }
 
     private Stream<Known> ofRule(RuleId rule) {

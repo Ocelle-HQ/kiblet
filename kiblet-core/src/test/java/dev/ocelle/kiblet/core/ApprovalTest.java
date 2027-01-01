@@ -386,6 +386,11 @@ class ApprovalTest {
                 }
 
                 @Override
+                public List<RuleId> find(String question) {
+                    return changes.find(question);
+                }
+
+                @Override
                 public List<KnownSource> sources() {
                     return changes.sources();
                 }

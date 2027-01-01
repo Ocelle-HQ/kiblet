@@ -107,9 +107,10 @@ class OwnProposalsTest {
         assertEquals(apple(one), apple(other));
         assertEquals(one.apple.proposeRule(X), other.apple.proposeRule(X));
         for (var twin : List.of(one, other)) {
-            var again = twin.apple.proposeRule(content(" x ", IN_APPLE), (_, _) -> { });
+            var again = twin.apple.proposeRule(content(" x ", IN_APPLE), List.of(), (_, _) -> { }).own();
             assertEquals(apple(twin).getFirst(), again);
-            assertEquals(again, twin.apple.proposeVersion(again.rule(), content("x", IN_APPLE, SOURCE), (_, _) -> { }));
+            assertEquals(again, twin.apple.proposeVersion(again.rule(), content("x", IN_APPLE, SOURCE), List.of(),
+                    (_, _) -> { }).own());
         }
     }
 
@@ -189,13 +190,14 @@ class OwnProposalsTest {
         var other = desks.released(desks.inForce("other", IN_APPLE));
         desks.setPublic(APPLE, true);
         var linked = content("linked", IN_APPLE, SOURCE, against(released), part(other), against(other));
-        var stored = apple.proposeRule(linked, limit);
+        var stored = apple.proposeRule(linked, List.of(), limit).own();
 
         assertEquals(List.of(against(released), part(other), against(other)), stored.content().links());
         owner.withdraw(other.version());
         assertEquals(List.of(against(released), part(other)), onlyLinks());
-        assertEquals(onlyLinks(), apple.proposeRule(linked, limit).content().links());
-        assertEquals(onlyLinks(), apple.proposeVersion(stored.rule(), linked, limit).content().links());
+        assertEquals(onlyLinks(), apple.proposeRule(linked, List.of(), limit).own().content().links());
+        assertEquals(onlyLinks(),
+                apple.proposeVersion(stored.rule(), linked, List.of(), limit).own().content().links());
 
         desks.setPublic(APPLE, false);
         assertEquals(List.of(SOURCE, against(released), part(other)), onlyLinks());
@@ -223,7 +225,7 @@ class OwnProposalsTest {
 
     @Test
     void theSameAgainIsStoredOnce() {
-        var first = apple.proposeRule(X, limit);
+        var first = apple.proposeRule(X, List.of(), limit).own();
 
         assertEquals(new OwnProposal(first.rule(), first.version(), 1, X, WAITING, true), first);
         assertRepeat(first, WAITING, X);
@@ -237,7 +239,7 @@ class OwnProposalsTest {
 
     @Test
     void whatAPersonRejectedStaysRejected() {
-        var first = apple.proposeRule(X, limit);
+        var first = apple.proposeRule(X, List.of(), limit).own();
         owner.no(first.version());
 
         assertRepeat(first, REJECTED, X);
@@ -246,7 +248,7 @@ class OwnProposalsTest {
 
     @Test
     void whatGotAYesIsTheRuleThatTheProjectGets() {
-        var first = apple.proposeRule(X, limit);
+        var first = apple.proposeRule(X, List.of(), limit).own();
         owner.yes(first.version());
 
         assertRepeat(first, APPROVED, X);
@@ -258,15 +260,16 @@ class OwnProposalsTest {
         var given = desks.inForce("x", IN_APPLE, SOURCE);
         var asSeen = content("x", IN_APPLE, SOURCE);
 
-        var again = assertStoresNothing(() -> apple.proposeRule(X, limit));
+        var again = assertStoresNothing(() -> apple.proposeRule(X, List.of(), limit).own());
         assertEquals(new OwnProposal(given.rule(), given.version(), 1, asSeen, APPROVED, false), again);
-        assertEquals(again, assertStoresNothing(() -> apple.proposeVersion(given.rule(), asSeen, limit)));
+        assertEquals(again,
+                assertStoresNothing(() -> apple.proposeVersion(given.rule(), asSeen, List.of(), limit).own()));
         assertEquals(List.of(), apple.proposals().newest());
     }
 
     @Test
     void whatTheOwnerChangedHasEnded() {
-        var first = apple.proposeRule(X, limit);
+        var first = apple.proposeRule(X, List.of(), limit).own();
         var changed = desks.yes(owner.proposeVersion(first.rule(), Y));
 
         assertRepeat(first, ENDED, X);
@@ -276,8 +279,8 @@ class OwnProposalsTest {
 
     @Test
     void whatTheProjectItselfChangedHasEnded() {
-        var first = apple.proposeRule(X, limit);
-        apple.proposeVersion(first.rule(), Y, limit);
+        var first = apple.proposeRule(X, List.of(), limit).own();
+        apple.proposeVersion(first.rule(), Y, List.of(), limit);
 
         assertRepeat(first, ENDED, X);
     }
@@ -285,41 +288,42 @@ class OwnProposalsTest {
     /** The project may no longer name the rule, but this is its own. */
     @Test
     void whatWasWithdrawnHasEnded() {
-        var first = apple.proposeRule(X, limit);
+        var first = apple.proposeRule(X, List.of(), limit).own();
         owner.yes(first.version());
         owner.withdraw(first.version());
 
         assertRepeat(first, ENDED, X);
         assertVersionRepeat(first, ENDED, first.rule(), X);
-        desks.assertRefused(new Reason.UnknownRule(first.rule()), () -> apple.proposeVersion(first.rule(), Y, limit));
+        desks.assertRefused(new Reason.UnknownRule(first.rule()),
+                () -> apple.proposeVersion(first.rule(), Y, List.of(), limit));
     }
 
     @Test
     void whatSomebodyElseProposedIsNotTheSame() {
         owner.proposeRule(X);
         owner.no(owner.proposeRule(X).version());
-        assertStored(apple.proposeRule(X, limit), X);
+        assertStored(apple.proposeRule(X, List.of(), limit).own(), X);
 
         var everywhere = content("x", EVERYWHERE);
         desks.banana.proposeRule(everywhere);
-        assertStored(apple.proposeRule(everywhere, limit), everywhere);
+        assertStored(apple.proposeRule(everywhere, List.of(), limit).own(), everywhere);
 
         var given = desks.inForce("given", IN_APPLE);
         owner.proposeVersion(given.rule(), Y);
-        assertEquals(3, apple.proposeVersion(given.rule(), Y, limit).number());
+        assertEquals(3, apple.proposeVersion(given.rule(), Y, List.of(), limit).own().number());
         assertEquals(3, asked.size());
     }
 
     @Test
     void whatWasProposedInPrivateIsNotTheSameInPublic() {
         var given = desks.released(desks.inForce("given", IN_APPLE));
-        var first = apple.proposeRule(X, limit);
-        apple.proposeVersion(given.rule(), Y, limit);
+        var first = apple.proposeRule(X, List.of(), limit).own();
+        apple.proposeVersion(given.rule(), Y, List.of(), limit);
         desks.setPublic(APPLE, true);
 
-        assertStored(apple.proposeRule(X, limit), X);
-        assertEquals(3, apple.proposeVersion(given.rule(), Y, limit).number());
-        desks.assertUnknownRule(first.rule(), rule -> () -> apple.proposeVersion(rule, X, limit));
+        assertStored(apple.proposeRule(X, List.of(), limit).own(), X);
+        assertEquals(3, apple.proposeVersion(given.rule(), Y, List.of(), limit).own().number());
+        desks.assertUnknownRule(first.rule(), rule -> () -> apple.proposeVersion(rule, X, List.of(), limit));
     }
 
     @Test
@@ -327,8 +331,8 @@ class OwnProposalsTest {
         var hidden = desks.inForce("x", IN_APPLE);
         desks.setPublic(APPLE, true);
 
-        desks.assertUnknownRule(hidden.rule(), rule -> () -> apple.proposeVersion(rule, X, limit));
-        assertStored(apple.proposeRule(X, limit), X);
+        desks.assertUnknownRule(hidden.rule(), rule -> () -> apple.proposeVersion(rule, X, List.of(), limit));
+        assertStored(apple.proposeRule(X, List.of(), limit).own(), X);
     }
 
     /** The answer says neither that there is a source nor that there is another link. */
@@ -340,11 +344,13 @@ class OwnProposalsTest {
 
         for (var guess : List.of(X, content("x", IN_APPLE, SOURCE), content("x", IN_APPLE, against(secret)))) {
             assertEquals(new OwnProposal(rule.rule(), rule.version(), 1, X, APPROVED, false),
-                    assertStoresNothing(() -> apple.proposeRule(guess, limit)));
+                    assertStoresNothing(() -> apple.proposeRule(guess, List.of(), limit).own()));
         }
         desks.assertRefused(new Reason.UnknownRule(secret.rule()),
-                () -> apple.proposeVersion(rule.rule(), content("x", IN_APPLE, SOURCE, against(secret)), limit));
-        assertEquals(2, apple.proposeVersion(rule.rule(), content("x", IN_APPLE, SOURCE), limit).number());
+                () -> apple.proposeVersion(rule.rule(), content("x", IN_APPLE, SOURCE, against(secret)), List.of(),
+                        limit));
+        assertEquals(2,
+                apple.proposeVersion(rule.rule(), content("x", IN_APPLE, SOURCE), List.of(), limit).own().number());
     }
 
     @Test
@@ -352,7 +358,7 @@ class OwnProposalsTest {
         var before = owner.history().size();
         List<OwnProposal> answers = new ArrayList<>();
         try (var threads = Executors.newFixedThreadPool(20)) {
-            Callable<OwnProposal> propose = () -> apple.proposeRule(X, limit);
+            Callable<OwnProposal> propose = () -> apple.proposeRule(X, List.of(), limit).own();
             for (var answer : threads.invokeAll(IntStream.range(0, 20).mapToObj(_ -> propose).toList())) {
                 answers.add(answer.get());
             }
@@ -371,11 +377,11 @@ class OwnProposalsTest {
         var plain = withReason("one\ntwo", "why\nnot");
         var written = withReason(" \tone\r\ntwo\r\n", "\nwhy\r\nnot ");
 
-        var first = apple.proposeRule(plain, limit);
+        var first = apple.proposeRule(plain, List.of(), limit).own();
         assertRepeat(first, WAITING, written);
         assertVersionRepeat(first, WAITING, first.rule(), written);
 
-        var second = apple.proposeVersion(first.rule(), withReason(" y\r\nz ", " a\r\nb "), limit);
+        var second = apple.proposeVersion(first.rule(), withReason(" y\r\nz ", " a\r\nb "), List.of(), limit).own();
         assertEquals(" y\r\nz ", second.content().text());
         assertVersionRepeat(second, WAITING, first.rule(), withReason("y\nz", "a\nb"));
         assertRepeat(second, WAITING, withReason("y\nz", "other"));
@@ -386,9 +392,9 @@ class OwnProposalsTest {
         var paths = List.of("a", "b", "c");
         var base = new Content("one two", "why not", Priority.P0, IN_APPLE, kinds("build"), Set.of("a", "b"),
                 List.of(SOURCE));
-        var rule = apple.proposeRule(base, limit).rule();
+        var rule = apple.proposeRule(base, List.of(), limit).own().rule();
         assertFalse(apple.proposeVersion(rule, new Content("one two", "why not", Priority.P0, IN_APPLE,
-                kinds("build"), Set.copyOf(List.of("b", "a")), List.of(SOURCE)), limit).stored());
+                kinds("build"), Set.copyOf(List.of("b", "a")), List.of(SOURCE)), List.of(), limit).own().stored());
 
         var number = 1;
         for (var other : List.of(
@@ -400,7 +406,7 @@ class OwnProposalsTest {
                         base.links()),
                 new Content("one two", "why not", Priority.P0, IN_APPLE, base.kinds(), base.paths(), List.of()))) {
             number++;
-            assertEquals(number, apple.proposeVersion(rule, other, limit).number());
+            assertEquals(number, apple.proposeVersion(rule, other, List.of(), limit).own().number());
         }
 
         for (var other : List.of(
@@ -408,7 +414,7 @@ class OwnProposalsTest {
                 new Content("one two", "why not", Priority.P0, EVERYWHERE, base.kinds(), base.paths(), List.of()),
                 withKinds(base),
                 new Content("one two", "why not", Priority.P0, IN_APPLE, base.kinds(), Set.of(), List.of()))) {
-            assertTrue(apple.proposeRule(other, limit).stored(), other.toString());
+            assertTrue(apple.proposeRule(other, List.of(), limit).own().stored(), other.toString());
         }
     }
 
@@ -447,12 +453,55 @@ class OwnProposalsTest {
         return project.proposeVersion(project.proposeRule(content(firstText, IN_APPLE)).rule(), X);
     }
 
+    // Search words
+
+    /** issue 28, criterion 3: the same proposal with other search words is a repeat. */
+    @Test
+    void searchWordsAreNoPartOfTheRuleSoOtherOnesStoreNothing() {
+        var first = apple.proposeRule(X, List.of(" zuivel ", "dairy", "zuivel", "kaas en melk\n"), limit).own();
+        assertEquals(List.of("zuivel", "dairy", "kaas en melk"), searchWords(first));
+
+        assertEquals(first.version(), assertStoresNothing(
+                () -> apple.proposeRule(X, List.of("butter"), limit).own()).version());
+        assertEquals(first.version(), assertStoresNothing(
+                () -> apple.proposeVersion(first.rule(), X, List.of("butter"), limit).own()).version());
+        assertEquals(List.of("zuivel", "dairy", "kaas en melk"), searchWords(first));
+
+        assertEquals(List.of("butter"),
+                searchWords(apple.proposeVersion(first.rule(), Y, List.of("butter"), limit).own()));
+        owner.yes(owner.waitingProposals().getFirst().versions().getFirst().id());
+        assertStoresNothing(() -> apple.proposeRule(Y, List.of("cream"), limit).own());
+    }
+
+    private List<String> searchWords(OwnProposal own) {
+        return desks.version(new Proposal(own.rule(), own.version(), own.number())).searchWords();
+    }
+
+    @Test
+    void searchWordsTakeNoRoom() {
+        var store = new MemoryStore();
+        var full = new DeskFixture(store);
+        fill(store, APPLE, MOST - 2 * TextRules.charsIn(X), IN_APPLE);
+        var words = IntStream.range(0, 40).mapToObj(number -> number + "-".repeat(50)).toList();
+
+        assertTrue(full.apple.proposeRule(X, words, limit).own().stored());
+        assertTrue(full.apple.proposeRule(Y, words, limit).own().stored());
+    }
+
+    @Test
+    void searchWordsThatAreRefusedStoreNothing() {
+        desks.assertRefused(new Reason.Blank(Reason.Field.SEARCH_WORDS),
+                () -> apple.proposeRule(X, List.of("a", " "), limit));
+        desks.assertRefused(new Reason.Blank(Reason.Field.SEARCH_WORDS),
+                () -> apple.proposeVersion(NO_RULE, X, List.of("a", " "), limit));
+    }
+
     // The limit
 
     @Test
     void theLimitIsAskedOnceForWhatIsStored() {
-        var rule = apple.proposeRule(X, limit).rule();
-        apple.proposeVersion(rule, Y, limit);
+        var rule = apple.proposeRule(X, List.of(), limit).own().rule();
+        apple.proposeVersion(rule, Y, List.of(), limit);
 
         assertEquals(List.of(List.of(ROBOT, Optional.empty()), List.of(ROBOT, Optional.of(rule))), asked);
     }
@@ -464,19 +513,20 @@ class OwnProposalsTest {
         var waiting = apple.proposeRule(Y);
 
         desks.assertRefused(new Reason.Blank(Reason.Field.TEXT),
-                () -> apple.proposeRule(content(" ", IN_APPLE), limit));
-        desks.assertRefused(new Reason.ReachNotAllowed(), () -> apple.proposeRule(content("a", IN_BANANA), limit));
+                () -> apple.proposeRule(content(" ", IN_APPLE), List.of(), limit));
         desks.assertRefused(new Reason.ReachNotAllowed(),
-                () -> apple.proposeVersion(own, content("a", EVERYWHERE), limit));
-        desks.assertUnknownRule(NO_RULE, rule -> () -> apple.proposeVersion(rule, X, limit));
+                () -> apple.proposeRule(content("a", IN_BANANA), List.of(), limit));
+        desks.assertRefused(new Reason.ReachNotAllowed(),
+                () -> apple.proposeVersion(own, content("a", EVERYWHERE), List.of(), limit));
+        desks.assertUnknownRule(NO_RULE, rule -> () -> apple.proposeVersion(rule, X, List.of(), limit));
         desks.assertRefused(new Reason.NewVersionsFromOwner(),
-                () -> apple.proposeVersion(everywhere.rule(), X, limit));
+                () -> apple.proposeVersion(everywhere.rule(), X, List.of(), limit));
         desks.assertUnknownVersion(NO_VERSION,
-                version -> () -> apple.proposeRule(content("a", IN_APPLE, whole(version)), limit));
+                version -> () -> apple.proposeRule(content("a", IN_APPLE, whole(version)), List.of(), limit));
         desks.assertRefused(new Reason.UnknownKinds(kinds("build", "docs")),
-                () -> apple.proposeRule(withKinds(content("a", IN_APPLE), "paint"), limit));
+                () -> apple.proposeRule(withKinds(content("a", IN_APPLE), "paint"), List.of(), limit));
         desks.assertRefused(new Reason.NotInForce(waiting.version()),
-                () -> apple.proposeVersion(own, content("a", IN_APPLE, whole(waiting)), limit));
+                () -> apple.proposeVersion(own, content("a", IN_APPLE, whole(waiting)), List.of(), limit));
         assertEquals(List.of(), asked);
     }
 
@@ -494,14 +544,15 @@ class OwnProposalsTest {
         var before = known.owner.history();
         var rule = own.rule();
 
-        assertSame(full, assertThrows(IllegalStateException.class, () -> desk.proposeRule(Y, reached)));
+        assertSame(full, assertThrows(IllegalStateException.class, () -> desk.proposeRule(Y, List.of(), reached)));
         assertSame(full, assertThrows(IllegalStateException.class,
-                () -> desk.proposeVersion(rule, Y, reached)));
+                () -> desk.proposeVersion(rule, Y, List.of(), reached)));
 
         assertEquals(before, known.owner.history());
         assertEquals(0, ids[0], "identifiers taken");
-        assertEquals(own.version(), desk.proposeRule(X, reached).version(), "a repeat");
-        assertEquals(own.version(), desk.proposeVersion(own.rule(), X, reached).version(), "a repeat");
+        assertEquals(own.version(), desk.proposeRule(X, List.of(), reached).own().version(), "a repeat");
+        assertEquals(own.version(), desk.proposeVersion(own.rule(), X, List.of(), reached).own().version(),
+                "a repeat");
     }
 
     // What waits
@@ -531,13 +582,13 @@ class OwnProposalsTest {
                 List.of(new Link.ComesFrom(emoji + "c")));
         fill(store, APPLE, MOST - 11, EVERYWHERE);
 
-        full.assertRefused(FULL, () -> full.apple.proposeRule(longer, limit));
+        full.assertRefused(FULL, () -> full.apple.proposeRule(longer, List.of(), limit));
         assertEquals(List.of(), asked);
-        var stored = full.apple.proposeRule(last, limit);
+        var stored = full.apple.proposeRule(last, List.of(), limit).own();
         assertTrue(stored.stored());
 
         full.assertRefused(FULL, () -> full.apple.proposeRule(X));
-        full.assertRefused(FULL, () -> full.apple.proposeVersion(stored.rule(), X, limit));
+        full.assertRefused(FULL, () -> full.apple.proposeVersion(stored.rule(), X, List.of(), limit));
         assertEquals(1, asked.size());
         assertEquals(stored.version(), full.apple.proposeRule(last).version(), "a repeat");
         full.assertRefused(new Reason.UnknownKinds(kinds("build", "docs")),
@@ -614,8 +665,8 @@ class OwnProposalsTest {
 
     @Test
     void nothingMayBeMissing() {
-        assertThrows(NullPointerException.class, () -> apple.proposeRule(X, null));
-        assertThrows(NullPointerException.class, () -> apple.proposeVersion(NO_RULE, X, null));
+        assertThrows(NullPointerException.class, () -> apple.proposeRule(X, List.of(), null));
+        assertThrows(NullPointerException.class, () -> apple.proposeVersion(NO_RULE, X, List.of(), null));
     }
 
     // Small parts
@@ -630,12 +681,12 @@ class OwnProposalsTest {
 
     private void assertRepeat(OwnProposal first, ProposalState state, Content again) {
         assertEquals(new OwnProposal(first.rule(), first.version(), first.number(), first.content(), state, false),
-                assertStoresNothing(() -> apple.proposeRule(again, limit)));
+                assertStoresNothing(() -> apple.proposeRule(again, List.of(), limit).own()));
     }
 
     private void assertVersionRepeat(OwnProposal first, ProposalState state, RuleId rule, Content again) {
         assertEquals(new OwnProposal(first.rule(), first.version(), first.number(), first.content(), state, false),
-                assertStoresNothing(() -> apple.proposeVersion(rule, again, limit)));
+                assertStoresNothing(() -> apple.proposeVersion(rule, again, List.of(), limit).own()));
     }
 
     private OwnProposal assertStoresNothing(Supplier<OwnProposal> call) {

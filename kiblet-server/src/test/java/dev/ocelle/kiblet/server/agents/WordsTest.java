@@ -98,7 +98,7 @@ class WordsTest {
                 Words.of(new Reason.TooManyWaiting(20)));
         assertEquals(Set.of("the text", "the reason", "the source", "the part of a version", "the paths", "the kinds",
                 "the source and the links to other rules together", "the name", "the work", "the place",
-                "what is wrong", "the side effects", "the refutation"), Stream.of(Field.values())
+                "what is wrong", "the side effects", "the refutation", "the search words"), Stream.of(Field.values())
                 .map(field -> Words.of(new Reason.TooMany(field, 5))
                         .replaceAll("There are more than 5 entries in (.*)\\. Send fewer\\.", "$1"))
                 .collect(Collectors.toSet()));

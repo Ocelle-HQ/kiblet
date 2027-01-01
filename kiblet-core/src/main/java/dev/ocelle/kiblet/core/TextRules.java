@@ -3,6 +3,7 @@ package dev.ocelle.kiblet.core;
 
 import dev.ocelle.kiblet.core.Reason.Field;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Stream;
 
 /** What text, lists and file paths a desk accepts, and how much together. Only what is new is checked. */
@@ -14,6 +15,8 @@ public final class TextRules {
     private static final int MAX_WRONG_CHARACTERS = 500;
     private static final int MAX_CHARACTERS_OF_A_REQUEST = 2_000;
     private static final int MAX_ENTRIES = 50;
+    private static final int MAX_SEARCH_WORDS = 40;
+    private static final int MAX_CHARACTERS_OF_A_SEARCH_WORD = 60;
     /** So that an app can send a whole content back in one request of 262,144 bytes: JSON needs up to 6 for a char. */
     private static final int MAX_CHARS_IN_ALL = 40_000;
     /** The longest row that emoji and scripts need. A longer one can carry text that nobody sees. */
@@ -34,6 +37,15 @@ public final class TextRules {
     private TextRules() {}
 
     public static void check(Content content) {
+        check(content, List.of());
+    }
+
+    /**
+     * As {@link #check(Content)}, and after the links the search words. They do not count for the size of a proposal.
+     *
+     * @return the search words without white space around them, each once
+     */
+    static List<String> check(Content content, List<String> searchWords) {
         text(Field.TEXT, content.text());
         text(Field.REASON, content.reason());
         var sources = content.links().stream()
@@ -49,9 +61,13 @@ public final class TextRules {
         content.paths().stream().sorted().forEach(TextRules::path);
         atMost(MAX_ENTRIES, Field.KINDS, content.kinds().size());
         atMost(MAX_ENTRIES, Field.LINKS, content.links().size());
+        var words = searchWords.stream().map(String::strip).distinct().toList();
+        atMost(MAX_SEARCH_WORDS, Field.SEARCH_WORDS, words.size());
+        words.forEach(word -> text(Field.SEARCH_WORDS, word, MAX_CHARACTERS_OF_A_SEARCH_WORD));
         if (charsIn(content) > MAX_CHARS_IN_ALL) {
             throw new Refused(new Reason.ProposalTooLong(MAX_CHARS_IN_ALL));
         }
+        return words;
     }
 
     public static void check(Project project) {
@@ -78,8 +94,10 @@ public final class TextRules {
                 text(Field.REFUTATION, refutation, MAX_CHARACTERS_OF_A_REQUEST));
     }
 
-    static boolean isDefaultIgnorable(int codePoint) {
-        return Arrays.stream(DEFAULT_IGNORABLE).anyMatch(range -> codePoint >= range[0] && codePoint <= range[1]);
+    public static boolean isDefaultIgnorable(int codePoint) {
+        // Each character of each text comes here several times, and almost all are below the first range.
+        return codePoint >= DEFAULT_IGNORABLE[0][0]
+                && Arrays.stream(DEFAULT_IGNORABLE).anyMatch(range -> codePoint >= range[0] && codePoint <= range[1]);
     }
 
     /** All that the asker wrote, in UTF-16 units. */

@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "mission_slug": "kiblet-word-search-01MB5D1P",
+  "mission_id": "01MB5D1P6EF5KFM81D396XA9DK",
+  "mission_branch": "kitty/mission-kiblet-word-search-01MB5D1P",
+  "target_branch": "feat/kiblet-word-search",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/search/Question.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/search/Ranking.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/search/Words.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/search/package-info.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/CoreArchitectureTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/search/FindingTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/search/QuestionTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/search/RankingTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/search/WordsTest.java",
+        "kiblet-core/src/test/resources/search/rules.txt"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/adapters.md",
+        "examples/memory-store/README.md",
+        "examples/memory-store/src/main/java/com/example/memorystore/Memory.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/ProjectSide.java",
+        "examples/memory-store/src/main/java/com/example/memorystore/RuleBook.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Version.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/Act.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/OwnerView.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/ProjectView.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/store/PortTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/AdapterJar.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/Layout.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/Proposals.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SearchIndex.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SqliteStore.java",
+        "kiblet-store-sqlite/src/main/resources/dev/ocelle/kiblet/store/sqlite/layout/0005-search.sql",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/BackupTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/CrashChild.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/HistoryGuardTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/LayoutCrashTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/LayoutTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/ProjectQuestionTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/ProposalsCrashTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/ProposalsTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/RestoreTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SearchIndexCrashTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SearchIndexTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteRandomHistoriesTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteStoreTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/UpgradeTest.java",
+        "kiblet-store-sqlite/src/test/resources/databases/layout-4.sqlite",
+        "kiblet-store-sqlite/src/test/resources/databases/layout-4.txt",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryStore.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/Parts.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/Samples.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/StoreContract.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenStores.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenStoresTest.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/MemoryStoreTest.java"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/agents.md",
+        "docs/approving-app.md",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/HiddenCharacters.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/OwnerDesk.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/ProjectDesk.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/ProposalRules.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Proposed.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Reason.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Sight.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/TextRules.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/AlikeTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/AllowedTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ApprovalTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/HiddenCharactersTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/KibletTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/OldProposalsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/OwnProposalsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/OwnerDeskTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/OwnerReadsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ProjectDeskTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/SearchTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/TextRulesTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ValuesTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/WatchedStore.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/agents/ProposalTools.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/agents/Quoted.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/agents/Words.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/SearchAddresses.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/SourceBody.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/VersionBody.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/McpAddressTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/ProposalToolsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/TextsOfAgentsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/ToolListTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/Twins.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/TwinsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/WordsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/AgainstTheFile.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/ApprovingAppTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/EveryAddressTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/OpenApiMatchesServerTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/OwnerClientTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/ProposalAddressesTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/SearchAddressesTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/VersionAddressesTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/problem/ProblemsTest.java",
+        "kiblet-server/src/test/resources/agents/tools.json",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/Model.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/RandomHistories.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/Step.java",
+        "openapi/owner.yaml"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "docs/operating.md"
+      ],
+      "predicted_surfaces": [
+        "app-shell"
+      ],
+      "depends_on_lanes": [
+        "lane-c"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-12-31T07:03:46.784320+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "f4fba7f092a8240946d8b0c943ced42ca226edff"
+}

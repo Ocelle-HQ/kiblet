@@ -15,6 +15,9 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.search.Question;
+import dev.ocelle.kiblet.core.search.Ranking;
+import dev.ocelle.kiblet.core.search.Standing;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -28,6 +31,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /** What the owner reads and adds, during one call. */
 record OwnerSide(Memory.Data data, Identity owner) implements OwnerChanges {
@@ -70,6 +74,16 @@ record OwnerSide(Memory.Data data, Identity owner) implements OwnerChanges {
     @Override
     public void waiting(Consumer<Rule> each) {
         rules(version -> version.state() == State.WAITING).forEach(each);
+    }
+
+    /** By every version, whatever became of it, also by its search words. */
+    @Override
+    public List<RuleId> find(String question) {
+        var book = new RuleBook(data.entries());
+        var versions = book.findable(version -> true, version -> true);
+        return Ranking.all(Question.of(question), word -> RuleBook.having(word, versions),
+                equal -> book.rules().stream().collect(Collectors.toMap(Rule::id, rule -> Standing.forOwner(
+                        rule.versions().stream().map(Version::state).toList()))));
     }
 
     /** Each rule with the versions that are wanted. */

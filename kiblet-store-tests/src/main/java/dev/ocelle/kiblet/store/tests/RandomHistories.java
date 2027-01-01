@@ -19,6 +19,7 @@ import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Proposal;
 import dev.ocelle.kiblet.core.ProposalState;
+import dev.ocelle.kiblet.core.Proposed;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Reason;
 import dev.ocelle.kiblet.core.Refused;
@@ -67,7 +68,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>After each step the reply, what the owner reads and what every project reads are compared with a small model
  * of the rules. Then each history runs again without the steps of other projects: one project, the compared one,
- * must get the same answers and refusals.
+ * must get the same answers and refusals, also the same list of what may look alike.
  *
  * <p>A failure prints the seed of its history. {@code -Pseed=<number>} (the system property {@code seed}) repeats
  * that one history.
@@ -115,6 +116,12 @@ public abstract class RandomHistories {
             new Work(List.of("java", "no-such-kind"), List.of("lib/x.c")),
             new Work(List.of("tests"), List.of("src", "a*")));
 
+    /** What a proposal of a project was answered with; the last two in a project that is public. */
+    private static final String LISTED = "something may look alike";
+    private static final String LISTED_TWO = "two rules may look alike";
+    private static final String LISTED_BESIDE_A_HIDDEN_YES = "something may look alike beside a hidden yes";
+    private static final String LISTED_AFTER_A_PERMISSION = "something may look alike after a permission ended";
+
     private static final Identity READER = new Identity("Reader", Identity.Kind.PERSON);
     private static final ProjectId NOWHERE = new ProjectId("nowhere");
     private static final List<ProjectId> PROJECTS =
@@ -136,6 +143,14 @@ public abstract class RandomHistories {
     /** How many histories run with a fresh seed: 200, unless a subclass asks for more, as for a long weekly run. */
     protected int histories() {
         return 200;
+    }
+
+    /**
+     * Called after each step that changed something, with the whole history so far, and once more at the end. An
+     * adapter can check here what only it promises, such as the exact order of a search.
+     */
+    protected void afterStep(List<Entry> history, boolean isLast) {
+        // Nothing more than the port promises.
     }
 
     @Test
@@ -163,6 +178,7 @@ public abstract class RandomHistories {
                         FIELDS.keySet().stream().map(field -> "only " + field),
                         Stream.of(ProposalState.values()).map(state -> "repeat " + state),
                         Stream.of(STARTED_AFRESH, STAYED_PUBLIC, PRIVATE_AGAIN, LEFT_OUT, HIDDEN_YES),
+                        Stream.of(LISTED, LISTED_TWO, LISTED_BESIDE_A_HIDDEN_YES, LISTED_AFTER_A_PERMISSION),
                         ApprovalSteps.EVERYTHING.stream())
                 .flatMap(names -> names)
                 .filter(name -> !NOT_BY_RULES.contains(name) && !TOO_BIG.contains(name))
@@ -181,6 +197,9 @@ public abstract class RandomHistories {
 
     /** What the compared project learned at one step; the reply is null if the step was not its own. */
     private record Seen(Object reply, Object rules, Object proposals) {}
+
+    /** What it learned at each step, and what {@link #proposeAtTheEnd} gave. */
+    private record Learned(List<Seen> seen, List<Object> atTheEnd) {}
 
     /** Runs the histories on several threads and returns how many ended well. The first failure ends the run. */
     private int runAll(long[] seeds, ConcurrentMap<String, Integer> counts) {
@@ -222,11 +241,12 @@ public abstract class RandomHistories {
         }
     }
 
-    private List<Seen> compareWithModel(History history, ConcurrentMap<String, Integer> counts) {
+    private Learned compareWithModel(History history, ConcurrentMap<String, Integer> counts) {
         var model = new Model();
         var numbers = new Numbers(history.seed());
         var modelNumbers = new Numbers(history.seed());
         var seen = new ArrayList<Seen>();
+        List<Object> atTheEnd;
         try (var store = newPlace().get()) {
             var kiblet = new Kiblet(store, numbers, numbers);
             var owner = kiblet.forOwner(READER);
@@ -240,7 +260,8 @@ public abstract class RandomHistories {
                 count(counts, numbered.step(), expected, before, model);
 
                 var reply = reply(() -> numbered.step().perform(kiblet));
-                assertEquals(expected, reply, "the reply");
+                assertEquals(expected, withoutList(reply), "the reply");
+                countList(counts, numbered.step(), reply, before, model);
                 assertEquals(model.projects(), owner.projects(), "the projects");
                 assertEquals(model.rules(), owner.rules(), "the rules of the owner");
                 assertEquals(model.history(), owner.history(), "the history");
@@ -250,9 +271,11 @@ public abstract class RandomHistories {
                     assertEquals(model.waitingProposals(), owner.waitingProposals(), "the waiting proposals");
                     approvals.after(numbered.step(), reply, before, model.rules());
                     assertParts(store, model, false);
+                    afterStep(model.history(), false);
                 }
                 if (numbered.equals(history.steps().getLast())) {
                     assertParts(store, model, true);
+                    afterStep(model.history(), true);
                 }
                 assertEquals(model.rulesFor(NOWHERE), rules(kiblet, NOWHERE), "the rules of " + NOWHERE);
                 assertEquals(model.proposalsOf(NOWHERE), proposals(kiblet, NOWHERE), "the proposals of " + NOWHERE);
@@ -267,8 +290,65 @@ public abstract class RandomHistories {
                     }
                 }
             });
+            atTheEnd = proposeAtTheEnd(history, kiblet, numbers, true);
         }
-        return seen;
+        return new Learned(seen, atTheEnd);
+    }
+
+    /** What may look alike is up to the store, so the model does not say it. */
+    private static Object withoutList(Object reply) {
+        return reply instanceof Proposed proposed ? proposed.own() : reply;
+    }
+
+    /**
+     * issue 28, criteria 4 and 5: a public project proposes two rules and then one that shares words with them and with
+     * a rule of another project. The answers are the same with and without what is hidden from it: a yes to its first
+     * rule, the search words of the other project, and many rules that wait. At last it proposes its first rule once
+     * more in nearly the same words, which must be told.
+     */
+    private static List<Object> proposeAtTheEnd(History history, Kiblet kiblet, Numbers numbers, boolean withHidden) {
+        var owner = kiblet.forOwner(READER);
+        var project = history.compared();
+        if (owner.projects().stream().noneMatch(one -> one.id().equals(project) && one.isPublic())) {
+            return List.of();
+        }
+        var next = history.steps().size();
+        numbers.startStep(next++);
+        var other = new ProjectId("made-at-the-end");
+        owner.makeProject(other, "Made at the end", Set.of());
+        var others = kiblet.forProject(other, READER).proposeRule(fresh("Dry the peren and the bramen.",
+                new Reach.AllProjects()), withHidden ? List.of("kersen", "pruimen", "vijgen") : List.of(),
+                Step.NO_LIMIT).own().version();
+        owner.yes(others);
+        owner.allowInPublic(others);
+
+        var desk = kiblet.forProject(project, READER);
+        var answers = new ArrayList<Object>();
+        for (var text : List.of("Wash the kersen and the pruimen.", "Peel the dadels and the vijgen.",
+                "Eat kersen, pruimen, dadels, vijgen, peren, bramen, bessen and meloenen.",
+                "Wash the kersen and the pruimen first.")) {
+            numbers.startStep(next++);
+            answers.add(desk.proposeRule(fresh(text, new Reach.OneProject(project)), List.of(), Step.NO_LIMIT));
+            if (withHidden && answers.size() == 2) {
+                numbers.startStep(next);
+                owner.yes(((Proposed) answers.getFirst()).own().version());
+                Collections.nCopies(12, "Eat dadels, vijgen, kersen, pruimen, peren, bramen, bessen and meloenen.")
+                        .forEach(hidden -> owner.proposeRule(fresh(hidden, new Reach.AllProjects())));
+                Collections.nCopies(12, "Peel dadels and vijgen.")
+                        .forEach(hidden -> owner.proposeRule(fresh(hidden, new Reach.AllProjects())));
+            }
+            next++;
+        }
+        if (!withHidden) {
+            var first = ((Proposed) answers.getFirst()).own().rule();
+            assertTrue(((Proposed) answers.getLast()).alike().stream().anyMatch(own -> own.rule().equals(first)),
+                    "the first rule looks alike at the end");
+        }
+        return answers;
+    }
+
+    private static Content fresh(String text, Reach reach) {
+        return new Content(text, "Fresh.", Priority.P0, reach, Set.of(), Set.of(), List.of());
     }
 
     /**
@@ -303,7 +383,7 @@ public abstract class RandomHistories {
     }
 
     /** The compared project may not notice that the steps of others are missing. */
-    private void compareWithoutOthers(History history, List<Seen> withOthers) {
+    private void compareWithoutOthers(History history, Learned withOthers) {
         var numbers = new Numbers(history.seed());
         try (var store = newPlace().get()) {
             var kiblet = new Kiblet(store, numbers, numbers);
@@ -318,8 +398,10 @@ public abstract class RandomHistories {
                     proposals.set(proposals(kiblet, history.compared()));
                 }
                 assertEquals(new Seen(ownReply(history, numbered, reply), rules.get(), proposals.get()),
-                        withOthers.get(numbered.number()), "what " + history.compared() + " learns");
+                        withOthers.seen().get(numbered.number()), "what " + history.compared() + " learns");
             });
+            assertEquals(proposeAtTheEnd(history, kiblet, numbers, false), withOthers.atTheEnd(),
+                    "what " + history.compared() + " learns at the end");
         }
     }
 
@@ -409,7 +491,7 @@ public abstract class RandomHistories {
 
     private static void count(ConcurrentMap<String, Integer> counts, Step step, Object reply, List<Rule> before,
             Model after) {
-        if (step instanceof Step.ProposeVersion(_, var asker, var rule, _) && asker.isPresent()) {
+        if (step instanceof Step.ProposeVersion(_, var asker, var rule, _, _) && asker.isPresent()) {
             var changes = changesSinceItProposed(asker.get(), rule, before, after);
             if (reply.equals(new Reason.UnknownRule(rule)) && !changes.isEmpty()) {
                 counts.merge(STARTED_AFRESH, 1, Integer::sum);
@@ -435,6 +517,31 @@ public abstract class RandomHistories {
                     .map(version -> changedFields(version.content(), propose.content()))
                     .filter(changed -> changed.size() == 1)
                     .forEach(changed -> counts.merge("only " + changed.getFirst(), 1, Integer::sum));
+        }
+    }
+
+    private static void countList(ConcurrentMap<String, Integer> counts, Step step, Object reply, List<Rule> before,
+            Model model) {
+        if (!(reply instanceof Proposed proposed) || proposed.alike().isEmpty()) {
+            return;
+        }
+        counts.merge(LISTED, 1, Integer::sum);
+        if (proposed.alike().size() > 1) {
+            counts.merge(LISTED_TWO, 1, Integer::sum);
+        }
+        var asker = askerOf(step).orElseThrow();
+        if (model.projects().stream().anyMatch(project -> project.id().equals(asker) && project.isPublic())) {
+            var approved = before.stream().flatMap(rule -> rule.versions().stream())
+                    .filter(version -> version.answer().filter(Answer::yes).isPresent())
+                    .filter(version -> !(version.content().reach() instanceof Reach.OneProject(var project))
+                            || project.equals(asker)).toList();
+            if (approved.stream().anyMatch(version -> version.publicPermission().isEmpty())) {
+                counts.merge(LISTED_BESIDE_A_HIDDEN_YES, 1, Integer::sum);
+            }
+            if (approved.stream().anyMatch(version -> version.publicPermission().isPresent()
+                    && version.state() != State.IN_FORCE)) {
+                counts.merge(LISTED_AFTER_A_PERMISSION, 1, Integer::sum);
+            }
         }
     }
 
@@ -519,6 +626,9 @@ public abstract class RandomHistories {
         private static final List<WorkKind> KINDS =
                 List.of(new WorkKind("java"), new WorkKind("docs"), new WorkKind("tests"));
         private static final List<String> PATHS = List.of("src", "docs/a guide.md", "docs/**/*.md");
+        /** Some are also in a text, in part or with another ending. */
+        private static final List<String> SEARCH_WORDS = List.of("kaas", " Kazen en melk", "boter", "C++", "éclair",
+                "ключ", "漢字", "tab", "deleting tests");
         private static final String INVISIBLE = "looks\u200B empty";
 
         private final long seed;
@@ -685,11 +795,12 @@ public abstract class RandomHistories {
             var waiting = new AtomicReference<VersionId>();
             return List.of(
                     () -> new Step.ProposeVersion(person(), Optional.empty(), old.id(),
-                            withOneChange(Optional.empty(), inForce.content())),
+                            withOneChange(Optional.empty(), inForce.content()), List.of()),
                     () -> {
                         waiting.set(lastProposed().version());
                         return new Step.ProposeRule(person(), Optional.empty(), new Content(one(TEXTS), one(TEXTS),
-                                Priority.P0, inForce.content().reach(), Set.of(), Set.of(), List.of(replaces)));
+                                Priority.P0, inForce.content().reach(), Set.of(), Set.of(), List.of(replaces)),
+                                List.of());
                     },
                     () -> new Step.AnswerVersion(person(), lastProposed().version(), true),
                     () -> new Step.AnswerVersion(person(), waiting.get(), true));
@@ -701,7 +812,8 @@ public abstract class RandomHistories {
                     () -> new Step.SetPublic(person(), id, true),
                     () -> proposeRule(Optional.of(id)),
                     () -> new Step.AnswerVersion(person(), lastProposed().version(), true),
-                    () -> new Step.ProposeRule(ROBOT, Optional.of(id), lastProposed().content()));
+                    () -> new Step.ProposeRule(ROBOT, Optional.of(id), lastProposed().content(),
+                            searchWords(Optional.of(id))));
         }
 
         /** Only called when there is a rule. */
@@ -730,7 +842,17 @@ public abstract class RandomHistories {
         }
 
         private Step proposeRule(Optional<ProjectId> asker) {
-            return new Step.ProposeRule(proposer(asker), asker, sometimesWrong(contentOfARule(asker)));
+            return new Step.ProposeRule(proposer(asker), asker, sometimesWrong(contentOfARule(asker)),
+                    searchWords(asker));
+        }
+
+        /** Up to three, and seldom one that is refused. */
+        private List<String> searchWords(Optional<ProjectId> asker) {
+            if (asker.isEmpty() || chance(40)) {
+                return List.of();
+            }
+            return chance(2) ? List.of("kaas", " \n")
+                    : Stream.generate(() -> one(SEARCH_WORDS)).limit(1L + random.nextInt(3)).toList();
         }
 
         /** Now and then what this project has proposed before, whatever became of it. */
@@ -760,7 +882,7 @@ public abstract class RandomHistories {
                 content = rule.versions().getLast().content();
             }
             return new Step.ProposeVersion(proposer(asker), asker, chance(97) ? rule.id() : new RuleId(madeUp()),
-                    sometimesWrong(content));
+                    sometimesWrong(content), searchWords(asker));
         }
 
         /** What the asker would start from: what it gets, or what is stored, as a guess of something hidden. */
@@ -997,8 +1119,9 @@ public abstract class RandomHistories {
         /** The same content as a proposal of the owner: it has the same ties to other rules. */
         private static Step proposal(Step.WriteAndApprove write) {
             return write.rule().isPresent()
-                    ? new Step.ProposeVersion(write.by(), Optional.empty(), write.rule().get(), write.content())
-                    : new Step.ProposeRule(write.by(), Optional.empty(), write.content());
+                    ? new Step.ProposeVersion(write.by(), Optional.empty(), write.rule().get(), write.content(),
+                            List.of())
+                    : new Step.ProposeRule(write.by(), Optional.empty(), write.content(), List.of());
         }
     }
 }

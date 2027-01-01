@@ -224,7 +224,19 @@ class ProposalsTest {
                         "SEARCH proposal USING INDEX proposal_by_reach (reach=? AND version=?)"),
                 Proposals.FACTS, List.of(
                         "SCAN json_each VIRTUAL TABLE INDEX 1:",
-                        "SEARCH proposal USING INDEX proposal_by_rule (rule=?)")).entrySet()) {
+                        "SEARCH proposal USING INDEX proposal_by_rule (rule=?)"),
+                Proposals.STANDING_OF_RULES, List.of(
+                        "MATERIALIZE seen", "COMPOUND QUERY", "LEFT-MOST SUBQUERY",
+                        "SCAN json_each VIRTUAL TABLE INDEX 1:",
+                        "SEARCH proposal USING INDEX proposal_by_rule (rule=? AND reach=?)",
+                        "CORRELATED SCALAR SUBQUERY 1", "SEARCH effect USING PRIMARY KEY (version=?)",
+                        "CORRELATED SCALAR SUBQUERY 2", "SEARCH public_permission USING PRIMARY KEY (version=?)",
+                        "UNION ALL",
+                        "SCAN json_each VIRTUAL TABLE INDEX 1:",
+                        "SEARCH proposal USING INDEX proposal_by_rule (rule=? AND reach=?)"),
+                SearchIndex.STATES, List.of(
+                        "SCAN json_each VIRTUAL TABLE INDEX 1:",
+                        "SEARCH proposal USING COVERING INDEX proposal_by_rule (rule=?)")).entrySet()) {
             assertEquals(query.getValue(), plan(query.getKey()).subList(0, query.getValue().size()), query.getKey());
         }
     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.store.sqlite;
 
+import static dev.ocelle.kiblet.store.sqlite.SqliteStore.SEARCH_WORDS;
 import static dev.ocelle.kiblet.store.sqlite.SqliteStore.read;
 
 import dev.ocelle.kiblet.core.Content;
@@ -9,14 +10,19 @@ import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.search.Question;
+import dev.ocelle.kiblet.core.search.Standing;
 import dev.ocelle.kiblet.core.store.VisibleRule;
+import dev.ocelle.kiblet.store.sqlite.SqliteStore.AskedBy;
 import dev.ocelle.kiblet.store.sqlite.SqliteStore.StoredVersion;
 import dev.ocelle.kiblet.store.sqlite.SqliteStore.Transaction;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -39,7 +45,7 @@ final class Proposals {
     /** How many waiting versions are in memory at the same time when the owner goes over all. */
     private static final int PART = 20;
 
-    private static final String STATE =
+    static final String STATE =
             "(SELECT state FROM effect WHERE effect.version = proposal.version ORDER BY effect.seq DESC LIMIT 1)";
     private static final String HAD_A_YES = "EXISTS (SELECT 1 FROM approved_version"
             + " WHERE approved_version.reach = proposal.reach AND approved_version.version = proposal.version)";
@@ -73,6 +79,35 @@ final class Proposals {
     /** The versions named in ?1. */
     static final String TEXTS = " WHERE version.id IN (SELECT value FROM json_each(?1))";
     static final String PARTS_OF_TEXTS = " WHERE version IN (SELECT value FROM json_each(?1))";
+
+    /**
+     * The one version of the rule ?3 that a search gives: the given one, else the newest own one. Two looks into the
+     * index as in {@link #MAY_READ}.
+     */
+    static final String TO_SHOW = """
+            SELECT version, %1$s = 'IN_FORCE' AND (?2 = 0 OR EXISTS (SELECT 1 FROM public_permission
+                WHERE public_permission.version = proposal.version)) AS is_given, %2$s AS is_own
+            FROM (SELECT * FROM proposal INDEXED BY proposal_by_rule WHERE rule = ?3 AND reach = ?1
+                UNION ALL SELECT * FROM proposal INDEXED BY proposal_by_rule WHERE rule = ?3 AND reach = '') AS proposal
+            WHERE is_given OR is_own ORDER BY is_given DESC, number DESC LIMIT 1""".formatted(STATE, IS_OWN);
+
+    /**
+     * Of each of the rules in ?3 what its {@link Standing} rests on, all of it as {@code Sight} sees it: whether the
+     * project gets a version, whether it knows of one that had a yes, and the state of its newest own one. Two looks
+     * into the index as in {@link #MAY_READ}.
+     */
+    static final String STANDING_OF_RULES = """
+            WITH seen AS MATERIALIZED (SELECT rule, number, %1$s AS state, %2$s AS is_own,
+                    ?2 = 0 OR EXISTS (SELECT 1 FROM public_permission
+                        WHERE public_permission.version = proposal.version) AS is_released
+                FROM (SELECT proposal.* FROM json_each(?3) CROSS JOIN proposal INDEXED BY proposal_by_rule
+                        ON rule = value AND reach = ?1
+                    UNION ALL SELECT proposal.* FROM json_each(?3) CROSS JOIN proposal INDEXED BY proposal_by_rule
+                        ON rule = value AND reach = '') AS proposal)
+            SELECT rule, max(is_released AND state = 'IN_FORCE') AS is_given,
+                max(is_released AND state IN ('IN_FORCE', 'REPLACED', 'WITHDRAWN')) AS knows_of_a_yes,
+                substr(max(CASE WHEN is_own THEN format('%%010d', number) || state END), 11) AS newest
+            FROM seen GROUP BY rule""".formatted(STATE, IS_OWN);
 
     /** Rows of a table with copies as rows of the table version. CROSS JOIN: SQLite keeps this order. */
     private static final String AS_VERSION = """
@@ -125,11 +160,12 @@ final class Proposals {
     // For a project
 
     static List<VisibleRule> approved(Transaction transaction, ProjectId asker) {
-        return visible(transaction, asker, (on, _) -> copies(on, APPROVED, FOR_ASKER, asker.value()));
+        return visible(transaction, asker, (on, _) -> copies(on, AskedBy.PROJECT, APPROVED, FOR_ASKER, asker.value()));
     }
 
     static List<VisibleRule> waiting(Transaction transaction, ProjectId asker) {
-        return visible(transaction, asker, (on, ownSince) -> copies(on, WAITING, OWN, asker.value(), ownSince));
+        return visible(transaction, asker, (on, ownSince) ->
+                copies(on, AskedBy.PROJECT, WAITING, OWN, asker.value(), ownSince));
     }
 
     /** It stops as soon as it has enough, however many the project has. */
@@ -147,7 +183,7 @@ final class Proposals {
                             found.add(row.getString("version"));
                         }
                     }
-                    return texts(on, found);
+                    return texts(on, AskedBy.PROJECT, found);
                 }
             }
         });
@@ -165,9 +201,39 @@ final class Proposals {
         return one(transaction, asker, OF_VERSION, version.value().toString());
     }
 
+    static List<VisibleRule> alike(Transaction transaction, ProjectId asker, Question question, RuleId without,
+            int most) {
+        var order = new ArrayList<RuleId>();
+        var found = visible(transaction, asker, (on, ownSince) -> {
+            order.addAll(SearchIndex.alike(transaction, asker, ownSince, question, without, most));
+            var shown = new ArrayList<VersionId>();
+            try (var statement = on.prepareStatement(TO_SHOW)) {
+                for (var rule : order) {
+                    shown.addAll(read(statement, row -> new VersionId(UUID.fromString(row.getString("version"))),
+                            asker.value(), ownSince, rule.value().toString()));
+                }
+            }
+            var known = transaction.read;
+            var versions = new ArrayList<>(texts(on, AskedBy.PROJECT, shown.stream()
+                    .filter(id -> !known.containsKey(id)).map(id -> id.value().toString()).toList()));
+            shown.stream().filter(known::containsKey).map(known::get).forEach(versions::add);
+            return versions;
+        });
+        return found.stream().sorted(Comparator.comparingInt(rule -> order.indexOf(rule.id()))).toList();
+    }
+
+    static Map<RuleId, Standing> standings(Connection on, ProjectId asker, long ownSince, String rules)
+            throws SQLException {
+        return read(on, STANDING_OF_RULES, row -> Map.entry(new RuleId(UUID.fromString(row.getString("rule"))),
+                row.getBoolean("is_given") ? Standing.IN_FORCE : Standing.ofProposal(
+                        State.valueOf(row.getString("newest")), row.getBoolean("knows_of_a_yes"))),
+                asker.value(), ownSince, rules).stream().collect(Collectors.toMap(Map.Entry::getKey,
+                        Map.Entry::getValue));
+    }
+
     private static Optional<VisibleRule> one(Transaction transaction, ProjectId asker, String sql, String about) {
         return visible(transaction, asker, (on, ownSince) ->
-                texts(on, versions(on, sql, asker.value(), ownSince, about)))
+                texts(on, AskedBy.PROJECT, versions(on, sql, asker.value(), ownSince, about)))
                 .stream().findFirst();
     }
 
@@ -175,7 +241,9 @@ final class Proposals {
     private static List<VisibleRule> visible(Transaction transaction, ProjectId asker, Choice choice) {
         return transaction.run(on -> {
             var ownSince = SqliteStore.readOwnSince(on, asker);
-            var rules = SqliteStore.byRule(choice.of(on, ownSince).reversed());
+            var versions = choice.of(on, ownSince);
+            versions.forEach(stored -> transaction.read.put(stored.version().id(), stored));
+            var rules = SqliteStore.byRule(versions.reversed());
             if (rules.isEmpty()) {
                 return List.of();
             }
@@ -203,7 +271,7 @@ final class Proposals {
     // For the owner
 
     static List<Rule> approved(Transaction transaction) {
-        return transaction.run(on -> SqliteStore.rules(copies(on, APPROVED, "")));
+        return transaction.run(on -> SqliteStore.rules(copies(on, AskedBy.OWNER, APPROVED, "")));
     }
 
     static Optional<Rule> rule(Transaction transaction, RuleId rule) {
@@ -230,13 +298,14 @@ final class Proposals {
         for (var from = 0; from < all.size(); from += PART) {
             var part = all.subList(from, Math.min(all.size(), from + PART));
             // Outside of run: what the caller throws is no failure of the database.
-            transaction.run(on -> SqliteStore.rules(copies(on, WAITING, PARTS_OF_TEXTS, json(part.stream()))))
+            transaction.run(on -> SqliteStore.rules(copies(on, AskedBy.OWNER, WAITING, PARTS_OF_TEXTS,
+                    json(part.stream()))))
                     .forEach(each);
         }
     }
 
     private static List<Rule> rules(Connection on, List<String> versions) throws SQLException {
-        return SqliteStore.rules(texts(on, versions));
+        return SqliteStore.rules(texts(on, AskedBy.OWNER, versions));
     }
 
     // For both
@@ -249,25 +318,27 @@ final class Proposals {
      * What the rows of one of the tables {@code approved_version} and {@code waiting_version} say, from it alone: in
      * version and its three tables the texts of others stand between them. {@code which} calls the table copy.
      */
-    private static List<StoredVersion> copies(Connection on, String table, String which, Object... values)
-            throws SQLException {
+    private static List<StoredVersion> copies(Connection on, AskedBy askedBy, String table, String which,
+            Object... values) throws SQLException {
         var copy = table + " AS copy";
-        return SqliteStore.readVersions(on, AS_VERSION.formatted(copy, which), "",
+        return SqliteStore.readVersions(on, askedBy, AS_VERSION.formatted(copy, which), "", new SqliteStore.PartsOf(
                 "SELECT version, value FROM " + copy + ", json_each(kinds)" + which,
                 "SELECT version, value FROM " + copy + ", json_each(paths)" + which,
                 """
                 SELECT version, link.value ->> 0 AS kind, link.value ->> 1 AS target_rule,
                     link.value ->> 2 AS target_version, link.value ->> 3 AS text
-                FROM\s""" + copy + ", json_each(links) AS link" + which + " ORDER BY version, link.key", values);
+                FROM\s""" + copy + ", json_each(links) AS link" + which + " ORDER BY version, link.key",
+                SEARCH_WORDS.formatted(copy + " CROSS JOIN version_search_word USING (version)" + which)), values);
     }
 
-    private static List<StoredVersion> texts(Connection on, List<String> versions) throws SQLException {
+    private static List<StoredVersion> texts(Connection on, AskedBy askedBy, List<String> versions)
+            throws SQLException {
         return versions.isEmpty() ? List.of()
-                : SqliteStore.readVersions(on, TEXTS, PARTS_OF_TEXTS, json(versions.stream()));
+                : SqliteStore.readVersions(on, askedBy, TEXTS, PARTS_OF_TEXTS, json(versions.stream()));
     }
 
     /** Identifiers have no character that JSON would write in another way. */
-    private static String json(Stream<String> identifiers) {
+    static String json(Stream<String> identifiers) {
         return identifiers.collect(Collectors.joining("\",\"", "[\"", "\"]"));
     }
 }
