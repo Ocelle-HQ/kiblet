@@ -454,9 +454,14 @@ An adapter that forgets `madeFrom` builds, and the shared tests fail. `ItemId.of
 For the overview of the owner, the port has two more methods. An adapter without them does not build. An old build of it starts, and only the overview fails. Add them:
 
 - `OwnerView.newest`: the last entry of a record in one source
-- `OwnerView.map`: a `MapView`, which answers ten questions about groups, rules, items and clashes, with identifiers and numbers only. It gets the sources in the settings with each call, so do not store what depends on them.
+- `OwnerView.map`: a `MapView`, which answers eleven questions about groups, rules, items, clashes and what hangs on an item, with identifiers and numbers only. It gets the sources in the settings with each call, so do not store what depends on them.
 
 You need not count yourself. `Tally` in the package `dev.ocelle.kiblet.core.map` does it, and knows which link counts and what a clash is. For each question, give it the versions of each rule without their texts, the contradictions of the current ones, how many items each project holds, and the items that versions name. It wants a number for each rule and each item that grows in the order of storing. [`MapSide`](../examples/memory-store/src/main/java/com/example/memorystore/MapSide.java) in the example shows it. A count of your own is fine too, as long as it keeps what the comments say.
+
+`MapView.hanging` came later than the others: every current rule that hangs on an item, with its steps, the rule that it hangs on and how the two are joined. An adapter without it does not build. An old build of it starts, and only this question fails. With `Tally`, add two things:
+
+- Call `Tally.replacesPart` for each link `Link.Replaces` of a current version that names a part. The link names a version, and `Tally` wants the rule of that version, also if it is an old version. Leave out a link without a part: it replaces a version as a whole and connects nothing.
+- Answer with `Tally.hanging`. The contradictions of the current versions must be there too, also when it is asked without clashes: the numbers of each rule still count them.
 
 The comments of all these methods say what they must do. In the example, [`ProjectSide`](../examples/memory-store/src/main/java/com/example/memorystore/ProjectSide.java) and [`OwnerSide`](../examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java) show one way for the rules, and [`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) for the exceptions. Then run [the shared tests](#the-shared-tests), with `ExceptionsContract` among them.
 

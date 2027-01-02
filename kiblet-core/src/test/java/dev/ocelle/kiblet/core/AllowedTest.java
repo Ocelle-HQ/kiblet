@@ -114,6 +114,8 @@ class AllowedTest {
                 desk -> desk.mapItemsWithoutRule(Optional.empty(), Optional.empty(), Optional.empty(), 1));
         known.put("mapItem(ItemId)", desk -> desk.mapItem(record));
         known.put("mapRulesFrom(ItemId,Optional,int)", desk -> desk.mapRulesFrom(record, Optional.empty(), 1));
+        known.put("mapHanging(ItemId,boolean,Optional,int)",
+                desk -> desk.mapHanging(record, true, Optional.empty(), 1));
     }
 
     private static Set<String> methods() {

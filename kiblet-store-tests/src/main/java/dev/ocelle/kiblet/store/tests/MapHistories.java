@@ -111,13 +111,20 @@ public abstract class MapHistories {
             seen.addAll(run(seed));
         }
 
-        var expected = Stream.of(State.values(), MapView.SaidBy.values(), Seen.values()).flatMap(Stream::of)
-                .collect(Collectors.toSet());
+        var expected = Stream.of(State.values(), MapView.SaidBy.values(), MapView.JoinedBy.values(), Seen.values())
+                .flatMap(Stream::of).collect(Collectors.toSet());
         expected.removeAll(seen);
         assertEquals(Set.of(), expected, "never happened");
     }
 
-    private enum Seen { CONNECTED_BY_ITEMS, CONNECTED_BY_CLASHES, NOT_IN_SETTINGS, WITHOUT_RULE, ANSWERED }
+    private enum Seen {
+        CONNECTED_BY_ITEMS, CONNECTED_BY_CLASHES, NOT_IN_SETTINGS, WITHOUT_RULE, ANSWERED,
+        /** Three steps or more from an item. */
+        FAR,
+        WHOLE_REPLACEMENT_WAITS, REPLACED_AS_A_WHOLE,
+        /** A rule ended and got a new version, while another one replaces a part of it. */
+        PART_OF_A_RULE_THAT_CAME_BACK
+    }
 
     /** Issue 32, criterion 5: the sums that the numbers promise, on each form of the made-up data. */
     @Test
@@ -257,7 +264,9 @@ public abstract class MapHistories {
         private void propose(RuleId rule) {
             var others = List.copyOf(rules.keySet());
             var links = IntStream.range(0, random.nextInt(3)).mapToObj(_ -> one(others)).flatMap(Optional::stream)
-                    .filter(other -> !other.equals(rule)).distinct().<Link>map(Link.Contradicts::new).toList();
+                    .filter(other -> !other.equals(rule)).distinct().<Link>map(Link.Contradicts::new)
+                    .collect(Collectors.toCollection(ArrayList::new));
+            links.addAll(replacements(rule));
             var items = IntStream.range(0, random.nextInt(3)).mapToObj(_ -> one(entries)).flatMap(Optional::stream)
                     .map(entry -> Samples.record(entry.source(), entry.entry().number())).toList();
             var versions = rules.computeIfAbsent(rule, _ -> new ArrayList<>());
@@ -265,18 +274,58 @@ public abstract class MapHistories {
                     one(KINDS).orElseThrow(), Set.of(), links);
             var proposed = new Act.Proposed(rule, version(states.size() + 1), versions.size() + 1, content,
                     of(rule, State.WAITING).stream().findFirst(), List.of(), items);
+            if (!versions.isEmpty() && versions.stream().noneMatch(this::isCurrent) && isReplacedInPart(versions)) {
+                seen.add(Seen.PART_OF_A_RULE_THAT_CAME_BACK);
+            }
             act(proposed);
             versions.add(proposed);
         }
 
-        /** In the place of the version in force of its rule, and sometimes of another rule as a whole. */
+        /** Of other rules: sometimes a part of any version, and sometimes one that is in force as a whole. */
+        private List<Link> replacements(RuleId rule) {
+            var any = rules.values().stream().flatMap(List::stream)
+                    .sorted((one, other) -> one.version().value().compareTo(other.version().value())).toList();
+            var ofPart = one(any).filter(_ -> random.nextInt(2) == 0)
+                    .map(other -> Map.entry(other, Optional.of("a sentence")));
+            var asWhole = one(in(State.IN_FORCE)).filter(_ -> random.nextInt(3) == 0)
+                    .map(other -> Map.entry(other, Optional.<String>empty()));
+            return Stream.of(ofPart, asWhole).flatMap(Optional::stream)
+                    .filter(named -> !named.getKey().rule().equals(rule))
+                    .<Link>map(named -> new Link.Replaces(named.getKey().version(), named.getValue())).toList();
+        }
+
+        private boolean isCurrent(Act.Proposed version) {
+            return Set.of(State.IN_FORCE, State.WAITING).contains(states.get(version.version()));
+        }
+
+        private boolean isReplacedInPart(List<Act.Proposed> versions) {
+            return rules.values().stream().flatMap(List::stream).filter(this::isCurrent)
+                    .flatMap(version -> replaced(version, true))
+                    .anyMatch(named -> versions.stream().anyMatch(version -> version.version().equals(named)));
+        }
+
+        private static Stream<VersionId> replaced(Act.Proposed version, boolean inPart) {
+            return version.content().links().stream().filter(Link.Replaces.class::isInstance)
+                    .map(Link.Replaces.class::cast).filter(link -> link.part().isPresent() == inPart)
+                    .map(Link.Replaces::version);
+        }
+
+        /**
+         * In the place of the version in force of its rule, and of what it replaces as a whole. If that is not in
+         * force any more, the core refuses the yes.
+         */
         private void approve(Act.Proposed waiting) {
+            var asWhole = in(State.IN_FORCE).stream().filter(other -> replaced(waiting, false)
+                    .anyMatch(other.version()::equals)).toList();
+            if (asWhole.size() < replaced(waiting, false).count()) {
+                return;
+            }
             var replaced = new HashSet<>(of(waiting.rule(), State.IN_FORCE));
             var outdated = new HashSet<VersionId>();
-            one(in(State.IN_FORCE)).filter(_ -> random.nextInt(4) == 0).ifPresent(other -> {
+            asWhole.forEach(other -> {
+                seen.add(Seen.REPLACED_AS_A_WHOLE);
                 replaced.add(other.version());
                 outdated.addAll(of(other.rule(), State.WAITING));
-                outdated.remove(waiting.version());
             });
             act(new Act.Approved(waiting.version(), replaced, outdated));
         }
@@ -329,6 +378,9 @@ public abstract class MapHistories {
 
         private void compare(List<SourceKey> configured) {
             var plain = new PlainCount(acts, entries, configured);
+            if (in(State.WAITING).stream().anyMatch(waiting -> replaced(waiting, false).findAny().isPresent())) {
+                seen.add(Seen.WHOLE_REPLACEMENT_WAITS);
+            }
             store.ask(OWNER, view -> {
                 var map = view.map(configured);
                 assertEquals(plain.position(), map.position());
@@ -396,6 +448,18 @@ public abstract class MapHistories {
                     .forEach(clash -> seen.add(clash.saidBy()));
         }
 
+        private void compareHanging(PlainCount plain, MapView map, ItemId item, boolean withClashes) {
+            compareList("what hangs on an item, clashes " + withClashes,
+                    (after, most) -> plain.hanging(item, withClashes, after, most),
+                    (after, most) -> map.hanging(item, withClashes, after, most),
+                    (MapView.Hanging hanging) -> hanging.rule().rule()).forEach(hanging -> {
+                        seen.add(hanging.by());
+                        if (hanging.steps() > 2) {
+                            seen.add(Seen.FAR);
+                        }
+                    });
+        }
+
         private void compareItems(PlainCount plain, MapView map) {
             var items = Stream.concat(entries.stream().map(entry -> Samples.record(entry.source(),
                     entry.entry().number())).map(Item::id), Stream.of(new ItemId(new UUID(5, 5)))).distinct().toList();
@@ -404,6 +468,8 @@ public abstract class MapHistories {
                 map.item(item).filter(row -> !row.inSettings()).ifPresent(_ -> seen.add(Seen.NOT_IN_SETTINGS));
                 compareList("rules of an item", (after, most) -> plain.rulesOf(item, after, most),
                         (after, most) -> map.rulesOf(item, after, most), MapView.RuleCounts::rule);
+                compareHanging(plain, map, item, true);
+                compareHanging(plain, map, item, false);
             }
             for (var reach : Stream.concat(Stream.of(Optional.<Reach>empty()), REACHES.stream().map(Optional::of))
                     .toList()) {

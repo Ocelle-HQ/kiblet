@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -49,7 +50,11 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
              ORDER BY p.rule, p.number DESC""";
     static final String KINDS = "SELECT value FROM version_kind WHERE version = ?";
     static final String CONTRADICTED =
-            "SELECT target_rule FROM version_link WHERE version = ? AND target_rule IS NOT NULL";
+            "SELECT target_rule AS rule FROM version_link WHERE version = ? AND target_rule IS NOT NULL";
+    /** A link that replaces a version as a whole has no text. */
+    static final String REPLACED_IN_PART = """
+            SELECT p.rule AS rule FROM version_link AS l CROSS JOIN proposal AS p ON p.version = l.target_version
+             WHERE l.version = ? AND l.text IS NOT NULL""";
     static final String LINKED = "SELECT seq, place FROM item WHERE seq IN (SELECT item FROM version_item)";
     static final String IN_PLACES = "SELECT place, count(*) AS items FROM item GROUP BY place";
 
@@ -215,19 +220,40 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
         });
     }
 
+    @Override
+    public List<Hanging> hanging(ItemId item, boolean withClashes, Optional<RuleId> after, int most) {
+        return transaction.run(on -> {
+            var row = find(on, item);
+            var number = after.isEmpty() ? Optional.<Long>empty() : numberOf(on, after.get());
+            if (row.isEmpty() || isUnknown(after, number)) {
+                return List.of();
+            }
+            var current = new HashMap<String, RuleId>();
+            var tally = rules(on, current);
+            eachLink(on, CONTRADICTED, current, tally::contradicts);
+            eachLink(on, REPLACED_IN_PART, current, tally::replacesPart);
+            return tally.hanging(row.get().seq(), withClashes, number, most);
+        });
+    }
+
     // What the tally is given
 
     private static Tally rulesAndClashes(Connection on) throws SQLException {
         var current = new HashMap<String, RuleId>();
         var tally = rules(on, current);
-        try (var contradicted = on.prepareStatement(CONTRADICTED)) {
+        eachLink(on, CONTRADICTED, current, tally::contradicts);
+        return tally;
+    }
+
+    /** {@code link} gets the rule of each current version and, one after the other, those that it names. */
+    private static void eachLink(Connection on, String named, Map<String, RuleId> current,
+            BiConsumer<RuleId, RuleId> link) throws SQLException {
+        try (var statement = on.prepareStatement(named)) {
             for (var version : current.entrySet()) {
-                for (var other : read(contradicted, row -> rule(row, "target_rule"), version.getKey())) {
-                    tally.contradicts(version.getValue(), other);
-                }
+                read(statement, SqliteMap::rule, version.getKey())
+                        .forEach(other -> link.accept(version.getValue(), other));
             }
         }
-        return tally;
     }
 
     /** {@code current} gets each current version with its rule. */
@@ -240,12 +266,12 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
                 var state = State.valueOf(row.getString("state"));
                 var id = row.getString("id");
                 if (Tally.isCurrent(state)) {
-                    current.put(id, rule(row, "rule"));
+                    current.put(id, rule(row));
                 }
                 versions.add(new Tally.Line(state, reach(row.getString("reach")),
                         Tally.isCurrent(state) ? kinds(kinds, id, known) : Set.of(), items(row)));
                 if (row.getInt("number") == 1) {
-                    tally.rule(rule(row, "rule"), row.getLong("seq"), versions);
+                    tally.rule(rule(row), row.getLong("seq"), versions);
                     versions.clear();
                 }
                 return null;
@@ -254,8 +280,8 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
         return tally;
     }
 
-    private static RuleId rule(ResultSet row, String column) throws SQLException {
-        return new RuleId(UUID.fromString(row.getString(column)));
+    private static RuleId rule(ResultSet row) throws SQLException {
+        return new RuleId(UUID.fromString(row.getString("rule")));
     }
 
     private static Set<WorkKind> kinds(PreparedStatement kinds, String version, Map<String, WorkKind> known)

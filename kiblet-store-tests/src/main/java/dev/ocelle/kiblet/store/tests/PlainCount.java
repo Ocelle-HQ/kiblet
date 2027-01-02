@@ -47,6 +47,8 @@ public final class PlainCount implements MapView {
     private final Set<RuleId> rules = new LinkedHashSet<>();
     /** Two rules in each, whoever of them says it. */
     private final Set<Set<RuleId>> clashes = new HashSet<>();
+    /** The current rules of which a current version of each rule replaces a part. */
+    private final Map<RuleId, Set<RuleId>> partsOf = new HashMap<>();
 
     private final int changes;
     private final List<Past> entries;
@@ -68,6 +70,8 @@ public final class PlainCount implements MapView {
         for (var one : currentVersions()) {
             said(one).filter(other -> !other.equals(one.rule()) && isCurrent(other))
                     .forEach(other -> clashes.add(Set.of(one.rule(), other)));
+            partsOf.computeIfAbsent(one.rule(), _ -> new HashSet<>())
+                    .addAll(replacedInPart(one).filter(this::isCurrent).toList());
         }
         items.forEach(item -> comeFrom.put(item, versions.stream()
                 .filter(version -> version.madeFrom().stream().anyMatch(from -> from.id().equals(item)))
@@ -111,6 +115,12 @@ public final class PlainCount implements MapView {
     private static Stream<RuleId> said(Act.Proposed version) {
         return version.content().links().stream().filter(Link.Contradicts.class::isInstance)
                 .map(link -> ((Link.Contradicts) link).rule());
+    }
+
+    private Stream<RuleId> replacedInPart(Act.Proposed version) {
+        return version.content().links().stream().filter(Link.Replaces.class::isInstance).map(Link.Replaces.class::cast)
+                .filter(link -> link.part().isPresent()).flatMap(link -> versions.stream()
+                        .filter(named -> named.version().equals(link.version())).map(Act.Proposed::rule));
     }
 
     private boolean linkCounts(Act.Proposed version) {
@@ -347,5 +357,34 @@ public final class PlainCount implements MapView {
     public List<RuleCounts> rulesOf(ItemId item, Optional<RuleId> after, int most) {
         return part(newestFirst(rules), after, most, rule -> rule(rule)
                 .filter(_ -> comeFrom.getOrDefault(item, Set.of()).contains(rule)));
+    }
+
+    /** One step after the other, each time through all rules that have none yet. */
+    @Override
+    public List<Hanging> hanging(ItemId item, boolean withClashes, Optional<RuleId> after, int most) {
+        var steps = new HashMap<RuleId, Integer>();
+        comeFrom.getOrDefault(item, Set.of()).forEach(rule -> steps.put(rule, 1));
+        for (var last = 1; last < rules.size(); last++) {
+            var nearer = last;
+            rules.stream().filter(rule -> !steps.containsKey(rule))
+                    .filter(rule -> nearest(rule, nearer, steps, withClashes).isPresent()).toList()
+                    .forEach(rule -> steps.put(rule, nearer + 1));
+        }
+        return part(newestFirst(rules), after, most, rule -> rule(rule).filter(_ -> steps.containsKey(rule))
+                .map(counts -> {
+                    var from = nearest(rule, steps.get(rule) - 1, steps, withClashes);
+                    return new Hanging(counts, steps.get(rule), from, from.map(near -> isPart(rule, near)
+                            ? JoinedBy.REPLACES_PART : JoinedBy.CLASH).orElse(JoinedBy.COMES_FROM));
+                }));
+    }
+
+    /** The newest rule with these steps that this one is joined to. */
+    private Optional<RuleId> nearest(RuleId rule, int nearer, Map<RuleId, Integer> steps, boolean withClashes) {
+        return newestFirst(rules).stream().filter(near -> steps.getOrDefault(near, 0) == nearer && nearer > 0)
+                .filter(near -> isPart(rule, near) || withClashes && clashes.contains(Set.of(rule, near))).findFirst();
+    }
+
+    private boolean isPart(RuleId rule, RuleId other) {
+        return partsOf.getOrDefault(rule, Set.of()).contains(other);
     }
 }

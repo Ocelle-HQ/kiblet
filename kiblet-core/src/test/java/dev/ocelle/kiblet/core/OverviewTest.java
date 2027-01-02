@@ -9,6 +9,7 @@ import static dev.ocelle.kiblet.core.DeskFixture.IN_BANANA;
 import static dev.ocelle.kiblet.core.DeskFixture.NO_RULE;
 import static dev.ocelle.kiblet.core.DeskFixture.against;
 import static dev.ocelle.kiblet.core.DeskFixture.content;
+import static dev.ocelle.kiblet.core.DeskFixture.part;
 import static dev.ocelle.kiblet.core.DeskFixture.whole;
 import static dev.ocelle.kiblet.core.DeskFixture.withKinds;
 import static dev.ocelle.kiblet.core.SourceFixture.TEAM;
@@ -20,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.ocelle.kiblet.core.OverviewItem.OfRecord;
 import dev.ocelle.kiblet.core.OverviewRule.Beginning;
 import dev.ocelle.kiblet.core.OverviewRule.Clash;
+import dev.ocelle.kiblet.core.OverviewRule.Hanging;
 import dev.ocelle.kiblet.core.OverviewRule.ShortVersion;
 import dev.ocelle.kiblet.core.map.Choice;
 import dev.ocelle.kiblet.core.map.GroupKey;
@@ -27,6 +29,7 @@ import dev.ocelle.kiblet.core.map.Item;
 import dev.ocelle.kiblet.core.map.ItemId;
 import dev.ocelle.kiblet.core.map.ItemKind;
 import dev.ocelle.kiblet.core.map.MapView.By;
+import dev.ocelle.kiblet.core.map.MapView.JoinedBy;
 import dev.ocelle.kiblet.core.map.MapView.PairKey;
 import dev.ocelle.kiblet.core.map.MapView.SaidBy;
 import dev.ocelle.kiblet.core.map.Numbers;
@@ -141,6 +144,29 @@ class OverviewTest {
         assertEquals(Optional.empty(), source.owner.mapItem(unknown));
         assertEquals(Optional.empty(), source.owner.mapRulesFrom(unknown, Optional.empty(), ALL));
         assertEquals(List.of(), source.owner.mapRulesFrom(id(1), Optional.empty(), ALL).orElseThrow().answer());
+        assertEquals(Optional.empty(), source.owner.mapHanging(unknown, true, Optional.empty(), ALL));
+        assertEquals(List.of(), source.owner.mapHanging(id(1), true, Optional.empty(), ALL).orElseThrow().answer());
+    }
+
+    /** The second part begins after the rule in the middle, which still is the one that the first rule hangs on. */
+    @Test
+    void whatHangsOnAnItemComesWithItsRulesAndInParts() {
+        source.put(1, "Accepted.", "We do.").read();
+        var origin = from("origin", 1);
+        source.owner.yes(origin.version());
+        var exception = source.desks.inForce("exception", IN_APPLE, part(origin.version()));
+        var clashing = source.desks.inForce("clashing", IN_BANANA, against(exception));
+        var last = new Hanging(rule(clashing.rule()), 3, Optional.of(exception.rule()), JoinedBy.CLASH);
+        var middle = new Hanging(rule(exception.rule()), 2, Optional.of(origin.rule()), JoinedBy.REPLACES_PART);
+        var first = new Hanging(rule(origin.rule()), 1, Optional.empty(), JoinedBy.COMES_FROM);
+
+        assertEquals(List.of(last, middle), hanging(true, Optional.empty(), 2));
+        assertEquals(List.of(first), hanging(true, Optional.of(exception.rule()), 2));
+        assertEquals(List.of(middle, first), hanging(false, Optional.empty(), 2));
+    }
+
+    private List<Hanging> hanging(boolean withClashes, Optional<RuleId> after, int most) {
+        return source.owner.mapHanging(id(1), withClashes, after, most).orElseThrow().answer();
     }
 
     /** issue 32, criterion 4. */

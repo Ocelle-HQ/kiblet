@@ -810,11 +810,24 @@ public final class OwnerDesk {
 
     /** The current rules that come from an item, the newest first; empty if there is no such item. */
     public Optional<Overview<List<OverviewRule>>> mapRulesFrom(ItemId item, Optional<RuleId> after, int most) {
-        return overview((view, map) -> {
-            var found = map.rulesOf(item, after, most);
-            // Only then does it have to be asked whether there is such an item: each question reads all versions.
-            return found.isEmpty() && map.item(item).isEmpty() ? Optional.empty() : Optional.of(rules(view, found));
-        });
+        return overview((view, map) -> ofItem(map, item, map.rulesOf(item, after, most), one -> rule(view, one)));
+    }
+
+    /**
+     * The current rules that hang on an item, the newest first, each with its steps and the rule that it hangs on, as
+     * {@link MapView#hanging}; empty if there is no such item.
+     */
+    public Optional<Overview<List<OverviewRule.Hanging>>> mapHanging(ItemId item, boolean withClashes,
+            Optional<RuleId> after, int most) {
+        return overview((view, map) -> ofItem(map, item, map.hanging(item, withClashes, after, most),
+                one -> new OverviewRule.Hanging(rule(view, one.rule()), one.steps(), one.from(), one.by())));
+    }
+
+    /** What was found about an item, or empty if there is no such item. */
+    private static <F, T> Optional<List<T>> ofItem(MapView map, ItemId item, List<F> found, Function<F, T> shown) {
+        // Only then does it have to be asked whether there is such an item: each question reads all versions.
+        return found.isEmpty() && map.item(item).isEmpty() ? Optional.empty()
+                : Optional.of(found.stream().map(shown).toList());
     }
 
     /** The only place that takes this lock, and always before the store, never inside a call to it. */

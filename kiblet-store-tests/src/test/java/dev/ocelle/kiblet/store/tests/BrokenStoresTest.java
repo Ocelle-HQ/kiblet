@@ -1346,6 +1346,58 @@ class BrokenStoresTest {
                         "a part of 4 entries where at most 1 were asked")));
     }
 
+    @Test
+    void noticesAStoreThatCountsAStepTooMany() {
+        assertMapFailures(BrokenStores::countsAStepTooMany, Map.ofEntries(
+                Map.entry("whatHangsOnARecordInACircleComesInPartsThatSayTheSame",
+                        "but was: <[4: 3 CLASH 1, 3: 4 CLASH 4"),
+                Map.entry("withoutClashesARuleComesWithTheLongerWay",
+                        "but was: <[3: 3 CLASH 1"),
+                Map.entry("theNewestOfThoseOneStepNearerIsNamedAndAPartGoesBeforeAClash",
+                        "but was: <[5: 4 REPLACES_PART 3"),
+                Map.entry("onlyWhatACurrentVersionReplacesInPartConnects",
+                        "but was: <[2: 3 REPLACES_PART 1"),
+                Map.entry("rulesHangOnARecordByTheirOriginByAPartAndByAClash",
+                        "but was: <[3: 4 CLASH 2"),
+                Map.entry("theVersionOfWhichAPartIsReplacedCanBeAnOldOneOfItsRule",
+                        "but was: <[2: 3 REPLACES_PART 1")));
+    }
+
+    @Test
+    void noticesAStoreThatFollowsAClashThatIsNotWanted() {
+        assertMapFailures(BrokenStores::followsAClashThatIsNotWanted, Map.ofEntries(
+                Map.entry("withoutClashesARuleComesWithTheLongerWay",
+                        "but was: <[3: 2 CLASH 1"),
+                Map.entry("theNewestOfThoseOneStepNearerIsNamedAndAPartGoesBeforeAClash",
+                        "but was: <4: 3 CLASH 3>"),
+                Map.entry("rulesHangOnARecordByTheirOriginByAPartAndByAClash",
+                        "but was: <[3: 3 CLASH 2")));
+    }
+
+    @Test
+    void noticesAStoreThatConnectsByAReplacementAsAWhole() {
+        assertMapFailures(BrokenStores::connectsByAReplacementAsAWhole, Map.ofEntries(
+                Map.entry("aReplacementAsAWholeConnectsNothing",
+                        "while it waits")));
+    }
+
+    @Test
+    void noticesAStoreThatTurnsAPartialReplacementRound() {
+        assertMapFailures(BrokenStores::turnsAPartialReplacementRound, Map.ofEntries(
+                Map.entry("aRuleDoesNotHangOnTheOneThatReplacesAPartOfIt",
+                        "but was: <[1: 1 COMES_FROM, 2: 2 REPLACES_PART 1]>"),
+                Map.entry("withoutClashesARuleComesWithTheLongerWay",
+                        "2: 3 REPLACES_PART 3"),
+                Map.entry("theNewestOfThoseOneStepNearerIsNamedAndAPartGoesBeforeAClash",
+                        "but was: <[1: 1 COMES_FROM]>"),
+                Map.entry("onlyWhatACurrentVersionReplacesInPartConnects",
+                        "but was: <[1: 1 COMES_FROM]>"),
+                Map.entry("rulesHangOnARecordByTheirOriginByAPartAndByAClash",
+                        "but was: <[1: 1 COMES_FROM]>"),
+                Map.entry("theVersionOfWhichAPartIsReplacedCanBeAnOldOneOfItsRule",
+                        "but was: <[1: 1 COMES_FROM]>")));
+    }
+
     /** For a store that is wrong only in the overview of the owner. */
     private static void assertMapFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
         assertFailures(AgainstABrokenMapStore.class, store, expected);

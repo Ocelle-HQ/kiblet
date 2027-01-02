@@ -18,6 +18,11 @@ import java.util.Optional;
  * that is not outdated, and does not count if there is none. A <em>clash</em> is two different current rules of which a
  * current version of one says that it contradicts the other, whichever of them says it, also if both do.
  *
+ * <p>A current rule <em>hangs on</em> an item if it comes from it, if a current version of it replaces a part of a rule
+ * that hangs on it, or if it clashes with such a rule. The version that the link names can be any of that rule, also an
+ * old one. Only a link that names a part connects, not one that replaces a version as a whole, and none connects a rule
+ * with itself. The <em>steps</em> are the fewest connections from the item to the rule, so 1 if it comes from it.
+ *
  * <p>Shared: each list comes in parts. {@code after} is the key or the identifier of the last entry of the part before,
  * and {@code most}, at least 1, how many entries come at most. What is not in the list any more keeps its place in the
  * order. So nothing comes twice, and nothing that was there all the time is left out. After an identifier that never
@@ -97,6 +102,21 @@ public interface MapView {
         }
     }
 
+    /** What joins a rule to the item, or to the rule that it hangs on. */
+    enum JoinedBy { COMES_FROM, REPLACES_PART, CLASH }
+
+    /**
+     * {@code from}: the rule that it hangs on, one step nearer to the item. Empty for one that comes from the item, and
+     * only then is {@code by} {@link JoinedBy#COMES_FROM}.
+     */
+    record Hanging(RuleCounts rule, int steps, Optional<RuleId> from, JoinedBy by) {
+        public Hanging {
+            Objects.requireNonNull(rule, "rule");
+            Objects.requireNonNull(from, "from");
+            Objects.requireNonNull(by, "by");
+        }
+    }
+
     /**
      * Shared: up to which change all answers of this view are complete, and whether there is none after it. It grows
      * with each stored entry of the history and of a record, and does not move with the configured sources.
@@ -142,4 +162,13 @@ public interface MapView {
 
     /** Shared: the current rules that come from an item, the newest first. */
     List<RuleCounts> rulesOf(ItemId item, Optional<RuleId> after, int most);
+
+    /**
+     * Shared: the current rules that hang on an item, the newest first whatever their steps, each once with its fewest
+     * steps. Without clashes, no clash is followed on the whole way, so a rule can have more steps then, or not hang on
+     * the item. The numbers of a rule still count its clashes.
+     * <p>Shared: of several rules one step nearer, {@code from} is the newest. If that one is joined both ways,
+     * {@code by} is {@link JoinedBy#REPLACES_PART}. None of this depends on {@code after} and {@code most}.
+     */
+    List<Hanging> hanging(ItemId item, boolean withClashes, Optional<RuleId> after, int most);
 }

@@ -61,7 +61,11 @@ public final class MadeUp {
         /** One record led to all rules. */
         ONE_RECORD,
         /** Each rule is for all projects and has 50 kinds that no other has. */
-        DIFFERENT_KINDS
+        DIFFERENT_KINDS,
+        /** The first record led to the first rule, and each other rule replaces a part of the one before. No clashes. */
+        CHAIN,
+        /** The same, but each rule contradicts the one after it, and the last one the first. */
+        CIRCLE
     }
 
     /** What is stored in one change. */
@@ -251,6 +255,7 @@ public final class MadeUp {
         return switch (form) {
             case ONE_RECORD -> List.of(record(0));
             case MANY_KINDS -> List.of(record(random.nextInt(records / 5)));
+            case CHAIN, CIRCLE -> rule == 0 ? List.of(record(0)) : List.of();
             default -> random.nextBoolean() ? List.of(record(random.nextInt(records / 5))) : List.of();
         };
     }
@@ -262,14 +267,30 @@ public final class MadeUp {
     private Content content(int rule, int number) {
         var random = random(rule, number);
         var project = form == Form.DIFFERENT_KINDS ? Optional.<ProjectId>empty() : projects.get(rule % projects.size());
-        var contradictions = form == Form.MANY_CLASHES ? Math.min(CONTRADICTIONS, rules) : random.nextInt(2);
-        // Every rule exists after the first versions. One can contradict itself here. That is no clash.
         var links = Stream.concat(Stream.<Link>of(new Link.ComesFrom("Choice " + rule)),
-                random.ints(0, rules).distinct().limit(number == 1 ? 0 : contradictions)
-                        .mapToObj(other -> new Link.Contradicts(new RuleId(id("rule", other, 0))))).toList();
+                toOthers(rule, number, random)).toList();
         return new Content(text("Rule " + rule + " as of version " + number, 9_000, 400), "Because.", Priority.P0,
                 project.<Reach>map(Reach.OneProject::new).orElseGet(Reach.AllProjects::new), kinds(rule, random),
                 Set.of(), links);
+    }
+
+    /** The additional rules are not in the chain or the circle. Every rule exists after the first versions. */
+    private Stream<Link> toOthers(int rule, int number, SplittableRandom random) {
+        return switch (form) {
+            case CHAIN -> Stream.of(rule - 1).filter(_ -> rule > 0 && rule < rules).map(before -> new Link.Replaces(
+                    new VersionId(id("version", before, 1)), Optional.of("The first sentence.")));
+            case CIRCLE -> Stream.of((rule + 1) % rules).filter(_ -> number > 1 && rule < rules)
+                    .map(this::contradicts);
+            default -> {
+                var most = form == Form.MANY_CLASHES ? Math.min(CONTRADICTIONS, rules) : random.nextInt(2);
+                // One can contradict itself here. That is no clash.
+                yield random.ints(0, rules).distinct().limit(number == 1 ? 0 : most).mapToObj(this::contradicts);
+            }
+        };
+    }
+
+    private Link contradicts(int rule) {
+        return new Link.Contradicts(new RuleId(id("rule", rule, 0)));
     }
 
     private Set<WorkKind> kinds(int rule, SplittableRandom random) {

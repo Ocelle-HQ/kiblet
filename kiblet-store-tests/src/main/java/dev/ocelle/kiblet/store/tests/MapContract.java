@@ -24,6 +24,7 @@ import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.map.Choice;
@@ -133,6 +134,18 @@ public abstract class MapContract {
                 kinds, Set.of(), links), Optional.empty(), List.of(), List.of(madeFrom));
     }
 
+    /** The first version of a rule for apple that replaces a part of this version. */
+    private static Act.Proposed partOf(VersionId replaced, int rule, Integer... others) {
+        return replacing(replaced, Optional.of("a sentence"), rule, others);
+    }
+
+    private static Act.Proposed replacing(VersionId replaced, Optional<String> part, int rule, Integer... others) {
+        var next = proposed(rule, 1, IN_APPLE, kinds(), List.of(others));
+        var links = Stream.concat(next.content().links().stream(), Stream.of(new Link.Replaces(replaced, part))).toList();
+        return new Act.Proposed(next.rule(), next.version(), 1, Samples.content("text", IN_APPLE,
+                links.toArray(Link[]::new)), Optional.empty());
+    }
+
     /** With the version before it, which waits. */
     private static Act.Proposed insteadOfTheWaiting(Act.Proposed next) {
         return new Act.Proposed(next.rule(), next.version(), next.number(), next.content(),
@@ -235,6 +248,21 @@ public abstract class MapContract {
 
     private MapView.ItemRow item(SourceKey source, int number) {
         return ask(map -> map.item(record(source, number).id())).orElseThrow();
+    }
+
+    /** "4: 3 CLASH 2" for rule 4, which has three steps and hangs on rule 2 by a clash. */
+    private List<String> hanging(int record, boolean withClashes) {
+        return hanging(record, withClashes, Optional.empty());
+    }
+
+    private List<String> hanging(int record, boolean withClashes, Optional<RuleId> after) {
+        return ask(map -> map.hanging(record(OF_APPLE, record).id(), withClashes, after, ALL)).stream()
+                .map(MapContract::says).toList();
+    }
+
+    private static String says(MapView.Hanging hanging) {
+        return hanging.rule().rule().value().getLeastSignificantBits() + ": " + hanging.steps() + " " + hanging.by()
+                + hanging.from().map(from -> " " + from.value().getLeastSignificantBits()).orElse("");
     }
 
     // The levels
@@ -557,6 +585,118 @@ public abstract class MapContract {
         assertEquals("1: 0 0", oneRule(1));
     }
 
+    // What hangs on an item
+
+    @Test
+    void rulesHangOnARecordByTheirOriginByAPartAndByAClash() {
+        read(OF_APPLE, 1, 2);
+        act(proposed(1, 1, IN_APPLE, kinds(), record(OF_APPLE, 1)), yes(1, 1), partOf(id(1, 1), 2),
+                proposed(3, 1, IN_BANANA, kinds(), List.of(2)), proposed(4, 1, IN_APPLE, kinds()));
+
+        assertEquals(List.of("3: 3 CLASH 2", "2: 2 REPLACES_PART 1", "1: 1 COMES_FROM"), hanging(1, true));
+        assertEquals(List.of("2: 2 REPLACES_PART 1", "1: 1 COMES_FROM"), hanging(1, false));
+        assertEquals(List.of(), hanging(2, true));
+        assertEquals(List.of("3: 0 1", "2: 0 1", "1: 1 0"), numbersOfHanging(true));
+        assertEquals(List.of("2: 0 1", "1: 1 0"), numbersOfHanging(false), "the clash still counts");
+    }
+
+    private List<String> numbersOfHanging(boolean withClashes) {
+        return ask(map -> map.hanging(record(OF_APPLE, 1).id(), withClashes, Optional.empty(), ALL)).stream()
+                .map(hanging -> says(hanging.rule())).toList();
+    }
+
+    /** From the record to rule 1, and not on to rule 2, of which rule 1 replaces a part. */
+    @Test
+    void aRuleDoesNotHangOnTheOneThatReplacesAPartOfIt() {
+        read(OF_APPLE, 1);
+        act(proposed(2, 1, IN_APPLE, kinds()), yes(2, 1), partOf(id(2, 1), 1), yes(1, 1),
+                proposed(1, 2, IN_APPLE, kinds(), record(OF_APPLE, 1)));
+
+        assertEquals(List.of("1: 1 COMES_FROM"), hanging(1, true));
+    }
+
+    @Test
+    void theVersionOfWhichAPartIsReplacedCanBeAnOldOneOfItsRule() {
+        read(OF_APPLE, 1);
+        act(proposed(1, 1, IN_APPLE, kinds(), record(OF_APPLE, 1)), yes(1, 1), partOf(id(1, 1), 2), yes(2, 1),
+                proposed(1, 2, IN_APPLE, kinds(), record(OF_APPLE, 1)), yes(1, 2, id(1, 1)));
+        assertEquals(List.of("2: 2 REPLACES_PART 1", "1: 1 COMES_FROM"), hanging(1, true));
+
+        act(withdrawn(1, 2));
+        assertEquals(List.of(), hanging(1, true), "the rule between them has ended");
+
+        act(proposed(1, 3, IN_APPLE, kinds(), record(OF_APPLE, 1)));
+        assertEquals(List.of("2: 2 REPLACES_PART 1", "1: 1 COMES_FROM"), hanging(1, true), "it came back");
+
+        act(withdrawn(2, 1));
+        assertEquals(List.of("1: 1 COMES_FROM"), hanging(1, true), "only current rules hang on a record");
+    }
+
+    @Test
+    void onlyWhatACurrentVersionReplacesInPartConnects() {
+        read(OF_APPLE, 1);
+        act(proposed(1, 1, IN_APPLE, kinds(), record(OF_APPLE, 1)), yes(1, 1), partOf(id(1, 1), 2), yes(2, 1),
+                proposed(2, 2, IN_APPLE, kinds()));
+        assertEquals(List.of("2: 2 REPLACES_PART 1", "1: 1 COMES_FROM"), hanging(1, true));
+
+        act(yes(2, 2, id(2, 1)));
+        assertEquals(List.of("1: 1 COMES_FROM"), hanging(1, true));
+    }
+
+    @Test
+    void aReplacementAsAWholeConnectsNothing() {
+        read(OF_APPLE, 1);
+        act(proposed(1, 1, IN_APPLE, kinds(), record(OF_APPLE, 1)), yes(1, 1),
+                replacing(id(1, 1), Optional.empty(), 2));
+        assertEquals(List.of("1: 1 COMES_FROM"), hanging(1, true), "while it waits");
+
+        act(yes(2, 1, id(1, 1)), proposed(1, 2, IN_APPLE, kinds(), record(OF_APPLE, 1)));
+        assertEquals(List.of("1: 1 COMES_FROM"), hanging(1, true), "when the old rule is current again");
+    }
+
+    /** Rule 3 clashes with 1 and replaces a part of 2, which replaces one of 1. */
+    @Test
+    void withoutClashesARuleComesWithTheLongerWay() {
+        read(OF_APPLE, 1);
+        act(proposed(1, 1, IN_APPLE, kinds(), record(OF_APPLE, 1)), partOf(id(1, 1), 2), partOf(id(2, 1), 3, 1));
+
+        assertEquals(List.of("3: 2 CLASH 1", "2: 2 REPLACES_PART 1", "1: 1 COMES_FROM"), hanging(1, true));
+        assertEquals(List.of("3: 3 REPLACES_PART 2", "2: 2 REPLACES_PART 1", "1: 1 COMES_FROM"), hanging(1, false));
+    }
+
+    /** Rule 4 is as near to 2 as to 3, and rule 5 is joined to 3 in both ways. */
+    @Test
+    void theNewestOfThoseOneStepNearerIsNamedAndAPartGoesBeforeAClash() {
+        read(OF_APPLE, 1);
+        act(proposed(1, 1, IN_APPLE, kinds(), record(OF_APPLE, 1)), partOf(id(1, 1), 2), partOf(id(1, 1), 3),
+                partOf(id(2, 1), 4, 3), partOf(id(3, 1), 5, 3));
+
+        assertEquals(List.of("5: 3 REPLACES_PART 3", "4: 3 CLASH 3", "3: 2 REPLACES_PART 1", "2: 2 REPLACES_PART 1",
+                "1: 1 COMES_FROM"), hanging(1, true));
+        assertEquals("4: 3 REPLACES_PART 2", hanging(1, false).get(1));
+    }
+
+    /** Rules 1 to 4, each against the one before, and 1 against 4. The order is that of the rules, not of the steps. */
+    @Test
+    void whatHangsOnARecordInACircleComesInPartsThatSayTheSame() {
+        read(OF_APPLE, 1);
+        act(proposed(1, 1, IN_APPLE, kinds(), record(OF_APPLE, 1)), proposed(2, 1, IN_APPLE, kinds(), List.of(1)),
+                proposed(3, 1, IN_APPLE, kinds(), List.of(2)), proposed(4, 1, IN_APPLE, kinds(), List.of(3)),
+                insteadOfTheWaiting(proposed(1, 2, IN_APPLE, kinds(), List.of(4))));
+        var whole = List.of("4: 2 CLASH 1", "3: 3 CLASH 4", "2: 2 CLASH 1", "1: 1 COMES_FROM");
+
+        assertEquals(whole, hanging(1, true));
+        for (var most = 1; most <= 4; most++) {
+            var size = most;
+            assertEquals(whole, ask(map -> MapHistories.inParts(size, (after, count) -> map.hanging(
+                    record(OF_APPLE, 1).id(), true, after, count), (MapView.Hanging hanging) -> hanging.rule().rule()))
+                    .stream().map(MapContract::says).toList(), "in parts of " + most);
+        }
+        act(no(3, 1));
+        assertEquals(List.of("2: 2 CLASH 1", "1: 1 COMES_FROM"), hanging(1, true, Optional.of(rule(3))),
+                "after one that left the list");
+    }
+
     // One rule in two groups
 
     @Test
@@ -742,6 +882,8 @@ public abstract class MapContract {
         assertEquals(List.of(), ask(map -> map.itemsOf(noRule, Optional.empty(), ALL)));
         assertEquals(List.of(), ask(map -> map.clashesOf(noRule, Optional.empty(), ALL)));
         assertEquals(List.of(), ask(map -> map.rulesOf(noItem, Optional.empty(), ALL)));
+        assertEquals(List.of(), ask(map -> map.hanging(noItem, true, Optional.empty(), ALL)));
+        assertEquals(List.of(), hanging(1, true, Optional.of(noRule)));
         assertEquals(List.of(), ask(map -> map.rules(Choice.EVERYTHING, Optional.of(noRule), ALL)));
         assertEquals(List.of(), ask(map -> map.itemsOf(rule(1), Optional.of(noItem), ALL)));
         assertEquals(List.of(), ask(map -> map.clashesOf(rule(1), Optional.of(noRule), ALL)));

@@ -6,6 +6,7 @@ import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.Version;
+import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.map.Choice;
 import dev.ocelle.kiblet.core.map.GroupKey;
 import dev.ocelle.kiblet.core.map.Item;
@@ -52,7 +53,9 @@ final class MapSide implements MapView {
             tally.rule(rule.id(), rules.get(rule.id()),
                     rule.versions().reversed().stream().map(this::line).toList());
         }
-        inOrder.forEach(this::addClashes);
+        var ruleOf = new HashMap<VersionId, RuleId>();
+        inOrder.forEach(rule -> rule.versions().forEach(version -> ruleOf.put(version.id(), rule.id())));
+        inOrder.forEach(rule -> addLinks(rule, ruleOf));
         Projects.in(data.entries()).forEach(project -> tally.holds(new Reach.OneProject(project.id()), 0));
         configured.forEach(source -> tally.holds(reach(source), 0));
         for (var item : items) {
@@ -68,11 +71,16 @@ final class MapSide implements MapView {
                 version.madeFrom().stream().map(item -> (long) items.indexOf(item.id())).toList());
     }
 
-    private void addClashes(Rule rule) {
+    /** {@code rules}: the rule of each version. A source and a replacement as a whole connect nothing. */
+    private void addLinks(Rule rule, Map<VersionId, RuleId> rules) {
         rule.versions().stream().filter(version -> Tally.isCurrent(version.state()))
-                .flatMap(version -> version.content().links().stream())
-                .filter(Link.Contradicts.class::isInstance).map(Link.Contradicts.class::cast)
-                .forEach(link -> tally.contradicts(rule.id(), link.rule()));
+                .flatMap(version -> version.content().links().stream()).forEach(link -> {
+                    if (link instanceof Link.Contradicts(var other)) {
+                        tally.contradicts(rule.id(), other);
+                    } else if (link instanceof Link.Replaces(var version, var part) && part.isPresent()) {
+                        tally.replacesPart(rule.id(), rules.get(version));
+                    }
+                });
     }
 
     private static Reach reach(SourceKey source) {
@@ -161,5 +169,10 @@ final class MapSide implements MapView {
     @Override
     public List<RuleCounts> rulesOf(ItemId item, Optional<RuleId> after, int most) {
         return partOfRules(after, number -> tally.rulesOf(items.indexOf(item), number, most));
+    }
+
+    @Override
+    public List<Hanging> hanging(ItemId item, boolean withClashes, Optional<RuleId> after, int most) {
+        return partOfRules(after, number -> tally.hanging(items.indexOf(item), withClashes, number, most));
     }
 }

@@ -1060,6 +1060,56 @@ final class BrokenStores {
         });
     }
 
+    /** For each rule that does not come from the item itself. */
+    static Supplier<Store> countsAStepTooMany() {
+        return mapping((view, past, configured) -> new BrokenMap(view, past, configured) {
+            @Override
+            public List<Hanging> hanging(ItemId item, boolean withClashes, Optional<RuleId> after, int most) {
+                return super.hanging(item, withClashes, after, most).stream().map(hanging -> new Hanging(hanging.rule(),
+                        hanging.steps() + (hanging.from().isPresent() ? 1 : 0), hanging.from(), hanging.by())).toList();
+            }
+        });
+    }
+
+    static Supplier<Store> followsAClashThatIsNotWanted() {
+        return mapping((view, past, configured) -> new BrokenMap(view, past, configured) {
+            @Override
+            public List<Hanging> hanging(ItemId item, boolean withClashes, Optional<RuleId> after, int most) {
+                return super.hanging(item, true, after, most);
+            }
+        });
+    }
+
+    static Supplier<Store> connectsByAReplacementAsAWhole() {
+        return mapping(version -> withLinks(version, version.content().links().stream()
+                .map(link -> link instanceof Link.Replaces(var replaced, var part)
+                        ? new Link.Replaces(replaced, part.or(() -> Optional.of("all"))) : link)));
+    }
+
+    /** As if the rule of which a part is replaced did it to the other. */
+    static Supplier<Store> turnsAPartialReplacementRound() {
+        return mapping((view, past, configured) -> new BrokenMap(view, view.rules().stream().map(rule ->
+                new Rule(rule.id(), rule.versions().stream().map(version -> withLinks(version, Stream.concat(
+                        version.content().links().stream().filter(link -> !(link instanceof Link.Replaces)),
+                        replacingAPartOf(rule, view)))).toList())).toList(), past, configured));
+    }
+
+    private static Stream<Link> replacingAPartOf(Rule rule, OwnerView view) {
+        return view.rules().stream().flatMap(other -> other.versions().stream())
+                .filter(other -> other.content().links().stream().anyMatch(link ->
+                        link instanceof Link.Replaces(var replaced, var part) && part.isPresent()
+                                && rule.versions().stream().anyMatch(version -> version.id().equals(replaced))))
+                .map(other -> new Link.Replaces(other.id(), Optional.of("a sentence")));
+    }
+
+    private static Version withLinks(Version version, Stream<Link> links) {
+        var content = version.content();
+        return new Version(version.id(), version.number(), new Content(content.text(), content.reason(),
+                content.priority(), content.reach(), content.kinds(), content.paths(), links.toList()),
+                version.proposer(), version.at(), version.proposedFor(), version.state(), version.answer(),
+                version.publicPermission(), version.searchWords(), version.madeFrom());
+    }
+
     /** The overview of the memory store, from what the owner sees. */
     private static class BrokenMap extends MemoryMap {
 
