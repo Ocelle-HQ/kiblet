@@ -23,9 +23,9 @@ record VersionLine(State state, Reach reach, Set<WorkKind> kinds) {}
 ## The overview (`MapView`)
 
 ```java
-enum Connection { COMES_FROM, REPLACES_PART, CLASH }
+enum JoinedBy { COMES_FROM, REPLACES_PART, CLASH }
 /** {@code from}: the rule one step nearer, empty for a rule that comes from the item. */
-record Hanging(RuleCounts rule, int steps, Optional<RuleId> from, Connection by) {}
+record Hanging(RuleCounts rule, int steps, Optional<RuleId> from, JoinedBy by) {}
 /** Shared: the current rules that hang on an item, the newest first, each once with its fewest steps. */
 List<Hanging> hanging(ItemId item, boolean withClashes, Optional<RuleId> after, int most);
 ```
