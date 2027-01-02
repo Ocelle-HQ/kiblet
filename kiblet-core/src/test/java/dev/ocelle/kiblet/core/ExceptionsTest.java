@@ -73,7 +73,7 @@ class ExceptionsTest {
 
     @Test
     void withoutAnExceptionNothingIsAllowed() {
-        assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, DriftAnswer.Stored.NEW),
+        assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, 0, DriftAnswer.Stored.NEW),
                 drift(apple, rule, CASE_1));
     }
 
@@ -105,7 +105,7 @@ class ExceptionsTest {
         for (var wrong : List.of("It rounds up.", "It uses a float.", "It has no test.", "Something else.")) {
             var now = assertInstanceOf(InForce.class, apple.reportDrift(rule.version(), CASE_1, wrong, _ -> true));
             assertEquals(new InForce(before.allowed(), before.moreAllowed(), before.asked(), before.moreAsked(),
-                    before.elsewhere(), before.moreElsewhere(), now.stored()), now);
+                    before.elsewhere(), before.nearby(), before.others(), now.stored()), now);
         }
     }
 
@@ -178,7 +178,7 @@ class ExceptionsTest {
         assertAsked(List.of(id), here.asked());
         assertEquals(List.of(WITHDRAWN), states(here.asked()));
         assertEquals(List.of(), here.allowed());
-        assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, DriftAnswer.Stored.NEW),
+        assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, 0, DriftAnswer.Stored.NEW),
                 drift(apple, rule, SAME_PLACE));
     }
 
@@ -192,16 +192,69 @@ class ExceptionsTest {
         rejected(desks, rule, new Case("shop 6", PLACE), "no");
         allowed(desks, rule, SAME_WORK, "another place");
         assertRequests(all, inForce(apple, rule, CASE_1).elsewhere());
-        assertEquals(0, inForce(apple, rule, CASE_1).moreElsewhere());
+        // The one for this work at another place.
+        assertNotShown(1, 0, rule, CASE_1);
 
         all.addFirst(allowed(desks, rule, new Case("shop 4", PLACE), "It rounds up."));
         assertRequests(all.subList(0, 3), inForce(apple, rule, CASE_1).elsewhere());
-        assertEquals(1, inForce(apple, rule, CASE_1).moreElsewhere());
+        // The one at this place that is not shown, and the one for this work at another place.
+        assertNotShown(2, 0, rule, CASE_1);
         assertRequests(List.of(), inForce(apple, rule, CASE_1).allowed());
 
         allowed(desks, rule, CASE_1, "It rounds up.");
         assertRequests(List.of(), inForce(apple, rule, CASE_1).elsewhere());
-        assertEquals(0, inForce(apple, rule, CASE_1).moreElsewhere());
+        // Something is allowed here now, so all that is not for this case is one number.
+        assertNotShown(0, 5, rule, CASE_1);
+    }
+
+    private void assertNotShown(int nearby, int others, Proposal of, Case about) {
+        var answer = inForce(apple, of, about);
+        assertEquals(List.of(nearby, others), List.of(answer.nearby(), answer.others()), "nearby and others");
+    }
+
+    private void allowedTimes(int times, Proposal of, Case about) {
+        IntStream.range(0, times).forEach(i -> allowed(desks, of, about, "Break " + i));
+    }
+
+    /** Only what is not shown is counted, and only what counts now, from this version. */
+    @Test
+    void withNothingAllowedHereWhatIsNotShownIsNearbyOrAnother() {
+        var otherRule = desks.inForce("Use tabs.", IN_APPLE);
+        allowedTimes(1, otherRule, SAME_PLACE);
+        ask(apple, rule, SAME_PLACE, "waits");
+        rejected(desks, rule, SAME_WORK, "no");
+        withdrawn(desks, rule, SAME_WORK, "taken back");
+        assertNotShown(0, 0, rule, CASE_1);
+
+        var elsewhere = new Case(OTHER_WORK, SAME_WORK.place());
+        allowedTimes(2, rule, elsewhere);
+        assertNotShown(0, 2, rule, CASE_1);
+        // The three at this place that are shown are counted nowhere.
+        allowedTimes(3, rule, SAME_PLACE);
+        assertNotShown(0, 2, rule, CASE_1);
+        allowedTimes(4, rule, new Case("shop pull request 9", PLACE));
+        assertNotShown(4, 2, rule, CASE_1);
+        allowedTimes(2, rule, SAME_WORK);
+        assertNotShown(6, 2, rule, CASE_1);
+        // Work and place are compared as for the case itself.
+        allowedTimes(1, rule, new Case("\u00A0" + WORK + " ", "src/export/Json.java"));
+        assertNotShown(7, 2, rule, CASE_1);
+    }
+
+    @Test
+    void withSomethingAllowedHereAllThatIsNotForThisCaseIsAnother() {
+        var otherRule = desks.inForce("Use tabs.", IN_APPLE);
+        allowedTimes(1, otherRule, SAME_PLACE);
+        allowedTimes(11, rule, CASE_1);
+        assertNotShown(0, 0, rule, CASE_1);
+        assertEquals(1, inForce(apple, rule, CASE_1).moreAllowed());
+
+        allowedTimes(4, rule, SAME_PLACE);
+        allowedTimes(1, rule, SAME_WORK);
+        allowedTimes(1, rule, new Case(OTHER_WORK, SAME_WORK.place()));
+        ask(apple, rule, SAME_PLACE, "waits");
+        assertNotShown(0, 6, rule, CASE_1);
+        assertRequests(List.of(), inForce(apple, rule, CASE_1).elsewhere());
     }
 
     // Row 3

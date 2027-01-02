@@ -21,10 +21,11 @@ import java.util.regex.Pattern;
  * @param kindsNotNamed why the kinds of the work count as not named; empty also if none were sent
  * @param filesNotNamed the same for the files
  * @param rules in the order of {@link ProjectDesk#rules}
- * @param exceptions by the version of a rule in {@code rules}; a version without an exception is not in it
+ * @param exceptions how many exceptions count now, by the version of a rule in {@code rules}; a version without one is
+ *     not in it
  */
 public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Optional<NotNamed> filesNotNamed,
-        List<GivenRule> rules, Map<VersionId, GivenExceptions> exceptions) {
+        List<GivenRule> rules, Map<VersionId, Integer> exceptions) {
 
     private static final int MAX_KINDS = 50;
     private static final int MAX_FILES = 200;
@@ -74,8 +75,8 @@ public record Applying(Set<WorkKind> kinds, Optional<NotNamed> kindsNotNamed, Op
         return new Applying(kinds, kindsNotNamed, filesNotNamed, applying, Map.of());
     }
 
-    /** With those of these exceptions that are from one of the rules. */
-    Applying with(Map<VersionId, GivenExceptions> given) {
+    /** With those of these numbers that are of one of the rules. */
+    Applying with(Map<VersionId, Integer> given) {
         var ofTheRules = rules.stream().map(GivenRule::version).filter(given::containsKey)
                 .collect(toMap(version -> version, given::get));
         return new Applying(kinds, kindsNotNamed, filesNotNamed, rules, ofTheRules);

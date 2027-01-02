@@ -133,6 +133,13 @@ final class Twins {
                 "wrong", "It breaks the rule in " + work + ".");
     }
 
+    /** A drift report at a work and place of one's own. */
+    static Map<String, Object> drift(VersionId version, String work, String place) {
+        var sent = new LinkedHashMap<>(drift(version, work));
+        sent.put("place", place);
+        return sent;
+    }
+
     /** A request as the tool takes it, for the same break. */
     static Map<String, Object> request(VersionId version, String work) {
         var sent = new LinkedHashMap<>(drift(version, work));
@@ -370,7 +377,7 @@ final class Twins {
     }
 
     /** At least two parts, for which both get the value that one of them gave. */
-    private String parts(String expected, String tool, Map<String, Object> sent) {
+    String parts(String expected, String tool, Map<String, Object> sent) {
         var all = new StringBuilder();
         var arguments = new LinkedHashMap<>(sent);
         for (var part = same(expected, tool, arguments);; part = same(" of ", tool, arguments)) {

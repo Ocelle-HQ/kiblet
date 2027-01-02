@@ -27,14 +27,18 @@ public sealed interface DriftAnswer {
      * Rows 1 and 2: the rule counts, so the work goes back unless its break is one of {@code allowed}.
      *
      * @param allowed the newest 10 exceptions for this version and case
-     * @param moreAllowed how many there are besides; the same for the two below
+     * @param moreAllowed how many there are besides; {@code moreAsked} is the same for {@code asked}
      * @param asked at most 5 requests for this version and case that allow nothing: those that wait first, then the
      *     newest that were rejected. One for a break that is allowed by now is left out
      * @param elsewhere only if nothing is allowed here: the newest 3 exceptions from this version at the same place for
      *     other work. They do not count here
+     * @param nearby only if nothing is allowed here: how many exceptions from this version that are not shown are for
+     *     this place, or for this work at another place
+     * @param others how many exceptions from this version are neither for this case, nor shown, nor in {@code nearby}.
+     *     If something is allowed here, these are all that are not for this case
      */
     record InForce(List<ExceptionRequest> allowed, int moreAllowed, List<Asked> asked, int moreAsked,
-            List<ExceptionRequest> elsewhere, int moreElsewhere, Stored stored) implements DriftAnswer {
+            List<ExceptionRequest> elsewhere, int nearby, int others, Stored stored) implements DriftAnswer {
 
         public InForce {
             allowed = List.copyOf(allowed);

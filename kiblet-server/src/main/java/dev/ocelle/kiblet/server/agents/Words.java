@@ -3,16 +3,11 @@ package dev.ocelle.kiblet.server.agents;
 
 import static java.util.stream.Collectors.joining;
 
-import dev.ocelle.kiblet.core.Content;
-import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Reason;
 import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.TextRules;
 import dev.ocelle.kiblet.core.WorkKind;
 import io.modelcontextprotocol.spec.McpSchema.ErrorCodes;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 
 /** The sentences for what is refused or fails, and the form of text that is not a rule. */
@@ -177,7 +172,6 @@ final class Words {
      */
     static String visible(String text) {
         var shown = new StringBuilder();
-        var known = new HashMap<Integer, Kind>();
         var hidden = 0;
         var codePoints = text.codePoints().toArray();
         for (var index = 0; index < codePoints.length; index++) {
@@ -185,50 +179,21 @@ final class Words {
             if (codePoint == '\r' && index + 1 < codePoints.length && codePoints[index + 1] == '\n') {
                 continue;
             }
-            var kind = known.computeIfAbsent(codePoint, Words::kindOf);
-            if (kind == Kind.SEEN) {
-                hidden = 0;
-            } else if (kind == Kind.JOINER) {
+            var isRefused = TextRules.isRefused(codePoint);
+            // Of the ignorable ones, only the joiners and selectors are accepted.
+            var isJoiner = !isRefused && TextRules.isDefaultIgnorable(codePoint);
+            if (isJoiner) {
                 hidden++;
+            } else if (!isRefused && !TextRules.isInvisible(codePoint)) {
+                hidden = 0;
             }
-            if (kind == Kind.REFUSED || kind == Kind.JOINER && hidden > 2) {
+            if (isRefused || isJoiner && hidden > 2) {
                 shown.append(code(codePoint));
             } else {
                 shown.appendCodePoint(codePoint);
             }
         }
         return shown.toString();
-    }
-
-    /** What the core does with a character. The joiners and selectors are invisible and accepted. */
-    private enum Kind { REFUSED, JOINER, BLANK, SEEN }
-
-    private static Kind kindOf(int codePoint) {
-        // Nothing to ask about: these are most of a text.
-        if (codePoint > ' ' && codePoint < 0x7F) {
-            return Kind.SEEN;
-        }
-        var character = Character.toString(codePoint);
-        if (isRefused(character + "x")) {
-            return Kind.REFUSED;
-        }
-        if (codePoint == 0x200C || codePoint == 0x200D || codePoint == 0xFE0E || codePoint == 0xFE0F) {
-            return Kind.JOINER;
-        }
-        // A third joiner is refused only if this character does not end the row of the first two.
-        return isRefused("\u200d\u200d" + character + "\u200dx") ? Kind.BLANK : Kind.SEEN;
-    }
-
-    private static boolean isRefused(String text) {
-        try {
-            TextRules.check(new Content(text, "x", null, new Reach.AllProjects(), Set.of(), Set.of(), List.of()));
-            return false;
-        } catch (Refused refused) {
-            if (refused.reason() instanceof Reason.BadCharacter) {
-                return true;
-            }
-            throw refused;
-        }
     }
 
     static String cut(String text, int longest) {

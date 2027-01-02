@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Proposal;
+import dev.ocelle.kiblet.core.VersionId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -92,7 +93,15 @@ class TextsOfAgentsTest {
         assertShows(ask("get_exceptions", Map.of()), work, place, planted("first wrong"), planted("third wrong"));
         assertShows(ask("get_exceptions", Map.of("request", all.getLast().request().id().value().toString())), work,
                 place, planted("first wrong"), planted("reason"), planted("side effects"), planted("refutation"));
-        assertShows(ask("get_rules", Map.of()), work, place);
+        // Issue 25: get_rules has nothing of what an agent wrote.
+        var rules = ask("get_rules", Map.of());
+        assertTrue(rules.contains("A person allowed 1 exception") && !rules.contains(MARK) && !rules.contains("> "),
+                rules);
+        var version = cents.version().value().toString();
+        for (var sent : List.<Map<String, Object>>of(Map.of("version", version), Map.of("work", work),
+                Map.of("place", place))) {
+            assertShows(ask("get_exceptions", sent), work, place, planted("first wrong"));
+        }
     }
 
     /** The core refuses it, and then the answer does not show it either. */
@@ -132,10 +141,15 @@ class TextsOfAgentsTest {
                 .length();
     }
 
+    /** As the contract counts: also with a number of four digits in each place where an answer counts. */
+    private static int withFourDigits(String answer) {
+        return ofKiblet(answer.replaceAll("\\d+(?= (more|others?|exceptions?|of them)\\b)", "0000"));
+    }
+
     private void assertShort(String answer, int moreLines) {
         assertTrue(answer.endsWith("The answer counts all the same."), answer);
         assertEquals(moreLines, answer.lines().filter(line -> line.startsWith("There are ")).count(), answer);
-        assertTrue(ofKiblet(answer) <= 1_200, "it has " + ofKiblet(answer));
+        assertTrue(withFourDigits(answer) <= 1_200, "it has " + withFourDigits(answer));
     }
 
     /** The longest, each another one. */
@@ -143,14 +157,48 @@ class TextsOfAgentsTest {
         return IntStream.range(10, 10 + count).mapToObj(number -> number + LONGEST_WRONG.substring(2)).toList();
     }
 
+    /** Withdrawn requests have the longest word. */
+    private void askedAndWithdrawn(VersionId version) {
+        breaks(9).forEach(wrong -> shop.owner.withdraw(shop.allowed(version, WORK, PLACE, wrong)));
+    }
+
+    private void allowedAtThisPlace(VersionId version, int count) {
+        IntStream.range(0, count).forEach(number ->
+                shop.allowed(version, number + LONGEST_WORK.substring(1), PLACE, "A break"));
+    }
+
+    private String report(VersionId version) {
+        var sent = drift(request(WORK, PLACE, "one"));
+        sent.put("version", version.value().toString());
+        return ask("report_drift", sent);
+    }
+
+    /** Each form of what is not shown, with the full lists and over the limit of reports. */
     @Test
     void theLongestAnswersToADriftReportAreShort() {
-        breaks(9).forEach(wrong -> shop.rejected(cents.version(), WORK, PLACE, wrong));
-        IntStream.range(0, 9).forEach(number ->
-                shop.allowed(cents.version(), number + LONGEST_WORK.substring(1), PLACE, "A break"));
-        assertShort(overTheLimit(), 2);
+        askedAndWithdrawn(cents.version());
+        allowedAtThisPlace(cents.version(), 9);
+        var nearby = overTheLimit();
+        assertTrue(nearby.contains("\nNot shown: 6 exceptions, 6 of them "), nearby);
+        assertShort(nearby, 1);
 
         breaks(28).subList(9, 28).forEach(wrong -> shop.allowed(cents.version(), WORK, PLACE, wrong));
-        assertShort(ask("report_drift", drift(request(WORK, PLACE, "one"))), 2);
+        var moreAndOthers = report(cents.version());
+        assertTrue(moreAndOthers.contains("\nThere are 9 more for this work and place, and 9 others "), moreAndOthers);
+        assertShort(moreAndOthers, 2);
+
+        var floats = shop.approved(ShopWithAgents.rule("No floats.", IN_SHOP)).version();
+        askedAndWithdrawn(floats);
+        shop.allowed(floats, "Another work", "src/Other.java", "A break");
+        allowedAtThisPlace(floats, 3);
+        var nothingHere = report(floats);
+        assertTrue(nothingHere.contains("\nNot shown: 1 other exception ") && nothingHere.startsWith("Read this "),
+                nothingHere);
+        assertShort(nothingHere, 1);
+
+        breaks(28).subList(9, 19).forEach(wrong -> shop.allowed(floats, WORK, PLACE, wrong));
+        var others = report(floats);
+        assertTrue(others.contains("\nNot shown: 4 other exceptions "), others);
+        assertShort(others, 1);
     }
 }

@@ -47,7 +47,9 @@ final class RuleTools {
                 Stream.of("Kinds of work here: "
                         + (applying.kinds().isEmpty() ? "none" : RuleText.sorted(applying.kinds())) + "."),
                 applying.kindsNotNamed().stream().map(RuleTools::kindsNotUsed),
-                applying.filesNotNamed().stream().map(RuleTools::filesNotUsed))
+                applying.filesNotNamed().stream().map(RuleTools::filesNotUsed),
+                // Of the whole answer, because each part has this beginning.
+                Stream.of(ExceptionTools.SOME_HAVE_EXCEPTIONS).filter(_ -> !applying.exceptions().isEmpty()))
                 .flatMap(lines -> lines).collect(joining("\n"));
         return Parts.of(NAME, head, applying.rules().stream().map(rule -> RuleText.shown(rule)
                         + Optional.ofNullable(applying.exceptions().get(rule.version()))

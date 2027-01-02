@@ -137,7 +137,7 @@ class OtherProjectTest extends RealPort {
                 }
             }
         }
-        assertEquals(identifiers.size() * 30, asked);
+        assertEquals(identifiers.size() * 33, asked);
     }
 
     /** The answer without the value that was sent, and without the names of what was stored now. */
@@ -205,6 +205,8 @@ class OtherProjectTest extends RealPort {
         assertTrue(agentOf(theirs).ask("propose_rule", Map.of("text", "New.", "reason", "Because.", "new_version_of",
                 identifiers.getFirst())).contains("Proposed as rule "));
         assertTrue(agentOf(theirs).ask("get_exceptions", Map.of("request", identifiers.getLast()))
+                .contains(": approved."));
+        assertTrue(agentOf(theirs).ask("get_exceptions", Map.of("version", identifiers.get(1)))
                 .contains(": approved."));
     }
 

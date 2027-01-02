@@ -20,6 +20,8 @@ final class Parts {
 
     private final String tool;
     private final List<String> entries;
+    /** Of each entry, so that one is made again only when it is shown. */
+    private final int[] lengths;
     private final int room;
     private final String fingerprint;
 
@@ -28,11 +30,13 @@ final class Parts {
         this.entries = entries;
         // With an unusually long head, less goes into a part, and there are more of them.
         room = Math.min(MOST, MOST_IN_ALL - ADDED - head.length());
-        fingerprint = fingerprint(String.join("\n", entries));
+        lengths = new int[entries.size()];
+        fingerprint = fingerprint();
     }
 
     /**
-     * Each entry begins on a new line and is never divided.
+     * Each entry begins on a new line and is never divided. The entries are not joined, and a list can make them when
+     * they are asked for.
      *
      * @param tool what the agent calls for the next part
      * @param head stands before every part
@@ -76,7 +80,7 @@ final class Parts {
     private int endFrom(int from) {
         var size = 0;
         for (var place = from; place < entries.size(); place++) {
-            size += 1 + entries.get(place).length();
+            size += 1 + lengths[place];
             if (size > room && place > from) {
                 return place;
             }
@@ -88,10 +92,19 @@ final class Parts {
         return place + "-" + fingerprint;
     }
 
-    private static String fingerprint(String text) {
+    /** Of the entries with a line end between them. Also notes their lengths. */
+    private String fingerprint() {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(text.getBytes(StandardCharsets.UTF_8)), 0, 8);
+            var digest = MessageDigest.getInstance("SHA-256");
+            for (var place = 0; place < lengths.length; place++) {
+                var entry = entries.get(place);
+                lengths[place] = entry.length();
+                if (place > 0) {
+                    digest.update((byte) '\n');
+                }
+                digest.update(entry.getBytes(StandardCharsets.UTF_8));
+            }
+            return HexFormat.of().formatHex(digest.digest(), 0, 8);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

@@ -130,7 +130,7 @@ public final class ProjectDesk {
     /**
      * Those of {@link #rules} that apply to the kinds of work and files of this work, in the same order. In doubt a
      * rule is given. The contract is {@code kitty-specs/kiblet-agents-01MB0V5J/contracts/choosing.md}. The store is
-     * asked once, and the rules are picked after that. Each rule comes with its exceptions that count now.
+     * asked once, and the rules are picked after that. With them comes how many exceptions count now for each.
      *
      * @throws Refused {@code UnknownProject}
      */
@@ -432,6 +432,20 @@ public final class ProjectDesk {
                 .orElseThrow(() -> new Refused(new Reason.UnknownExceptionRequest(id))));
     }
 
+    /**
+     * The exceptions of this project that count now and fit all that is given, the newest first and however many. Work
+     * and place are compared as a drift report compares them. A version that the project does not get has none, and
+     * nothing says why nothing fits.
+     *
+     * @throws Refused {@code UnknownProject}, and nothing else
+     */
+    public List<Asked> exceptionsThatCount(Optional<VersionId> version, Optional<String> work, Optional<String> place) {
+        Objects.requireNonNull(version, "version");
+        Objects.requireNonNull(work, "work");
+        Objects.requireNonNull(place, "place");
+        return store.ask(asker, view -> exceptions(view, Optional.empty()).thatCount(version, work, place));
+    }
+
     /** @param named the version that the call is about, if any. It can be an own proposal without a yes. */
     private Exceptions exceptions(ProjectView view, Optional<VersionId> named) {
         var project = existing(view);
@@ -469,7 +483,7 @@ public final class ProjectDesk {
     }
 
     /** What one question to the store gives {@link #rulesFor}. */
-    private record Gets(Set<WorkKind> kinds, List<GivenRule> rules, Map<VersionId, GivenExceptions> exceptions) {}
+    private record Gets(Set<WorkKind> kinds, List<GivenRule> rules, Map<VersionId, Integer> exceptions) {}
 
     private Proposed propose(BiFunction<Project, ProjectChanges, Proposed> decide) {
         return store.change(asker, changes -> decide.apply(existing(changes), changes));

@@ -6,7 +6,6 @@ import dev.ocelle.kiblet.core.Asked;
 import dev.ocelle.kiblet.core.Case;
 import dev.ocelle.kiblet.core.DriftAnswer;
 import dev.ocelle.kiblet.core.ExceptionId;
-import dev.ocelle.kiblet.core.GivenExceptions;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.Reason;
@@ -19,6 +18,7 @@ import dev.ocelle.kiblet.server.agents.Tools.NotDone;
 import dev.ocelle.kiblet.server.agents.Tools.Tool;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,8 +28,9 @@ import java.util.function.Supplier;
 
 /**
  * The tools to report drift, to ask for an exception and to see what became of it. None of them answers a request.
- * The words are those of the contract {@code kitty-specs/kiblet-exceptions-01MB3P6E/contracts/tools.md}. A person or a
- * time of a request is never in them.
+ * The words are those of the contract {@code kitty-specs/kiblet-exceptions-01MB3P6E/contracts/tools.md}, and where it
+ * says otherwise those of {@code kitty-specs/kiblet-short-exceptions-01MBB8ER/contracts/tools.md}. A person or a time
+ * of a request is never in them.
  */
 final class ExceptionTools {
 
@@ -41,6 +42,17 @@ final class ExceptionTools {
     private static final int MOST_REQUESTS = 20;
     private static final String NOT_STORED = "Nothing was stored. ";
     private static final String TELL = "Follow the rule and tell your person.";
+    /** As many requests as {@link ProjectDesk#exceptions} gives at most. */
+    private static final int LISTED = 100;
+    private static final String READ_ALL = "Read this to the end. ";
+    /** Once in each part of the rules, if one of them has exceptions. */
+    static final String SOME_HAVE_EXCEPTIONS = "Some rules have exceptions. Each exception allows one break in one work "
+            + "at one place. For everything else the rule counts, and the number alone allows nothing. With "
+            + "report_drift, report every break that the work you check or change adds: the answer shows what a person "
+            + "allowed, or how to see more. If you may not call it, or for an old break that was there before this "
+            + "work, call get_exceptions with the version of the rule, and with work or place for fewer. Ask a person "
+            + "before you undo an old break, and, if you need get_exceptions and may not call it, before you send work "
+            + "back or undo it.";
 
     private static final Argument VERSION =
             Argument.text("version", "From get_rules: the identifier in brackets "
@@ -57,6 +69,10 @@ final class ExceptionTools {
     static final Tool GET_EXCEPTIONS = new Tool(LIST,
             "See the exceptions that this project asked for, and the answers.",
             List.of(Argument.text("request", "The identifier of one request, to see all of it."),
+                    Argument.text("version", "From get_rules, the identifier in brackets after the version number. With "
+                            + "version, work or place you get every exception that counts now and fits, also old ones."),
+                    Argument.text("work", "Only those for this work."),
+                    Argument.text("place", "Only those at this place."),
                     Argument.text("more", "The value from the last answer, for the next part.")),
             false, ExceptionTools::exceptions);
 
@@ -65,7 +81,7 @@ final class ExceptionTools {
     static Tool reportDrift(InstantSource clock) {
         var reports = new Window<Identity>(clock, MOST_REPORTS);
         return new Tool(REPORT,
-                "Say that work breaks a rule, before you send it back or let it pass. The answer says what to do. "
+                "Say that work breaks a rule, before you send it back, undo it or let it pass. The answer says what to do. "
                         + "Report only what this work adds or changes, not what was there already. One report for each "
                         + "break.",
                 List.of(VERSION, WORK, PLACE, Argument.text("wrong", ONE_BREAK).required()),
@@ -124,25 +140,13 @@ final class ExceptionTools {
 
     private static String inForce(DriftAnswer.InForce here) {
         var lines = new ArrayList<String>();
-        if (here.allowed().isEmpty()) {
-            lines.add("Send the work back, or repair it if it is yours: this rule counts.");
-            if (!here.asked().isEmpty() || !here.elsewhere().isEmpty()) {
-                lines.add(Quoted.FROM_AN_AGENT);
-            }
-        } else {
-            lines.add("Send the work back, unless what you found is one of the breaks below: for this work and place, "
-                    + "a person allowed only these. If it is the very same break, let that "
-                    + "one pass. If you are not sure, send the work back. Any other break can have a request of its own.");
+        lines.add(firstLine(here));
+        if (!here.allowed().isEmpty() || !here.asked().isEmpty() || !here.elsewhere().isEmpty()) {
             lines.add(Quoted.FROM_AN_AGENT);
-            here.allowed().forEach(yes ->
-                    lines.add(Quoted.named("Exception " + yes.id().value() + ":", yes.wrong())));
         }
+        here.allowed().forEach(yes -> lines.add(Quoted.named("Exception " + yes.id().value() + ":", yes.wrong())));
         if (here.moreAllowed() > 0) {
-            lines.add((here.moreAllowed() == 1
-                    ? "There is 1 more exception here. Until you have read it with get_exceptions, it allows nothing."
-                    : "There are " + here.moreAllowed() + " more exceptions here. Until you have read them with "
-                            + "get_exceptions, they allow nothing.")
-                    + " Without an identifier it lists the newest 100 requests.");
+            lines.add(moreHere(here.moreAllowed(), here.others()));
         }
         if (!here.asked().isEmpty()) {
             lines.add("Asked for this work and place, and not allowed. If one of these is your break, do not ask for "
@@ -153,10 +157,16 @@ final class ExceptionTools {
         if (!here.elsewhere().isEmpty()) {
             lines.add("For other work, a person allowed exceptions from this rule at this place. They do not count for "
                     + "this work. Report only what this work adds or changes. Use a name below only if it is the very "
-                    + "same work. get_exceptions with the identifier shows what was allowed.");
+                    // The line about what is not shown names the call.
+                    + "same work." + (here.nearby() > 0 ? ""
+                            : " get_exceptions with the identifier shows what was allowed."));
             here.elsewhere().forEach(yes -> lines.add(
                     Quoted.named("Exception " + yes.id().value() + " is for the work:", yes.about().work())));
-            addMore(lines, here.moreElsewhere());
+        }
+        if (here.nearby() > 0) {
+            lines.add(notShown(here.nearby() + here.others(), here.nearby()));
+        } else if (here.others() > 0 && here.moreAllowed() == 0) {
+            lines.add(notShown(here.others()));
         }
         lines.add(switch (here.stored()) {
             case NEW -> "The report is stored.";
@@ -165,6 +175,49 @@ final class ExceptionTools {
                     + "answer counts all the same.";
         });
         return String.join("\n", lines);
+    }
+
+    /** Only if all exceptions of the version are shown or counted here may it say that no others are allowed. */
+    private static String firstLine(DriftAnswer.InForce here) {
+        var sendBack = "Send the work back, or repair it if it is yours: this rule counts.";
+        if (here.allowed().isEmpty()) {
+            if (here.nearby() > 0) {
+                return "This rule counts, and nothing is allowed for exactly this work and place. Before you send the "
+                        + "work back or undo it, look at the exceptions not shown here: yours may be written in another "
+                        + "way.";
+            }
+            return here.others() > 0 || !here.elsewhere().isEmpty() ? READ_ALL + sendBack : sendBack;
+        }
+        var isAll = here.moreAllowed() == 0 && here.others() == 0;
+        return (isAll ? "" : READ_ALL) + "Send the work back, unless what you found is one of the breaks below: for "
+                + "this work and place, a person allowed " + (isAll ? "only " : "") + "these. If it is the very same "
+                + "break, let that one pass. If you are not sure, send the work back. Any other break can have a "
+                + "request of its own.";
+    }
+
+    /** @param others of the same version, for other work or places; they are told here and in no other line */
+    private static String moreHere(int more, int others) {
+        var start = "There " + (more == 1 ? "is 1" : "are " + more) + " more for this work and place";
+        if (others > 0) {
+            return start + ", and " + others + (others == 1 ? " other" : " others") + " from this rule. Unread, they "
+                    + "allow nothing: first call get_exceptions with this version, or ask a person. One counts only for "
+                    + "the very same work, place and break.";
+        }
+        return start + ". Unread, " + (more == 1 ? "it allows" : "they allow") + " nothing: first call get_exceptions "
+                + "with this version, work and place, or ask a person.";
+    }
+
+    /** @param nearby those of {@code all} for this place or this work */
+    private static String notShown(int all, int nearby) {
+        var count = all == 1 ? "1 exception, " : all + " exceptions, " + nearby + " of them ";
+        return "Not shown: " + count + "for this place or this work. Call get_exceptions with this version, and work or "
+                + "place for fewer. One counts only for the very same work, place and break. If you may not, ask a "
+                + "person.";
+    }
+
+    private static String notShown(int others) {
+        return "Not shown: " + others + " other " + (others == 1 ? "exception" : "exceptions") + " from this rule. If "
+                + "yours may be written in another way, first call get_exceptions with this version, or ask a person.";
     }
 
     // A request
@@ -221,11 +274,15 @@ final class ExceptionTools {
     private static String exceptions(ProjectDesk desk, Map<String, Object> sent) {
         try {
             if (sent.get("request") instanceof String id) {
-                return head() + "\n" + whole(desk.exception(new ExceptionId(identifier(id))));
+                return head("") + "\n" + whole(desk.exception(new ExceptionId(identifier(id))));
             }
-            var asked = desk.exceptions();
-            return asked.isEmpty() ? "No request of this project is here."
-                    : Parts.of(LIST, head(), asked.stream().map(ExceptionTools::listed).toList(), text(sent, "more"));
+            var version = Optional.ofNullable(text(sent, "version")).map(id -> new VersionId(identifier(id)));
+            var work = Optional.ofNullable(text(sent, "work"));
+            var place = Optional.ofNullable(text(sent, "place"));
+            return version.isPresent() || work.isPresent() || place.isPresent()
+                    ? fitting(desk.exceptionsThatCount(version, work, place), work.isPresent() || place.isPresent(),
+                            text(sent, "more"))
+                    : newest(desk.exceptions(), text(sent, "more"));
         } catch (Refused refused) {
             var words = Words.of(refused.reason());
             throw new NotDone(refused.reason() instanceof Reason.UnknownExceptionRequest ? words
@@ -233,10 +290,47 @@ final class ExceptionTools {
         }
     }
 
-    private static String head() {
+    /** The same words whatever the cause, so that they tell nothing about a version or a work. */
+    private static String fitting(List<Asked> allowed, boolean isNarrowed, String more) {
+        if (allowed.isEmpty()) {
+            return "No exception that counts fits what you named. Nothing shows that anything is allowed. Take the "
+                    + "version from a new answer of get_rules, the identifier in brackets after the version number, and "
+                    + "try with only that.";
+        }
+        var besides = isNarrowed ? "These are only the exceptions that fit what you named, and each counts only for "
+                + "the version beside it. With only a version you get every exception from it.\n" : "";
+        return Parts.of(LIST, head(besides), entries(allowed), more);
+    }
+
+    private static String newest(List<Asked> asked, String more) {
+        if (asked.isEmpty()) {
+            return "No request of this project is here.";
+        }
+        var besides = asked.size() < LISTED ? "" : "These are the newest 100 requests. To get every exception that "
+                + "counts, also older ones, name a version, work or place.\n";
+        return Parts.of(LIST, head(besides), entries(asked), more);
+    }
+
+    /** @param besides lines about which requests follow, each with its line end */
+    private static String head(String besides) {
         return "Only an approved request allows anything, and only the break under Wrong:, in its work and at its "
-                + "place. If you are not sure that it is the very same break, send the work back.\n"
+                + "place. If you are not sure that it is the very same break, send the work back.\n" + besides
                 + Quoted.FROM_AN_AGENT;
+    }
+
+    /** Each entry is made when it is asked for and none is kept: there can be very many, with long texts. */
+    private static List<String> entries(List<Asked> asked) {
+        return new AbstractList<>() {
+            @Override
+            public String get(int index) {
+                return listed(asked.get(index));
+            }
+
+            @Override
+            public int size() {
+                return asked.size();
+            }
+        };
     }
 
     private static String listed(Asked asked) {
@@ -260,20 +354,9 @@ final class ExceptionTools {
     // With a rule
 
     /** Stands behind the rule, in the same entry, so that no part of an answer has only one of them. */
-    static String behindRule(GivenExceptions given) {
-        var lines = new ArrayList<String>();
-        var count = given.newest10().size() + given.others();
-        lines.add("\nA person allowed " + (count == 1 ? "1 exception from this rule. It"
-                : count + " exceptions from this rule. Each") + " covers only the one break that its request "
-                + "describes, not the whole work or place. For everything else the rule counts. Report every break "
-                + "that you find, also at a work and place below: the answer shows what each exception covers.");
-        lines.add(Quoted.FROM_AN_AGENT);
-        given.newest10().forEach(yes -> {
-            lines.add(Quoted.named("Exception " + yes.id().value() + ", work:", yes.about().work()));
-            lines.add(Quoted.named("Place:", yes.about().place()));
-        });
-        addMore(lines, given.others());
-        return String.join("\n", lines);
+    static String behindRule(int count) {
+        return "\nA person allowed " + count + (count == 1 ? " exception" : " exceptions") + " from this rule. Before "
+                + "you send back or undo work for it, call report_drift; for an old break, get_exceptions.";
     }
 
     private static String wrongOf(Asked asked) {
