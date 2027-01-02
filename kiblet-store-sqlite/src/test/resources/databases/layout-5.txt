@@ -1,0 +1,85 @@
+# What the owner could read in layout-5.sqlite, taken from the Kiblet that made it. Everything in it is made up.
+project example-desk: Example desk, private, none
+project example-shop: Example shop, public, code
+version 1019bf74-3bba-3e13-ae3c-53352bdee0dd of rule 945f7888-2c18-3dc8-b54e-661c9c9a9177, number 1: waiting
+  for project example-shop, P2, kinds none, paths none
+  text: Wrap every parcel in paper.
+  reason: Foil cannot be reused.
+  source: ADR-0001
+  proposed by Example agent at 2026-12-28T08:14:14.098Z
+  answer: none
+  for the public: none
+version 491f8c0b-edde-302c-ad04-fcb86fa73b6c of rule 5041f9eb-c7c8-3baf-b4f6-15790a1b30b9, number 1: withdrawn
+  for all projects, P2, kinds none, paths none
+  text: Cups are blue.
+  reason: They were cheap.
+  source: none
+  proposed by Alice at 2026-12-28T08:26:26.182Z
+  answer: yes by Alice at 2026-12-28T08:27:27.189Z
+  for the public: none
+version 656686f4-e9e4-3c31-99d4-9f42629dc768 of rule 80c018fe-a1ab-3371-95ae-be207b3aa46c, number 2: in-force
+  for all projects, P2, kinds none, paths none
+  text: Lamps and screens are off at night.
+  reason: It saves more power.
+  source: none
+  proposed by Alice at 2026-12-28T08:24:24.168Z
+  answer: yes by Alice at 2026-12-28T08:25:25.175Z
+  for the public: none
+version b227430d-ab78-3ad4-95e6-9e983ff4e85d of rule 80c018fe-a1ab-3371-95ae-be207b3aa46c, number 1: replaced
+  for all projects, P2, kinds none, paths none
+  text: Lamps are off at night.
+  reason: It saves power.
+  source: none
+  proposed by Alice at 2026-12-28T08:22:22.154Z
+  answer: yes by Alice at 2026-12-28T08:23:23.161Z
+  for the public: none
+version bc76b3f5-c9e4-3876-9423-2f6ce33138f2 of rule a9efb29a-c376-3825-8c39-1b39972b35a1, number 1: rejected
+  for project example-desk, P2, kinds none, paths none
+  text: Doors are locked.
+  reason: Somebody came in.
+  source: none
+  proposed by Example agent at 2026-12-28T08:20:20.140Z
+  answer: no by Alice at 2026-12-28T08:21:21.147Z
+  for the public: none
+version c2ffe180-1d34-33ba-8be6-3f9616dceeca of rule 869c82af-a8a6-31d4-a355-c93644b9088d, number 2: outdated
+  for project example-shop, P2, kinds none, paths none
+  text: Ship from Monday to Saturday.
+  reason: There is a van now.
+  source: none
+  proposed by Example agent at 2026-12-28T08:18:18.126Z
+  answer: none
+  for the public: none
+version c890ae21-978c-3551-b0d2-cd4910a5d0d1 of rule 869c82af-a8a6-31d4-a355-c93644b9088d, number 3: waiting
+  for project example-shop, P2, kinds none, paths none
+  text: Ship on every day.
+  reason: There are two vans now.
+  source: none
+  proposed by Example agent at 2026-12-28T08:19:19.133Z
+  answer: none
+  for the public: none
+version cf5a80fe-5778-33a9-b2af-eabbbed1c99e of rule 869c82af-a8a6-31d4-a355-c93644b9088d, number 1: in-force
+  for project example-shop, P2, kinds none, paths none
+  text: Ship from Monday to Friday.
+  reason: No van at the weekend.
+  source: ADR-0002
+  proposed by Example agent at 2026-12-28T08:15:15.105Z
+  answer: yes by Alice at 2026-12-28T08:16:16.112Z
+  for the public: Alice at 2026-12-28T08:17:17.119Z
+report 46a8c5b9-6f1e-3a47-921f-41b50ee1e597: new, shop-records 1, docs/adr/0001-example.md at r1, since 2026-12-28T08:04:04.028Z
+  text: ---\ntitle: "ADR-0001: Wrap in paper"\ndoc_status: active\nkind: ADR\n---\n## Status\n\nAccepted.\n\n## Decision\n\nEvery parcel is wrapped in paper.\n
+report 4bfda31a-a689-3a3b-86f4-6e4df100942e: new, shop-records 2, docs/adr/0002-example.md at r1, since 2026-12-28T08:04:04.028Z
+  text: ---\ntitle: "ADR-0002: Ship on weekdays"\ndoc_status: active\nkind: ADR\n---\n## Status\n\nAccepted.\n\n## Decision\n\nParcels leave from Monday to Friday.\n
+report 916b7656-8eba-3290-9edc-a03cdec2a197: new, handbook-too 3, docs/adr/0003-example.md at r2, since 2026-12-28T08:05:05.035Z
+  text: ---\ntitle: "ADR-0003: Lamps are off at night"\ndoc_status: active\nkind: ADR\n---\n## Status\n\nAccepted.\n\n## Decision\n\nThe last one turns them off.\n
+report d21f6c73-c872-33d7-a4a4-c7ff58ab22e9: changed, handbook 1, docs/adr/0001-example.md at r5, since 2026-12-28T08:12:12.084Z
+  text: ---\ntitle: "ADR-0001: Doors stay shut"\ndoc_status: active\nkind: ADR\n---\n## Status\n\nAccepted.\n\n## Decision\n\n1. Doors are shut.\n2. Windows are open in May.\n
+report 4155651f-f012-3ec0-ad9b-397902313245: new, handbook 2, docs/adr/0002-example.md at r3, since 2026-12-28T08:08:08.056Z
+  text: ---\ntitle: "ADR-0002: Plants get water"\ndoc_status: active\nkind: ADR\n---\n## Status\n\nPerhaps.\n\n## Decision\n\nOn Fridays.\n
+report 668f61d5-143e-31ba-8caa-62f61c27feef: new, handbook 3, docs/adr/0003-example.md at r3, since 2026-12-28T08:06:06.042Z
+  text: ---\ntitle: "ADR-0003: Lamps are off at night"\ndoc_status: active\nkind: ADR\n---\n## Status\n\nAccepted.\n\n## Decision\n\nThe last one turns them off.\n
+report 4f8f0856-93c8-3141-8353-8e9cc1178966: new, handbook-of-desk 1, docs/adr/0001-example.md at r4, since 2026-12-28T08:07:07.049Z
+  text: ---\ntitle: "ADR-0001: Doors stay shut"\ndoc_status: active\nkind: ADR\n---\n## Status\n\nAccepted.\n\n## Decision\n\n1. Doors are shut.\n2. Windows too.\n
+report cc5bd7ca-340c-33ad-91d6-0ffabed38874: new, shop-decisions 2, docs/adr/0002-example.md at r6, since 2026-12-28T08:13:13.091Z
+  text: ---\ntitle: "ADR-0002: Ship on weekdays"\ndoc_status: active\nkind: ADR\n---\n## Status\n\nAccepted.\n\n## Decision\n\nParcels leave from Monday to Friday.\n
+report ac02d148-9bc9-37de-9e41-94c03b8b53c5: new, shop-decisions 3, docs/adr/0003-example.md at r6, since 2026-12-28T08:13:13.091Z
+  text: ---\ntitle: "ADR-0003: Count twice"\ndoc_status: active\nkind: ADR\n---\n## Status\n\nAccepted.\n\n## Decision\n\nTwo people count the stock.\n

@@ -22,7 +22,7 @@ The example below is named `acme`. It takes its store from [`examples/memory-sto
 mkdir -p acme-store/src/main/java/com/example/memorystore
 mkdir -p acme-store/src/main/resources/META-INF/services
 mkdir -p acme-store/src/test/java/com/example/memorystore
-cp kiblet/examples/memory-store/src/main/java/com/example/memorystore/{Memory,Records,Exceptions,RuleBook,Projects,OwnerSide,ProjectSide,SourceSide,ExampleStore}.java \
+cp kiblet/examples/memory-store/src/main/java/com/example/memorystore/{Memory,Records,Exceptions,RuleBook,Projects,MapSide,OwnerSide,ProjectSide,SourceSide,ExampleStore}.java \
   acme-store/src/main/java/com/example/memorystore/
 ```
 
@@ -141,7 +141,7 @@ The comments of `Store` and of the views and records that it names are the contr
 
 ```bash
 unzip -p kiblet/build/adapter-kit/libraries/dev/ocelle/kiblet/kiblet-core/*/*-sources.jar \
-  'dev/ocelle/kiblet/core/store/*' 'dev/ocelle/kiblet/core/source/*'
+  'dev/ocelle/kiblet/core/store/*' 'dev/ocelle/kiblet/core/source/*' 'dev/ocelle/kiblet/core/map/*'
 ```
 
 The example's `ExampleStore` shows the smallest way to keep them, apart from what memory cannot do.
@@ -161,7 +161,7 @@ The operator can give it as an argument (`--acme.url=...`), in the environment (
 
 ### The shared tests
 
-Four classes test a store. Extend all four. Each asks you for `newPlace()`: a new, empty place to keep data, given as a supplier. Each `get()` opens a store at that same place, so a second one finds the data of the first. `StoreContract`, `SourceRecordsContract` and `ExceptionsContract` close the first store before it opens the next, so an `open` that refuses a second server passes. The random histories call `newPlace()` from several threads and use the places side by side, so two places share nothing.
+Six classes test a store. Extend all six. Each asks you for `newPlace()`: a new, empty place to keep data, given as a supplier. Each `get()` opens a store at that same place, so a second one finds the data of the first. `StoreContract`, `SourceRecordsContract` and `ExceptionsContract` close the first store before it opens the next, so an `open` that refuses a second server passes. The random histories call `newPlace()` from several threads and use the places side by side, so two places share nothing.
 
 `acme-store/src/test/java/com/example/memorystore/AcmeStoreTest.java`:
 
@@ -238,7 +238,44 @@ class AcmeRandomHistoriesTest extends RandomHistories {
 }
 ```
 
-The random histories open each place only once, so they do not find a store that forgets its data when it is opened again. `StoreContract` does. They do not touch sources, exceptions or drift reports. When a random history fails, it prints a seed; add `-Pseed=<number>` to repeat it.
+`acme-store/src/test/java/com/example/memorystore/AcmeMapTest.java`, for the overview of the owner:
+
+```java
+package com.example.memorystore;
+
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.store.tests.MapContract;
+import java.util.function.Supplier;
+
+class AcmeMapTest extends MapContract {
+
+    @Override
+    protected Supplier<Store> newPlace() {
+        var memory = new Memory();
+        return () -> new ExampleStore(memory);
+    }
+}
+```
+
+`acme-store/src/test/java/com/example/memorystore/AcmeMapHistoriesTest.java`, for the same after random histories:
+
+```java
+package com.example.memorystore;
+
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.store.tests.MapHistories;
+import java.util.function.Supplier;
+
+class AcmeMapHistoriesTest extends MapHistories {
+
+    @Override
+    protected Supplier<Store> newPlace() {
+        return () -> new ExampleStore(new Memory());
+    }
+}
+```
+
+The random histories open each place only once, so they do not find a store that forgets its data when it is opened again. `StoreContract` does. Those of `RandomHistories` do not touch sources, exceptions or drift reports; those of `MapHistories` have records of sources. When a random history fails, it prints a seed; add `-Pseed=<number>` to repeat it.
 
 What the port promises, and who checks it:
 
@@ -258,11 +295,20 @@ What the port promises, and who checks it:
 | `alike` and `find` give only rules that share a word with the question, or the beginning of one. | shared tests |
 | Search words come back to the owner as given, with every version and in the history. For a project they find only its own proposals. | shared tests |
 | A project that becomes public starts afresh: what it proposed before does not count as its own while it is public. The order of the entries decides, not their time. | shared tests |
+| What a version was proposed from comes back to the owner with it, in every state, and in the history. | shared tests |
+| `report` gives the last report with this identifier of a record of a source that was named, also if someone is done with it. For every other identifier it gives some last report of these sources, the same one whatever was asked, and nothing only if they have none. | shared tests |
+| `reports` gives each record with a last report that may be named, as `report` says it, also if someone is done with it. It leaves out a report that is held back. | shared tests |
+| `reports` reads no text and no standings of a record that it leaves out, so that the list takes the same time whatever the size of what is held back. | **you** |
+| `LastReport.mayBeNamed` is what `Offer` of the core says for the standings of the report and of the last entry of the record. It changes with every entry, also with that of an answer. | shared tests |
+| `report` does the same work whether the identifier is there or not, looks only for one that is equal, and reads no text and no standings. | **you** |
 | A reading stores only what is kept about its own source, and `known()` gives only that. Sources whose keys differ in any part share nothing there. | shared tests |
 | `leftOutRecords` and `past` cover the sources with the same project setting as the reader that `which` accepts. `which` is never asked about a source with another setting. | shared tests |
 | `leftOutRecords` gives the numbers that ever got a no in these sources, also after a later yes, each with the identifier of the last entry added for it there. | shared tests |
 | `past` gives every entry of these sources about one number, one after the other in the order added, each with its source and its answer. | shared tests |
 | Neither gives anything of a source with another project setting. A source for all projects and a source of a project never see each other's. Both see what this call has added. | shared tests |
+| `newest` gives the last entry of a record in exactly this source. | shared tests |
+| `map` gives the numbers, lists and connections that the comments of `MapView` describe, each list in its order and in parts without a gap or a double. | shared tests |
+| `map` reads no texts, and holds neither all items at once nor all pairs of groups. | **you** |
 | `leftOutRecords` reads no text of an entry, `past` does not hold all entries at once, and neither passes a row of a source with another project setting or of one that `which` does not accept. | **you** |
 | Of each record the owner and a reading see the last entry added, the last one with a report, every answer it ever got and the marks of that report; of each source the last state. | shared tests |
 | They also see the time of the entry with the report, and the time at which the question of the last entry was first asked. | shared tests |
@@ -395,6 +441,22 @@ So that Kiblet can ask again about a text that the owner said no to, a reading a
 - `SourceChanges.past`: every entry of these sources about one record, in the order added
 
 The record `Past` is new. A store needs the order of the entries over all sources. The example keeps one list of them for that ([`Memory`](../examples/memory-store/src/main/java/com/example/memorystore/Memory.java)), and [`SourceSide`](../examples/memory-store/src/main/java/com/example/memorystore/SourceSide.java) shows the two methods.
+
+So that a rule can name the record that it comes from, the port has one more method and two values. An adapter without the method does not build. An old build of it starts, but every `record_done` of an agent fails, and so does every new proposal that names a report. Nothing is stored then. Add them:
+
+- `ProjectView.report`: the last report of a record, by its identifier, and only among the sources that the core names. It is a `LastReport`: which record it is, and whether a proposal may name it. If there is none with this identifier, give a last report of these sources that does not depend on what was asked, such as the first one. The core looks at it in the same way and then compares the identifier. Do the same work in both cases: look for the report and for the one in its place every time, and choose afterwards. Look only in those sources, never by the identifier alone, and only for one that is equal. How long the answer takes must not tell an agent that a report is there which it may not know, or that one is held back.
+- `Offer.holds` in the package `dev.ocelle.kiblet.core` says whether a report may be named, from the `standings` of the last entry with a report and of the last entry of the record. Ask it when you store an entry, also that of an answer, and keep what it says with the entry. Do not read standings when you are asked for a report: they have no limit. For records from before, ask it once in your upgrade. If a new Kiblet changes the rule, make the answers anew. The example asks it each time, as it holds everything in memory.
+- `ProjectView.reports` leaves out the reports that may not be named. Look first at the answer that you keep with the last entry of the record, and only then read the text and the standings of the others. An adapter that still gives them all builds, and the shared tests fail. The core leaves them out too.
+- `madeFrom`, the last part of `Act.Proposed` and of `Version`: the records that a version was proposed from. Store them with the proposal, and give them back to the owner and in the history, never to a project. Their order is not promised. Both values can still be made without them, and a proposal from before has none.
+
+An adapter that forgets `madeFrom` builds, and the shared tests fail. `ItemId.ofRecord` of the package `dev.ocelle.kiblet.core.map` gives the identifier of a record. Its form never changes, so you can store it.
+
+For the overview of the owner, the port has two more methods. An adapter without them does not build. An old build of it starts, and only the overview fails. Add them:
+
+- `OwnerView.newest`: the last entry of a record in one source
+- `OwnerView.map`: a `MapView`, which answers ten questions about groups, rules, items and clashes, with identifiers and numbers only. It gets the sources in the settings with each call, so do not store what depends on them.
+
+You need not count yourself. `Tally` in the package `dev.ocelle.kiblet.core.map` does it, and knows which link counts and what a clash is. For each question, give it the versions of each rule without their texts, the contradictions of the current ones, how many items each project holds, and the items that versions name. It wants a number for each rule and each item that grows in the order of storing. [`MapSide`](../examples/memory-store/src/main/java/com/example/memorystore/MapSide.java) in the example shows it. A count of your own is fine too, as long as it keeps what the comments say.
 
 The comments of all these methods say what they must do. In the example, [`ProjectSide`](../examples/memory-store/src/main/java/com/example/memorystore/ProjectSide.java) and [`OwnerSide`](../examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java) show one way for the rules, and [`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) for the exceptions. Then run [the shared tests](#the-shared-tests), with `ExceptionsContract` among them.
 

@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.map.Choice;
 import dev.ocelle.kiblet.core.source.Source;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
@@ -70,6 +71,27 @@ class OwnerReadsTest {
         var waits = desks.owner.proposeRule(content("waits", IN_APPLE)).version();
 
         assertDoesNotThrow(() -> without(Set.of("approved"), store).forOwner(ALICE).preview(waits));
+    }
+
+    /** NFR-003 of {@code kitty-specs/kiblet-origin-01MB7J49/spec.md}: a text for each entry of the part, and no other. */
+    @Test
+    void theOverviewReadsOnlyTheTextsOfItsPart() {
+        var source = new SourceFixture();
+        for (var number = 1; number < 6; number++) {
+            source.put(number, "Accepted.", "We do.");
+            source.desks.inForce("rule " + number, IN_APPLE);
+        }
+        source.read();
+        var asked = new ArrayList<String>();
+        var owner = new Kiblet(WatchedStore.of(source.store, (question, _) -> asked.add(question)), () -> NOW,
+                UUID::randomUUID, List.of(new Source(SourceFixture.TEAM, false, Optional.empty()))).forOwner(ALICE);
+
+        assertEquals(3, owner.mapRules(Choice.EVERYTHING, Optional.empty(), 3).answer().size());
+        assertEquals(List.of("map", "now", "now", "now", "projects"), asked);
+        asked.clear();
+        assertEquals(2, owner.mapItemsWithoutRule(Optional.empty(), Optional.empty(), Optional.empty(), 2).answer()
+                .size());
+        assertEquals(List.of("map", "newest", "newest", "projects"), asked);
     }
 
     @Test

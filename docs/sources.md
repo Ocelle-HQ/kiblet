@@ -48,7 +48,7 @@ Environment variables work too, for example `KIBLET_SOURCES_0_NAME`, `KIBLET_SOU
 
 With `public-projects`, agents of public projects can see the address of the source in the link of a record, so a path on your server or the name of a host, unless you set `links`.
 
-**A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. A no still holds for it in most cases, but not after a change of the project ([more](#which-sources-share-answers)). What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again.
+**A change of name, address, branch, folder or project makes a new source.** It starts empty and reports every record again. A no still holds for it in most cases, but not after a change of the project ([more](#which-sources-share-answers)). What was noticed for the old one is no longer shown. It is not counted as removed, and it comes back if you set the old values again. In the owner's [overview](approving-app.md#the-overview) a source that only gets another name keeps its records. After any other of these changes, an old record is still shown there as the origin of the rules that were made from it.
 
 ## Keys and the branch
 
@@ -120,6 +120,21 @@ Accepted.
 
 Supersedes [ADR-0001](0001-logs.md).
 ```
+
+## The rules that come from a record
+
+An agent can name the report that a rule [comes from](agents.md#decision-records). Kiblet then keeps with that version of the rule which record it was. A record is known by its place (the address, branch and folder of the source, and its `project` setting) and its number.
+
+| What happens | What the rule keeps |
+|---|---|
+| The file changes, or its record is approved again | the same record |
+| You say no to the record | the same record. The rule stays as it is, and no agent gets text of the record by it |
+| The source gets another name | the same record |
+| You take the source out of the settings | the same record |
+| The address, branch, folder or `project` changes | the old record. The files are new records, without a rule |
+| The record gets another number | the old number. It is a new record |
+| Two sources read the same place, for the same project | one record |
+| You restore a backup | the same record |
 
 ## When Kiblet asks a person
 

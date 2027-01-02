@@ -10,6 +10,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 /**
@@ -24,6 +26,8 @@ public final class Kiblet {
     private final InstantSource clock;
     private final Supplier<UUID> ids;
     private final Records records;
+    /** One overview at a time, in the order in which they came: each takes long, and all others wait for the store. */
+    private final Lock overviews = new ReentrantLock(true);
 
     /**
      * Without sources.
@@ -97,7 +101,7 @@ public final class Kiblet {
     public OwnerDesk forOwner(Identity by, Runnable allowed) {
         var owner = new Owner(by);
         TextRules.check(by);
-        return new OwnerDesk(store, clock, ids, records, owner, Objects.requireNonNull(allowed, "allowed"));
+        return new OwnerDesk(store, clock, ids, records, overviews, owner, Objects.requireNonNull(allowed, "allowed"));
     }
 
     /**

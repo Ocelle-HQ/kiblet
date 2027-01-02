@@ -1,0 +1,33 @@
+{
+  "accept_commit": "3b0b0c7b63094af94ef0372345fca1a495560ee0",
+  "acceptance_history": [
+    {
+      "accept_commit": "3b0b0c7b63094af94ef0372345fca1a495560ee0",
+      "acceptance_mode": "pr",
+      "accepted_at": "2027-01-01T19:38:22.777809+00:00",
+      "accepted_by": "orchestrator",
+      "accepted_from_commit": "091dd1700bce84c04a01f9200f4cf945809b00c1"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2027-01-01T19:38:22.777809+00:00",
+  "accepted_by": "orchestrator",
+  "accepted_from_commit": "091dd1700bce84c04a01f9200f4cf945809b00c1",
+  "coordination_branch": "kitty/mission-kiblet-origin-01MB7J49",
+  "created_at": "2027-01-01T02:44:12.320081+00:00",
+  "flattened": false,
+  "friendly_name": "Kiblet origin: let the owner read what each rule was made from",
+  "mission_id": "01MB7J49S249YTC2DW3F0A06MM",
+  "mission_number": null,
+  "mission_slug": "kiblet-origin-01MB7J49",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "An agent that proposes a rule can name the report of the decision record it comes from. The owner reads rules, their origins and clashes one level at a time over the web interface, with small answers, also with 50,000 records. What agents see does not change.",
+  "purpose_tldr": "The owner sees what each rule was made from, which rules clash, and which records led to no rule.",
+  "slug": "kiblet-origin-01MB7J49",
+  "status_phase": "1",
+  "target_branch": "feat/kiblet-origin",
+  "topology": "coord",
+  "vcs": "git",
+  "vcs_locked_at": "2027-01-01T07:11:21.480487+00:00"
+}

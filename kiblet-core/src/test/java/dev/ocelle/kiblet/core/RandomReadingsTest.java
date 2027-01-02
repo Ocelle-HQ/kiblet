@@ -120,7 +120,8 @@ class RandomReadingsTest {
                                 "a missing file again beside a list that is left out",
                                 "a missing file of a list that is left out",
                                 "a yes only to struck-out words", "a refused text with other struck-out words",
-                                "an answer to the words of a decision that had ended"))
+                                "an answer to the words of a decision that had ended",
+                                "a report that may be named", "a report that may not be named"))
                 .flatMap(names -> names).filter(name -> !counts.containsKey(name)).toList();
         assertEquals(List.of(), missing, "never happened");
     }
@@ -363,6 +364,7 @@ class RandomReadingsTest {
         private int newQuestions;
         /** What the owner saw when a question was new. */
         private final Map<QuestionId, EntryId> seen = new HashMap<>();
+        private final Set<EntryId> everListed = new HashSet<>();
         private final Random random;
         private final SourceFixture source = new SourceFixture();
         private final Map<Integer, Doc> docs = new TreeMap<>();
@@ -1490,6 +1492,26 @@ class RandomReadingsTest {
                     .map(SourceKey::name).toList();
             assertEquals(given.stream().filter(report -> ofOpen.contains(report.record().source())).toList(),
                     source.banana.reports());
+            checkNames(given);
+        }
+
+        /** issue 32: a proposal may name exactly the reports of the list, as nobody is done with one here. */
+        private void checkNames(List<WaitingReport> given) {
+            var listed = given.stream().map(WaitingReport::id).collect(Collectors.toSet());
+            everListed.addAll(listed);
+            for (var report : everListed) {
+                assertEquals(listed.contains(report), mayBeNamed(report), "a proposal from " + report);
+                count(listed.contains(report) ? "a report that may be named" : "a report that may not be named");
+            }
+        }
+
+        /** Without storing one: the limit is asked last. */
+        private boolean mayBeNamed(EntryId report) {
+            var refused = assertThrows(RuntimeException.class, () -> source.apple.proposeRule(
+                    DeskFixture.content("from a record", DeskFixture.IN_APPLE), List.of(), (_, _) -> {
+                        throw new IllegalStateException("the limit");
+                    }, Optional.of(report)));
+            return !(refused instanceof Refused);
         }
 
         /** Every string of a report: what the owner refused is nowhere, and nothing else is missing. */

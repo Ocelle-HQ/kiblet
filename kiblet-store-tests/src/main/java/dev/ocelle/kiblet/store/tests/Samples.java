@@ -12,8 +12,15 @@ import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.map.Item;
+import dev.ocelle.kiblet.core.map.ItemId;
+import dev.ocelle.kiblet.core.map.ItemKind;
+import dev.ocelle.kiblet.core.source.EntryId;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Entry;
+import dev.ocelle.kiblet.core.store.Noticed;
+import dev.ocelle.kiblet.core.store.ReportKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -67,6 +74,23 @@ final class Samples {
 
     static Act.Proposed proposed(int rule, int version, int number, Content content, List<String> searchWords) {
         return new Act.Proposed(rule(rule), version(version), number, content, Optional.empty(), searchWords);
+    }
+
+    /** Proposed from these records. Each needs an entry first. */
+    static Act.Proposed proposed(int rule, int version, int number, Content content, Item... madeFrom) {
+        return new Act.Proposed(rule(rule), version(version), number, content, Optional.empty(), List.of(),
+                List.of(madeFrom));
+    }
+
+    static Item record(SourceKey source, int number) {
+        return new Item(ItemKind.RECORD, ItemId.ofRecord(source, number));
+    }
+
+    /** An entry about a record, which makes an item of it. */
+    static Noticed entry(int id, int number) {
+        return new Noticed(new EntryId(new UUID(3, id)), number, "docs/adr-" + number + ".md", "rev " + id,
+                "text " + id, "standings 1\nwhole COUNTS\ndiffers decision " + id + "\n",
+                Optional.of(ReportKind.NEW), Optional.empty());
     }
 
     static Act.Approved approved(int version) {

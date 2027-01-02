@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core;
 
+import dev.ocelle.kiblet.core.map.Item;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.VisibleRule;
 import java.util.List;
@@ -89,9 +90,14 @@ final class ProposalRules {
 
     /** The next version of the rule, or the first one of a new rule. */
     Act.Proposed next(RuleId rule, VersionId version, Content content, List<String> searchWords) {
+        return next(rule, version, content, searchWords, List.of());
+    }
+
+    Act.Proposed next(RuleId rule, VersionId version, Content content, List<String> searchWords,
+            List<Item> madeFrom) {
         var number = 1 + ofRule(rule).mapToInt(Known::number).max().orElse(0);
         return new Act.Proposed(rule, version, number, content, inState(State.WAITING, rule).map(Known::id),
-                searchWords);
+                searchWords, madeFrom);
     }
 
     private Stream<Known> ofRule(RuleId rule) {

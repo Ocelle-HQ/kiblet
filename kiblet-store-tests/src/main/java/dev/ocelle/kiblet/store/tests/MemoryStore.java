@@ -19,6 +19,7 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.search.Ranking;
 import dev.ocelle.kiblet.core.search.Standing;
@@ -29,6 +30,7 @@ import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Effect;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
@@ -303,12 +305,18 @@ public final class MemoryStore implements Store {
 
         @Override
         public void propose(Instant at, Identity by, Act.Proposed proposed) {
+            MemoryRecords.checkItems(data.records(), proposed);
             data.entries().add(new Entry(at, by, Optional.of(asker), proposed));
         }
 
         @Override
         public List<VisibleReport> reports() {
             return MemoryRecords.reports(data.records(), asker);
+        }
+
+        @Override
+        public Optional<LastReport> report(Set<SourceKey> among, EntryId report) {
+            return MemoryRecords.report(data.records(), among, report);
         }
 
         @Override
@@ -439,6 +447,19 @@ public final class MemoryStore implements Store {
                             rule.versions().stream().map(Version::state).toList()))));
         }
 
+        @Override
+        public Optional<Noticed> newest(SourceKey source, int number) {
+            return MemoryRecords.entered(data.records()).toList().reversed().stream()
+                    .filter(entered -> entered.source().equals(source) && entered.entry().number() == number)
+                    .map(MemoryRecords.Entered::entry).findFirst();
+        }
+
+        @Override
+        public MapView map(List<SourceKey> configured) {
+            return new MemoryMap(projects(), rules(), data.entries().size(),
+                    MemoryRecords.entered(data.records()).map(MemoryRecords.Entered::past).toList(), configured);
+        }
+
         /** Each rule with the versions that are wanted; none without one. */
         private List<Rule> rules(Predicate<Version> wanted) {
             return rules().stream()
@@ -453,6 +474,7 @@ public final class MemoryStore implements Store {
 
         @Override
         public void add(Instant at, Act act) {
+            MemoryRecords.checkItems(data.records(), act);
             data.entries().add(new Entry(at, owner, Optional.empty(), act));
         }
 
@@ -641,7 +663,7 @@ public final class MemoryStore implements Store {
                 var id = proposed.version();
                 var version = new Version(id, proposed.number(), proposed.content(), entry.by(), entry.at(),
                         entry.project(), states.get(id), Optional.ofNullable(answers.get(id)),
-                        Optional.ofNullable(permissions.get(id)), proposed.searchWords());
+                        Optional.ofNullable(permissions.get(id)), proposed.searchWords(), proposed.madeFrom());
                 versions.computeIfAbsent(proposed.rule(), rule -> new ArrayList<>()).add(version);
             }
         }

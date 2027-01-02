@@ -12,6 +12,7 @@ import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.map.ItemId;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -26,7 +27,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @ServerWithProjects
-class ProposalAddressesTest extends WithRules {
+class ProposalAddressesTest extends WithRecords {
 
     private static final String PROPOSALS = "/owner/proposals";
 
@@ -56,10 +57,30 @@ class ProposalAddressesTest extends WithRules {
                 {"kind":"contradicts","rule":"%s","version":null,"part":null}],
                 "proposedBy":{"name":"Example agent","agent":true},"proposedAt":"%s",
                 "answer":null,"publicApproval":null,"hiddenCharacters":[],
-                "searchWords":[],"searchWordsHiddenCharacters":false}
+                "searchWords":[],"searchWordsHiddenCharacters":false,"madeFrom":[]}
                 """.formatted(proposal.version().value(), proposal.rule().value(), project.value(),
                 old.version().value(), other.rule().value(),
                 desk().look(proposal.version()).version().at())), item);
+    }
+
+    /** issue 32, criterion 1: while it waits, and after a yes. */
+    @Test
+    void theRecordThatAVersionWasProposedFromIsThere() throws Exception {
+        var number = number();
+        put(TEAM, number, "We do.");
+        read(TEAM);
+        var project = project();
+        var agent = agent(project, "Example agent");
+        var report = agent.reports().stream().filter(waits -> waits.record().number() == number).findFirst()
+                .orElseThrow().id();
+        var version = agent.proposeRule(content(project, "From a record."), List.of(), (_, _) -> { },
+                Optional.of(report)).own().version();
+        var expected = JsonMapper.shared().readTree("[{\"kind\":\"record\",\"item\":\"%s\"}]"
+                .formatted(ItemId.ofRecord(TEAM, number).value()));
+
+        assertEquals(expected, items(get(of(project))).getFirst().get("madeFrom"));
+        desk().yes(version);
+        assertEquals(expected, get("/owner/versions/" + version.value()).get("version").get("madeFrom"));
     }
 
     @Test
