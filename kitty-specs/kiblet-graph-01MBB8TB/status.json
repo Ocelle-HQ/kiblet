@@ -27,6 +27,9 @@
       "last_event_id": "01MBBFNE8XPRKQEK497VW7MSPA",
       "last_transition_at": "2027-01-02T15:18:05.341467+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Done; verify green in 293 s"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 31636,
