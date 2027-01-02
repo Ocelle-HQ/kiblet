@@ -21,15 +21,21 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.AskAnswer;
+import dev.ocelle.kiblet.core.Asked;
+import dev.ocelle.kiblet.core.Case;
+import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Limit;
 import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.OwnProposal;
 import dev.ocelle.kiblet.core.OwnProposals;
 import dev.ocelle.kiblet.core.Owner;
+import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.Proposal;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.RequestState;
+import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.SourceView;
 import dev.ocelle.kiblet.core.State;
@@ -41,6 +47,7 @@ import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.server.agents.Twins.Leak;
 import dev.ocelle.kiblet.server.agents.Twins.Server;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -53,6 +60,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -846,6 +854,165 @@ class TwinsTest {
     @MethodSource("leaksOfTheNewTools")
     void aPlantedLeakOfANewToolIsFound(Planted planted) {
         assertThrows(Twins.Difference.class, () -> fourLooks(planted.leak()));
+    }
+
+    // Issue 25: the numbers behind the rules and in a drift report, and the exceptions that fit what is named
+
+    private static final String AT_WORK = "the pull request of the shop";
+    private static final String AT_PLACE = "src/Shop.java";
+    /** Its work and place, and those that share one of the two with it or none. */
+    private static final List<Case> OF_THE_HIDDEN = List.of(new Case(AT_WORK, AT_PLACE),
+            new Case("hidden work", AT_PLACE), new Case(AT_WORK, "src/Hidden.java"),
+            new Case("hidden work elsewhere", "src/Elsewhere.java"));
+
+    private static Map<String, Object> asked(VersionId version, Case about, String wrong) {
+        return Map.of("version", version.value().toString(), "work", about.work(), "place", about.place(),
+                "wrong", wrong, "reason", "Needed.", "side_effects", "None.");
+    }
+
+    /** More than 10 for one case, and some at its place, some for its work and some that share neither. */
+    private static void allowedForTheShop(Server server, VersionId forAll, String when) {
+        var cases = new ArrayList<>(Collections.nCopies(17, new Case(AT_WORK, AT_PLACE)));
+        for (var about : List.of(new Case("another work", AT_PLACE), new Case(AT_WORK, "src/Other.java"),
+                new Case("a third work", "src/Third.java"))) {
+            cases.addAll(Collections.nCopies(2, about));
+        }
+        for (var number = 0; number < cases.size(); number++) {
+            // So long that the exceptions of each filter need two parts.
+            var wrong = when + " " + number + " " + "x".repeat(480);
+            var answer = server.shop.askException(forAll, cases.get(number), wrong,
+                    new RequestTexts("Needed.", "None.", Optional.empty()), _ -> { });
+            server.owner.yes(((AskAnswer.Waits) answer).id());
+        }
+    }
+
+    private static void allowedWhereNobodyMaySee(Server server, ProjectDesk desk, String whose) {
+        for (var about : OF_THE_HIDDEN) {
+            for (var number = 0; number < 3; number++) {
+                var id = server.askSecretly(desk, asked(server.forAll.version(), about, whose + " " + number));
+                server.secretly.yes(id);
+            }
+        }
+    }
+
+    /** The shop becomes public. Only then does it get its own, around those of the other project. */
+    private static Consumer<Server> shopWithExceptions(boolean hasTheHidden, AtomicReference<VersionId> forAll) {
+        return server -> {
+            forAll.set(server.forAll.version());
+            if (hasTheHidden) {
+                allowedWhereNobodyMaySee(server, server.shopBefore, "from before");
+            }
+            server.owner.setPublic(SHOP, true);
+            allowedForTheShop(server, forAll.get(), "early");
+            if (hasTheHidden) {
+                allowedWhereNobodyMaySee(server, server.other, "of the other");
+            }
+            allowedForTheShop(server, forAll.get(), "late");
+        };
+    }
+
+    private static void lookAtExceptions(Leak leak) {
+        var forAll = new AtomicReference<VersionId>();
+        var twins = new Twins(false, shopWithExceptions(true, forAll), shopWithExceptions(false, forAll), leak);
+        var version = forAll.get().value().toString();
+
+        var rules = twins.parts("approved rules apply.", "get_rules", Map.of());
+        assertTrue(rules.contains("A person allowed 46 exceptions from this rule."), rules);
+
+        twins.same("There are 24 more for this work and place, and 12 others", "report_drift",
+                Twins.drift(forAll.get(), AT_WORK, AT_PLACE));
+        twins.same("Not shown: 43 exceptions, 35 of them", "report_drift",
+                Twins.drift(forAll.get(), "a new work", AT_PLACE));
+        twins.same("Not shown: 46 exceptions, 38 of them", "report_drift",
+                Twins.drift(forAll.get(), AT_WORK, "src/New.java"));
+        twins.same("Not shown: 46 other exceptions", "report_drift",
+                Twins.drift(forAll.get(), "a new work", "src/New.java"));
+        for (var about : OF_THE_HIDDEN.subList(1, OF_THE_HIDDEN.size())) {
+            twins.same("Not shown: ", "report_drift", Twins.drift(forAll.get(), about.work(), about.place()));
+        }
+
+        twins.parts("Only an approved request", "get_exceptions", Map.of());
+        twins.parts("Only an approved request", "get_exceptions", Map.of("version", version));
+        twins.parts("fit what you named", "get_exceptions", Map.of("work", AT_WORK));
+        twins.parts("fit what you named", "get_exceptions", Map.of("place", AT_PLACE));
+        twins.parts("fit what you named", "get_exceptions",
+                Map.of("version", version, "work", AT_WORK, "place", AT_PLACE));
+        for (var about : OF_THE_HIDDEN.subList(1, OF_THE_HIDDEN.size())) {
+            var expected = about.place().equals(AT_PLACE) || about.work().equals(AT_WORK) ? " " : "No exception";
+            twins.same(expected, "get_exceptions", Map.of("work", about.work()));
+            twins.same(expected, "get_exceptions", Map.of("place", about.place()));
+            twins.same(" ", "get_exceptions",
+                    Map.of("version", version, "work", about.work(), "place", about.place()));
+        }
+    }
+
+    @Test
+    void theExceptionsOfOthersAndFromBeforeChangeNoNumberAndNoList() {
+        lookAtExceptions(Leak.NONE);
+    }
+
+    /** Approved ones that the shop must not learn of. */
+    private static Stream<ExceptionRequest> hiddenFromTheShop(Server server) {
+        var ofTheShop = server.shop.exceptionsThatCount(Optional.empty(), Optional.empty(), Optional.empty()).stream()
+                .map(asked -> asked.request().id()).collect(Collectors.toSet());
+        return server.owner.exceptions().stream().filter(asked -> asked.state() == RequestState.APPROVED)
+                .map(Asked::request).filter(request -> !ofTheShop.contains(request.id()));
+    }
+
+    private static String plus(String told, String number, long more) {
+        return Pattern.compile(number).matcher(told)
+                .replaceAll(found -> Long.toString(Long.parseLong(found.group()) + more));
+    }
+
+    /** Those that share the place or the work with the report, or neither, counted into its answer. */
+    private static Leak inADriftReport(boolean isNear, String... numbers) {
+        return (server, tool, sent, told) -> {
+            if (!tool.equals("report_drift")) {
+                return told;
+            }
+            var more = hiddenFromTheShop(server).filter(request -> isNear == (request.about().work()
+                    .equals(sent.get("work")) || request.about().place().equals(sent.get("place")))).count();
+            var said = told;
+            for (var number : numbers) {
+                said = plus(said, number, more);
+            }
+            return said;
+        };
+    }
+
+    private static Leak inTheFilter(String argument, Function<ExceptionRequest, String> value) {
+        return (server, tool, sent, told) -> tool.equals("get_exceptions") && sent.containsKey(argument)
+                ? told + hiddenFromTheShop(server).filter(request -> value.apply(request).equals(sent.get(argument)))
+                        .map(request -> "\nRequest " + request.id().value()).collect(Collectors.joining())
+                : told;
+    }
+
+    static Stream<LeakOfExceptions> leaksOfTheExceptions() {
+        return Stream.of(
+                new LeakOfExceptions("the number of get_rules counts all", (server, tool, _, told) -> tool.equals("get_rules")
+                        ? plus(told, "(?<=A person allowed )\\d+", hiddenFromTheShop(server).count()) : told),
+                new LeakOfExceptions("nearby counts all", inADriftReport(true, "(?<=Not shown: )\\d+(?= exceptions, )",
+                        "\\d+(?= of them)")),
+                new LeakOfExceptions("others counts all", inADriftReport(false, "(?<=Not shown: )\\d+",
+                        "(?<=place, and )\\d+(?= others)")),
+                new LeakOfExceptions("the filter by version",
+                        inTheFilter("version", request -> request.version().value().toString())),
+                new LeakOfExceptions("the filter by work", inTheFilter("work", request -> request.about().work())),
+                new LeakOfExceptions("the filter by place", inTheFilter("place", request -> request.about().place())));
+    }
+
+    record LeakOfExceptions(String name, Leak leak) {
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("leaksOfTheExceptions")
+    void aPlantedLeakOfAnExceptionIsFound(LeakOfExceptions planted) {
+        assertThrows(Twins.Difference.class, () -> lookAtExceptions(planted.leak()));
     }
 
     // Exceptions

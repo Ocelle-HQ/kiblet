@@ -142,7 +142,7 @@
   },
   {
     "name": "report_drift",
-    "description": "Say that work breaks a rule, before you send it back or let it pass. The answer says what to do. Report only what this work adds or changes, not what was there already. One report for each break.",
+    "description": "Say that work breaks a rule, before you send it back, undo it or let it pass. The answer says what to do. Report only what this work adds or changes, not what was there already. One report for each break.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -217,6 +217,18 @@
         "request": {
           "type": "string",
           "description": "The identifier of one request, to see all of it."
+        },
+        "version": {
+          "type": "string",
+          "description": "From get_rules, the identifier in brackets after the version number. With version, work or place you get every exception that counts now and fits, also old ones."
+        },
+        "work": {
+          "type": "string",
+          "description": "Only those for this work."
+        },
+        "place": {
+          "type": "string",
+          "description": "Only those at this place."
         },
         "more": {
           "type": "string",

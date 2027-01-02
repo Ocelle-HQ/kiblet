@@ -3,6 +3,7 @@ package dev.ocelle.kiblet.server.agents;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Answer;
@@ -11,7 +12,9 @@ import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reason;
 import dev.ocelle.kiblet.core.Reason.Field;
+import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.RuleId;
+import dev.ocelle.kiblet.core.TextRules;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.source.EntryId;
@@ -124,6 +127,45 @@ class WordsTest {
         for (var usual : List.of("", " ", "\ta b\u00a0", "caf\u00e9 \u20ac \ud83d\ude00", "[U+2028]",
                 "x".repeat(9_999), "\ud80c\udc00")) {
             assertEquals(usual, Words.visible(usual));
+        }
+    }
+
+    private static boolean isRefusedByTheCore(String text) {
+        try {
+            TextRules.check(new Identity(text, Identity.Kind.AGENT));
+            return false;
+        } catch (Refused refused) {
+            assertInstanceOf(Reason.BadCharacter.class, refused.reason());
+            return true;
+        }
+    }
+
+    /**
+     * issue 25: what is shown for a character follows from what the core refuses in a proposal, for every code point.
+     * Behind two joiners, a third one is a code unless the character between them is one that a person sees.
+     */
+    @Test
+    void everyCharacterIsShownAsTheCoreJudgesIt() {
+        var joiners = Set.of(0x200C, 0x200D, 0xFE0E, 0xFE0F);
+        var third = "[U+200D]x";
+        for (var codePoint = 0; codePoint <= Character.MAX_CODE_POINT; codePoint++) {
+            var character = Character.toString(codePoint);
+            var code = "[U+%04X]".formatted(codePoint);
+            var alone = character + "x";
+            var between = "\u200d\u200d" + character + "\u200dx";
+
+            var shownAlone = alone;
+            var shownBetween = between;
+            if (isRefusedByTheCore(alone)) {
+                shownAlone = code + "x";
+                shownBetween = "\u200d\u200d" + code + third;
+            } else if (joiners.contains(codePoint)) {
+                shownBetween = "\u200d\u200d" + code + third;
+            } else if (isRefusedByTheCore(between)) {
+                shownBetween = "\u200d\u200d" + character + third;
+            }
+            assertEquals(shownAlone, Words.visible(alone), () -> code + " alone");
+            assertEquals(shownBetween, Words.visible(between), () -> code + " between joiners");
         }
     }
 

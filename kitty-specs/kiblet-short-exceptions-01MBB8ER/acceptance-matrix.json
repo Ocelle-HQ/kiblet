@@ -1,0 +1,129 @@
+{
+  "mission_slug": "kiblet-short-exceptions-01MBB8ER",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "a rule with exceptions says how many, and names report_drift",
+      "proof_type": "automated_test",
+      "evidence": "RuleToolsTest.theExceptionsOfARuleStandBehindIt, oneExceptionIsToldAsOne, allExceptionsAreCountedAndNoneIsShown, whatIsNoExceptionNowIsNotThere",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "every part says what to do if any rule has exceptions",
+      "proof_type": "automated_test",
+      "evidence": "RuleToolsTest.everyPartSaysWhatExceptionsAreIfAnyRuleHasOne, AllowedCaseTest (each test follows these words)",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "get_exceptions gives every exception that counts and fits",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionToolsTest.theExceptionsThatFitWhatIsNamed, ifNothingFitsTheWordsAreAlwaysTheSame, anOldOneIsThereAfterMoreThanAHundredRequests, oneRequestGoesBeforeTheThreeArguments; ExceptionsOfAProjectTest.theExceptionsThatCountFitAllThatIsGiven",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "old calls work as before",
+      "proof_type": "automated_test",
+      "evidence": "PartsTest (unchanged), ExceptionToolsTest.oneRequestGoesBeforeTheThreeArguments; the kept assertions of ExceptionToolsTest and PartsTest; the review compared answers and values for the next part with main",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "characters are checked cheaply and shown as before",
+      "proof_type": "automated_test",
+      "evidence": "WordsTest.everyCharacterIsShownAsTheCoreJudgesIt; times in the log of WP01",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "the guide says what an agent sees, finds and may miss",
+      "proof_type": "automated_test",
+      "evidence": "docs/agents.md, section Exceptions",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "no cut list without a way on",
+      "proof_type": "automated_test",
+      "evidence": "ExceptionToolsTest.whatCanBeThisCaseIsCountedWithTheRest, othersAreCountedAndTheAnswerSaysToReadItToTheEnd, severalMoreHereAndOneOtherAreToldInOneSentence; AllowedCaseTest; TextsOfAgentsTest.theLongestAnswersToADriftReportAreShort; ExceptionHistoriesTest",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "nothing of another project, and nothing from before the project became public",
+      "proof_type": "automated_test",
+      "evidence": "TwinsTest.theExceptionsOfOthersAndFromBeforeChangeNoNumberAndNoList, aPlantedLeakOfAnExceptionIsFound; OtherProjectTest.anIdentifierOfAnotherProjectIsLikeAMadeUpOne",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-001",
+      "description": "what exceptions add to get_rules has its limit",
+      "proof_type": "automated_test",
+      "evidence": "RuleToolsTest.whatExceptionsAddHasItsLimit, theAnswerIsTheSameForShortAndForTheLongestTexts; table in research.md",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-002",
+      "description": "texts that get_rules does not show cost only their reading",
+      "proof_type": "manual",
+      "evidence": "times in research.md; the first target was missed, ruling 1 in tasks.md",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-003",
+      "description": "the texts of the tools stay within their limit",
+      "proof_type": "automated_test",
+      "evidence": "ToolListTest, unchanged limit",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "NFR-004",
+      "description": "four of the longest lists at once with 256 MB",
+      "proof_type": "manual",
+      "evidence": "research.md",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-02T16:59:49.909754+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}

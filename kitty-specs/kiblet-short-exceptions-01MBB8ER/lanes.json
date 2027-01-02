@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "mission_slug": "kiblet-short-exceptions-01MBB8ER",
+  "mission_id": "01MBB8ER2TNVYNP5QD8NKMX31V",
+  "mission_branch": "kitty/mission-kiblet-short-exceptions-01MBB8ER",
+  "target_branch": "feat/kiblet-short-exceptions",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/agents.md",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Applying.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/DriftAnswer.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Exceptions.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/GivenExceptions.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/ProjectDesk.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/TextRules.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ExceptionHistoriesTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ExceptionsOfAProjectTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ExceptionsTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/ValuesTest.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/agents/ExceptionTools.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/agents/Parts.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/agents/RuleTools.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/agents/Words.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/AllowedCaseTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/ExceptionToolsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/OtherProjectTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/PartsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/RuleToolsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/TextsOfAgentsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/Twins.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/TwinsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/agents/WordsTest.java",
+        "kiblet-server/src/test/resources/agents/tools.json"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2027-01-02T13:44:13.697322+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "fe05fc0224675a75a1e4bb429bc3e7fe73fe75be"
+}

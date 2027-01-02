@@ -2,7 +2,6 @@
 package dev.ocelle.kiblet.core;
 
 import dev.ocelle.kiblet.core.Reason.Field;
-import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -95,9 +94,13 @@ public final class TextRules {
     }
 
     public static boolean isDefaultIgnorable(int codePoint) {
-        // Each character of each text comes here several times, and almost all are below the first range.
-        return codePoint >= DEFAULT_IGNORABLE[0][0]
-                && Arrays.stream(DEFAULT_IGNORABLE).anyMatch(range -> codePoint >= range[0] && codePoint <= range[1]);
+        // Called very often, so without a stream. The ranges stand in order: the first that does not end below decides.
+        for (var range : DEFAULT_IGNORABLE) {
+            if (codePoint <= range[1]) {
+                return codePoint >= range[0];
+            }
+        }
+        return false;
     }
 
     /** All that the asker wrote, in UTF-16 units. */
@@ -167,7 +170,7 @@ public final class TextRules {
      * White space of any kind, also what does not break a line; the joiners and selectors accepted below; and three
      * characters that draw nothing although Unicode does not call them ignorable.
      */
-    static boolean isInvisible(int codePoint) {
+    public static boolean isInvisible(int codePoint) {
         return switch (codePoint) {
             // The empty braille pattern, the filler of the Khitan small script, the null note head.
             case 0x2800, 0x16FE4, 0x1D159 -> true;
@@ -176,7 +179,8 @@ public final class TextRules {
         };
     }
 
-    private static boolean isRefused(int codePoint) {
+    /** Whether no text may have this character, but for a line end, which some texts may have. */
+    public static boolean isRefused(int codePoint) {
         return switch (codePoint) {
             // Tab and line feed; the joiners and two variation selectors, which scripts and emoji need.
             case '\t', '\n', 0x200C, 0x200D, 0xFE0E, 0xFE0F -> false;

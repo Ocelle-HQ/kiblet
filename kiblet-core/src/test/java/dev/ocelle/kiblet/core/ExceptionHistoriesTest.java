@@ -63,7 +63,8 @@ class ExceptionHistoriesTest {
 
         var expected = Stream.of(Stream.of("row InForce", "row CountedBefore", "row CountedBefore with another rule",
                         "row CountedBefore with a version", "row OwnProposal", "row OwnProposal with a version",
-                        "row Unknown", "allowed", "elsewhere", "asked", "a no hidden by a later yes", "Waits", "Full",
+                        "row Unknown", "allowed", "elsewhere", "asked", "nearby", "others", "filtered by version",
+                        "filtered by work", "filtered by place", "a no hidden by a later yes", "Waits", "Full",
                         "NotGiven", "TooManyWaiting", "from before"),
                 Stream.of(RequestState.values()).map(state -> "state " + state),
                 Stream.of(RequestState.values()).filter(state -> state != RequestState.ENDED)
@@ -79,13 +80,13 @@ class ExceptionHistoriesTest {
 
     /** What an agent is told, with identifiers in place of requests. */
     private record Told(String row, Object about, List<ExceptionId> allowed, int moreAllowed, List<String> asked,
-            int moreAsked, List<ExceptionId> elsewhere, int moreElsewhere) {
+            int moreAsked, List<ExceptionId> elsewhere, int nearby, int others) {
 
         static Told of(DriftAnswer answer) {
             return switch (answer) {
                 case InForce in -> new Told("InForce", "", ids(in.allowed()), in.moreAllowed(),
                         in.asked().stream().map(asked -> asked.request().id() + " " + asked.state()).toList(),
-                        in.moreAsked(), ids(in.elsewhere()), in.moreElsewhere());
+                        in.moreAsked(), ids(in.elsewhere()), in.nearby(), in.others());
                 case DriftAnswer.CountedBefore before -> other("CountedBefore", before.current());
                 case DriftAnswer.OwnProposal own -> other("OwnProposal", List.of(own.state(), own.current()));
                 case DriftAnswer.Unknown _ -> other("Unknown", "");
@@ -93,7 +94,7 @@ class ExceptionHistoriesTest {
         }
 
         static Told other(String row, Object about) {
-            return new Told(row, about, List.of(), 0, List.of(), 0, List.of(), 0);
+            return new Told(row, about, List.of(), 0, List.of(), 0, List.of(), 0, 0);
         }
 
         private static List<ExceptionId> ids(List<ExceptionRequest> requests) {
@@ -156,6 +157,8 @@ class ExceptionHistoriesTest {
         private final int seed;
         private final Map<String, Integer> counts;
         private final SplittableRandom random;
+        /** Of its own, so that what is looked up changes no history. */
+        private final SplittableRandom probes;
         private final DeskFixture desks = new DeskFixture();
         private final OwnerDesk owner = desks.owner;
         private final Map<ProjectId, ProjectDesk> agents = Map.of(APPLE, desks.apple, BANANA, desks.banana);
@@ -174,6 +177,7 @@ class ExceptionHistoriesTest {
             this.seed = seed;
             this.counts = counts;
             this.random = new SplittableRandom(seed);
+            this.probes = new SplittableRandom(-seed);
         }
 
         void run() {
@@ -458,10 +462,10 @@ class ExceptionHistoriesTest {
                         .limit(100).toList(), shown(agent.exceptions()), "the requests of " + project);
                 assertEquals(visible(project).filter(request -> stateFor(project, request) == RequestState.APPROVED)
                                 .collect(Collectors.groupingBy(request -> request.version,
-                                        Collectors.mapping(request -> request.id, Collectors.toList()))),
-                        agent.rulesFor(new Work(List.of(), List.of())).exceptions().entrySet().stream()
-                                .collect(Collectors.toMap(Map.Entry::getKey, given -> Told.ids(given.getValue()
-                                        .newest10()))), "the exceptions with the rules of " + project);
+                                        Collectors.summingInt(_ -> 1))),
+                        agent.rulesFor(new Work(List.of(), List.of())).exceptions(),
+                        "the exceptions with the rules of " + project);
+                checkWhatCounts(project);
                 visible(project).forEach(request -> count("state " + stateFor(project, request)));
                 if (visible(project).count() < requests.stream().filter(r -> r.project.equals(project)).count()) {
                     count("from before");
@@ -471,6 +475,31 @@ class ExceptionHistoriesTest {
                             .map(request -> request.id + " " + stateForOwner(request)).toList(),
                     shown(owner.exceptions()), "the requests of the owner");
             assertPlaces();
+        }
+
+        /** With each of the three filters given or not, in every mix, mostly with the values of a request. */
+        private void checkWhatCounts(ProjectId project) {
+            if (requests.isEmpty()) {
+                return;
+            }
+            var request = requests.get(probes.nextInt(requests.size()));
+            var white = WHITE.get(probes.nextInt(WHITE.size()));
+            var version = probes.nextBoolean() ? Optional.of(request.version) : Optional.<VersionId>empty();
+            var work = probes.nextBoolean() ? Optional.of(white + request.about.work()) : Optional.<String>empty();
+            var place = probes.nextBoolean() ? Optional.of(request.about.place() + white) : Optional.<String>empty();
+            var expected = visible(project)
+                    .filter(other -> stateFor(project, other) == RequestState.APPROVED)
+                    .filter(other -> version.map(other.version::equals).orElse(true))
+                    .filter(other -> work.isEmpty() || other.compared.work().equals(request.compared.work()))
+                    .filter(other -> place.isEmpty() || other.compared.place().equals(request.compared.place()))
+                    .map(other -> other.id + " " + RequestState.APPROVED).toList();
+            assertEquals(expected, shown(agents.get(project).exceptionsThatCount(version, work, place)),
+                    "what counts for " + project + ": " + version + " " + work + " " + place);
+            if (!expected.isEmpty()) {
+                version.ifPresent(_ -> count("filtered by version"));
+                work.ifPresent(_ -> count("filtered by work"));
+                place.ifPresent(_ -> count("filtered by place"));
+            }
         }
 
         private static List<String> shown(List<Asked> all) {
@@ -509,6 +538,11 @@ class ExceptionHistoriesTest {
             }
             Map.of("allowed", told.allowed, "asked", told.asked, "elsewhere", told.elsewhere).forEach((name, list) -> {
                 if (!list.isEmpty()) {
+                    count(name);
+                }
+            });
+            Map.of("nearby", told.nearby, "others", told.others).forEach((name, number) -> {
+                if (number > 0) {
                     count(name);
                 }
             });
@@ -623,8 +657,14 @@ class ExceptionHistoriesTest {
             var elsewhere = !allowed.isEmpty() ? List.<ExceptionId>of()
                     : visible(project).filter(request -> request.isAtPlace(project, id, about)
                             && stateFor(project, request) == RequestState.APPROVED).map(request -> request.id).toList();
+            var counting = visible(project).filter(request -> request.version.equals(id)
+                    && stateFor(project, request) == RequestState.APPROVED).toList();
+            var notHere = counting.stream().filter(request -> !request.isHere(project, id, about)).toList();
+            var near = !allowed.isEmpty() ? 0 : (int) notHere.stream().filter(request ->
+                    request.compared.place().equals(about.place()) || request.compared.work().equals(about.work()))
+                    .count();
             return new Told("InForce", "", cut(allowed, 10), rest(allowed, 10), cut(asked, 5), rest(asked, 5),
-                    cut(elsewhere, 3), rest(elsewhere, 3));
+                    cut(elsewhere, 3), near - cut(elsewhere, 3).size(), notHere.size() - near);
         }
 
         private static <T> List<T> cut(List<T> all, int most) {

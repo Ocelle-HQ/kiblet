@@ -31,6 +31,7 @@ import dev.ocelle.kiblet.core.DriftAnswer.Stored;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -144,15 +145,16 @@ class ExceptionsOfAProjectTest {
     @Test
     void anExceptionEndsWithItsVersion() {
         var id = allowed(desks, rule, CASE_1, "It rounds up.");
-        assertEquals(Map.of(rule.version(), new GivenExceptions(List.of(owner.exceptions().getFirst().request()), 0)),
-                apple.rulesFor(ANY).exceptions());
+        assertEquals(Map.of(rule.version(), 1), apple.rulesFor(ANY).exceptions());
+        assertRequests(List.of(id), thatCount(apple, rule));
 
         var second = desks.inForce(rule, "Round half up.", EVERYWHERE);
 
-        assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, Stored.NEW),
+        assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, 0, Stored.NEW),
                 apple.reportDrift(second.version(), CASE_1, "It rounds up.", _ -> true));
         assertEquals(List.of(), inForce(apple, second, SAME_PLACE).elsewhere());
         assertEquals(Map.of(), apple.rulesFor(ANY).exceptions());
+        assertEquals(List.of(), thatCount(apple, rule));
         assertEquals(RequestState.ENDED, apple.exception(id).asked().state());
         assertEquals(List.of(RequestState.ENDED), states(apple.exceptions()));
         ask(apple, second, CASE_1, "It rounds up.");
@@ -171,22 +173,92 @@ class ExceptionsOfAProjectTest {
         var first = allowed(desks, rule, CASE_1, "yes");
         var second = allowed(desks, rule, SAME_WORK, "yes");
         var third = allowed(desks, other, CASE_1, "yes");
-        var given = apple.rulesFor(ANY).exceptions();
-        assertEquals(Set.of(rule.version(), other.version()), given.keySet());
-        assertRequests(List.of(second, first), given.get(rule.version()).newest10());
-        assertRequests(List.of(third), given.get(other.version()).newest10());
+        assertEquals(Map.of(rule.version(), 2, other.version(), 1), apple.rulesFor(ANY).exceptions());
+        assertRequests(List.of(second, first), thatCount(apple, rule));
+        assertRequests(List.of(third), thatCount(apple, other));
+    }
+
+    private static List<ExceptionRequest> thatCount(ProjectDesk desk, Optional<VersionId> version, Optional<String> work,
+            Optional<String> place) {
+        var asked = desk.exceptionsThatCount(version, work, place);
+        asked.forEach(one -> assertEquals(RequestState.APPROVED, one.state()));
+        return asked.stream().map(Asked::request).toList();
+    }
+
+    private static List<ExceptionRequest> thatCount(ProjectDesk desk, Proposal of) {
+        return thatCount(desk, Optional.of(of.version()), Optional.empty(), Optional.empty());
+    }
+
+    /** Issue 25: however many there are, each is counted and each can be read. */
+    @Test
+    void moreThanAHundredExceptionsAreCountedAndGivenTheNewestFirst() {
+        var all = new ArrayList<ExceptionId>();
+        IntStream.range(0, 105).forEach(i -> all.addFirst(allowed(desks, rule, new Case("shop " + i, PLACE), "yes")));
+
+        assertEquals(Map.of(rule.version(), 105), apple.rulesFor(ANY).exceptions());
+        assertRequests(all, thatCount(apple, rule));
+        assertRequests(all, thatCount(apple, Optional.empty(), Optional.empty(), Optional.of(PLACE)));
+        assertRequests(all.subList(104, 105),
+                thatCount(apple, Optional.of(rule.version()), Optional.of("shop 0"), Optional.empty()));
     }
 
     @Test
-    void aRuleShowsItsNewestTenExceptions() {
-        var all = new ArrayList<ExceptionId>();
-        IntStream.range(0, 10).forEach(i -> all.addFirst(allowed(desks, rule, new Case("shop " + i, PLACE), "yes")));
-        assertRequests(all, apple.rulesFor(ANY).exceptions().get(rule.version()).newest10());
-        assertEquals(0, apple.rulesFor(ANY).exceptions().get(rule.version()).others());
+    void theExceptionsThatCountFitAllThatIsGiven() {
+        var other = desks.inForce("Use tabs.", IN_APPLE);
+        var exact = allowed(desks, rule, CASE_1, "yes");
+        var samePlace = allowed(desks, rule, SAME_PLACE, "yes");
+        var sameWork = allowed(desks, rule, SAME_WORK, "yes");
+        var ofOther = allowed(desks, other, CASE_1, "yes");
+        ask(apple, rule, CASE_1, "waits");
+        rejected(desks, rule, CASE_1, "no");
+        withdrawn(desks, rule, CASE_1, "withdrawn");
+        var version = Optional.of(rule.version());
+        var none = Optional.<VersionId>empty();
+        var work = Optional.of(" " + WORK + "\t");
+        var place = Optional.of("\u00A0" + PLACE);
+        var empty = Optional.<String>empty();
 
-        all.addFirst(allowed(desks, rule, CASE_1, "yes"));
-        assertRequests(all.subList(0, 10), apple.rulesFor(ANY).exceptions().get(rule.version()).newest10());
-        assertEquals(1, apple.rulesFor(ANY).exceptions().get(rule.version()).others());
+        assertRequests(List.of(ofOther, sameWork, samePlace, exact), thatCount(apple, none, empty, empty));
+        assertRequests(List.of(sameWork, samePlace, exact), thatCount(apple, version, empty, empty));
+        assertRequests(List.of(ofOther, sameWork, exact), thatCount(apple, none, work, empty));
+        assertRequests(List.of(ofOther, samePlace, exact), thatCount(apple, none, empty, place));
+        assertRequests(List.of(sameWork, exact), thatCount(apple, version, work, empty));
+        assertRequests(List.of(samePlace, exact), thatCount(apple, version, empty, place));
+        assertRequests(List.of(ofOther, exact), thatCount(apple, none, work, place));
+        assertRequests(List.of(exact), thatCount(apple, version, work, place));
+        // Another spelling is another work or place, and a version that the project does not get has nothing.
+        assertRequests(List.of(), thatCount(apple, none, Optional.of(WORK + "/"), empty));
+        assertRequests(List.of(), thatCount(apple, none, empty, Optional.of(PLACE.toLowerCase(Locale.ROOT))));
+        assertRequests(List.of(), thatCount(apple, none, Optional.of(""), empty));
+        assertRequests(List.of(), thatCount(apple, Optional.of(DeskFixture.NO_VERSION), empty, empty));
+        assertRequests(List.of(), thatCount(desks.banana, none, empty, empty));
+
+        desks.inForce(rule, "Round half up.", EVERYWHERE);
+        assertRequests(List.of(), thatCount(apple, version, empty, empty));
+    }
+
+    /** A call can bring tens of thousands of characters: they are compared as a few are. */
+    @Test
+    void aVeryLongWorkAndPlaceAreComparedAsShortOnesAre() {
+        var spaced = new Case("shop pull request 7", "the place  of two spaces");
+        var id = allowed(desks, rule, spaced, "yes");
+        var row = " \t\u00A0".repeat(5_000);
+        var work = Optional.of(row + String.join(row, "shop", "pull", "request", "7") + row);
+        var place = Optional.of(row + spaced.place() + row);
+        var none = Optional.<VersionId>empty();
+
+        assertRequests(List.of(id), thatCount(apple, none, work, place));
+        // Inside a place, a row of white space stays as it is.
+        assertRequests(List.of(), thatCount(apple, none, work,
+                Optional.of(spaced.place().replace("  ", row))));
+    }
+
+    @Test
+    void onlyAProjectThatIsThereCanAskForWhatCounts() {
+        var nowhere = new Kiblet(store, () -> NOW, UUID::randomUUID).forProject(DeskFixture.NOWHERE, ROBOT);
+
+        assertEquals(new Reason.UnknownProject(DeskFixture.NOWHERE), assertThrows(Refused.class,
+                () -> nowhere.exceptionsThatCount(Optional.empty(), Optional.empty(), Optional.empty())).reason());
     }
 
     @Test
@@ -226,11 +298,12 @@ class ExceptionsOfAProjectTest {
         askInOtherWork(apple, rule, 20);
 
         for (var about : List.of(CASE_1, SAME_PLACE)) {
-            assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, Stored.NEW),
+            assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, 0, Stored.NEW),
                     desks.banana.reportDrift(rule.version(), about, "It rounds up.", _ -> true));
         }
         assertEquals(List.of(), desks.banana.exceptions());
         assertEquals(Map.of(), desks.banana.rulesFor(ANY).exceptions());
+        assertEquals(List.of(), thatCount(desks.banana, rule));
         assertUnknown(desks.banana, id);
         ask(desks.banana, rule, CASE_1, "It uses a float.");
         ask(desks.banana, rule, CASE_1, "It rounds up.");
@@ -254,11 +327,12 @@ class ExceptionsOfAProjectTest {
         for (var isPublic : List.of(true, false)) {
             desks.setPublic(APPLE, isPublic);
             var answer = inForce(apple, rule, CASE_1);
-            assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, answer.stored()), answer);
+            assertEquals(new InForce(List.of(), 0, List.of(), 0, List.of(), 0, 0, answer.stored()), answer);
             assertEquals(isPublic ? Stored.NEW : Stored.ALREADY, answer.stored());
             assertEquals(List.of(), inForce(apple, rule, SAME_PLACE).elsewhere());
             assertEquals(List.of(), apple.exceptions());
             assertEquals(Map.of(), apple.rulesFor(ANY).exceptions());
+            assertEquals(List.of(), thatCount(apple, rule));
             assertUnknown(apple, yes);
         }
         ask(apple, rule, CASE_1, "It rounds up.");
