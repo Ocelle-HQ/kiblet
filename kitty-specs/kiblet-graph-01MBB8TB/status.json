@@ -1,7 +1,7 @@
 {
-  "event_count": 13,
-  "last_event_id": "01MBBKF8XQAKVRKK10YXW8EJT9",
-  "materialized_at": "2027-01-02T16:24:37.559727+00:00",
+  "event_count": 14,
+  "last_event_id": "01MBBKFGHZ4PZDWP59WYSWJQWH",
+  "materialized_at": "2027-01-02T16:24:45.375825+00:00",
   "mission_number": "",
   "mission_slug": "kiblet-graph-01MBB8TB",
   "mission_type": "",
@@ -11,9 +11,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 3
   },
   "work_packages": {
@@ -52,20 +52,20 @@
     "WP02": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "java-jenny",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 0,
-      "lane": "for_review",
-      "last_event_id": "01MBBKF8XQAKVRKK10YXW8EJT9",
-      "last_transition_at": "2027-01-02T16:24:37.559727+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MBBKFGHZ4PZDWP59WYSWJQWH",
+      "last_transition_at": "2027-01-02T16:24:45.375825+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Done; verify green in 309 s"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 3828,
-      "shell_pid_created_at": "1798903665.16",
+      "role": "reviewer",
+      "shell_pid": 10033,
+      "shell_pid_created_at": "1798907072.79",
       "subtasks": {
         "T006": "done",
         "T007": "done",
