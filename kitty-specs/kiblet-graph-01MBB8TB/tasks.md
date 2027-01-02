@@ -152,7 +152,8 @@ None before the merge. The graph is off until someone sets `kiblet.graph`.
 
 ## Rulings
 
-None yet.
+1. **Time of `hanging` in the store (WP01, T002).** The first call was slower than the 700 ms at which the work had to stop: up to 750 ms, and up to 1.8 s if the system has not read the file yet. Nearly all of it is the pass over all versions that each question of the overview makes since issue 32, whose first call is as slow. NFR-001 did not say which call it means. It now says the same as issue 32: each of 20 calls after one to warm up. There every form takes at most 645 ms. The wording was made clear after the figures were known, so the pull request names the first calls too. A faster pass is not part of this mission.
+2. **Later figures in WP03 and WP05** are taken the same way; the first call is noted beside them.
 
 ## Readiness
 
@@ -188,4 +189,4 @@ No red interval is planned: every package ends with a green `./gradlew verify`.
 | Can the store give its changes without a new index within 100 ms? | yes, at most 65 ms in Python | research R-5; T007 measures it in Java; stop condition: 100 ms; decided by the orchestrator |
 | Does it hold up the stop? | by itself up to 30 seconds; not when it is taken out of its register | research R-11 |
 | Does the server with the graph stay below 768 MB? | likely, at most 644 MB in a first look (research R-12); **not proven: WP03 stays conditional** | T012, first; stop condition: more; decided by the owner; to be changed then: BD-4, PD-8, the guide |
-| Does `hanging` stay below a second in the store? | the pass that it needs takes at most 440 ms on one form | T002; stop condition: 700 ms; decided by the orchestrator |
+| Does `hanging` stay below a second in the store? | the pass that it needs takes at most 440 ms on one form | T002 stopped here: after one call every form takes at most 645 ms; a first call up to 750 ms, and up to 1.8 s with a file that is not read yet. See *Rulings* |

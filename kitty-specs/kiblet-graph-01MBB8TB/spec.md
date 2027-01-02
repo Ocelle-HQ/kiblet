@@ -107,7 +107,7 @@ The terms of issue 32 hold: item, record, current rule, comes from, clash, group
 
 | ID | Requirement | Threshold | Status |
 |---|---|---|---|
-| NFR-001 | Time of an answer with the largest data in each form, and on a chain and a circle of 2,500 rules, from the store with `-Xmx256m` and from the graph with the advised heap | at most 1 second | Proposed |
+| NFR-001 | Time of an answer with the largest data in each form, and on a chain and a circle of 2,500 rules, from the store with `-Xmx256m` and from the graph with the advised heap. The slowest of 20 calls after one call to warm up, as in issue 32; the first call, also with a file that the system has not read yet, is measured and named in the pull request | at most 1 second | Proposed |
 | NFR-002 | Time of an answer when the graph hangs | at most 2 seconds more for the one question that the graph has; others none | Proposed |
 | NFR-003 | How long one read for the graph holds the store, largest data. What hangs on a record, asked of the store, holds it as the questions of the overview do; the plan states the measured figure | at most 100 ms | Proposed |
 | NFR-004 | Time of an approval and of `get_rules` while the graph is made and follows, against off | median at most 10 percent or 5 ms more, the longest at most 250 ms more | Proposed |

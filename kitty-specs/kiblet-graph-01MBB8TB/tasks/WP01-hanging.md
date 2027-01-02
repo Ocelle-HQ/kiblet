@@ -115,3 +115,28 @@ Specification: *Domain Language*, BD-5, User Story 2, FR-006, NFR-001. Plan: PD-
 Every subtask has its tests, `./gradlew verify` is green, and the Activity Log names each new test with its red and its green run.
 
 ## Activity Log
+
+### 2027-01-02, java-jenny: stopped at H-1, the time of `hanging` in SQLite
+
+T001 and T003 are made, and T002 but for the build of the example, which was not run. T004, T005 and `verify` are not begun.
+
+**Measured** by hand: `-Xmx256m`, 2,500 rules, 50,000 records, parts of 101, a new process for each row, 12 calls, in ms. "Not cached": the file was dropped from the file cache of the system before the process began.
+
+| Form | First, with clashes / without | First, not cached, with / without | Later calls |
+|---|---|---|---|
+| MILD | 357 / 422 | 931 / 736 | 155 to 295 |
+| ONE_GROUP | 362 / 388 | 794 / 870 | 159 to 287 |
+| MANY_KINDS | 472 / 510 | 1,570 / 1,835 | 276 to 548 |
+| MANY_CLASHES | 527 / 526 | 1,201 / 1,206 | 223 to 645 |
+| LONG | 385 / 372 | 781 / 825 | 155 to 319 |
+| SHORT | 555 / 750; five more runs 550 to 633 / 511 to 616 | 1,426 / 1,537 | 312 to 536 |
+| ONE_RECORD | 361 / 338 | 800 / 836 | 154 to 288 |
+| DIFFERENT_KINDS | 461 / 557 | 1,444 / 1,637 | 280 to 475 |
+| CHAIN | 366 / 306 | 785 / 711 | 166 to 274 |
+| CIRCLE | 332 / 335 | 718 / 738 | 138 to 276 |
+
+With the whole list in place of a part, the first call took 294 to 745 (SHORT 745). The question `rulesOf`, which was there before, needs the same pass: first 281 to 421 cached and 711 to 1,135 not cached on six forms, and 513 to 677 cached on SHORT.
+
+**Red, then green.** With `Tally.hanging` empty: 6 new tests of `TallyTest`, 8 new stories on SQLite, both random histories on SQLite and `MadeUpTest.theChainAndTheCircleHangOnTheFirstRecord` failed on the missing rules. The four new tests of `BrokenStoresTest` failed first because no failure was named yet. Now green: core 2,225, shared tests 175 (selected), SQLite 49 (selected). `SqliteMapTest.theRuleOfWhichAPartIsReplacedIsFoundByItsVersion` was written after the query and was not seen red.
+
+**Changed in old tests.** No assertion is removed. In `MapHistories` a yes now replaces as a whole what the version names, where it was a random rule before; that this happens is now asserted. `MapView.Connection` hides `java.sql.Connection` in a class that implements `MapView`, so `SqliteMap` names that one in full.
