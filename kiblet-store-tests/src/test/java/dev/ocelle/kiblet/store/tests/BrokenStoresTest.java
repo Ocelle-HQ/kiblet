@@ -1410,6 +1410,8 @@ class BrokenStoresTest {
     @Test
     void noticesAFeedThatMissesWhatIsBeyondTheCut() {
         assertFailures(AgainstABrokenFeed.class, BrokenStores::missesWhatIsBeyondTheCut, Map.ofEntries(
+                Map.entry("rulesComeInTheOrderOfTheirLastChanges",
+                        "but was: <[RuleId[value=00000000-0000-0001-0000-000000000003]]>"),
                 Map.entry("manyEntriesOfOneRecordHideNoOther",
                         "but was: <[1]>"),
                 Map.entry("aRuleNamesAnItemThatOnlyALaterPartHas",
@@ -1435,6 +1437,8 @@ class BrokenStoresTest {
     @Test
     void noticesAFeedThatGivesEverythingEachTime() {
         assertFailures(AgainstABrokenFeed.class, BrokenStores::givesEverythingEachTime, Map.ofEntries(
+                Map.entry("rulesComeInTheOrderOfTheirLastChanges",
+                        "but was: <[RuleId"),
                 Map.entry("manyEntriesOfOneRecordHideNoOther",
                         "more items than 1"),
                 Map.entry("aRuleNamesAnItemThatOnlyALaterPartHas",

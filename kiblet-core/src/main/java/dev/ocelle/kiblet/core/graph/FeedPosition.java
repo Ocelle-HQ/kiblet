@@ -2,8 +2,8 @@
 package dev.ocelle.kiblet.core.graph;
 
 /**
- * Up to where a graph has read a store. Only the store makes one and knows what its numbers mean: the last entry of the
- * history and the last one of the records.
+ * Up to where a graph has read a store. Only the store makes one, and it chooses what the two numbers mean, as long
+ * as none gets smaller from one part to the next and their sum is {@link #upTo}.
  */
 public record FeedPosition(long history, long records) {
 

@@ -532,12 +532,12 @@ So that a graph can answer the overview beside the store, the port has one more 
 
 Keep to these rules:
 
-- Choose yourself what the two numbers of a `FeedPosition` mean. Their sum must be the position that `map` gives at the same moment.
+- Choose yourself what the two numbers of a `FeedPosition` mean, as long as none gets smaller from one part to the next. Their sum must be the position that `map` gives at the same moment.
 - A rule comes when an act has changed the state of one of its versions or added one. An item comes when its record has a new entry, in whichever source of its place. Each comes in the part that holds its last change, so skip an older one.
 - A part never ends between two rules that one act changed. It can have more rules than asked for because of that, but never more items.
 - A part goes further than the one before, also if it has nothing in it, such as after a change of a project.
 - `Tally.withCountingLinks` says which versions of a rule lead to its items. Give the contradictions and the replacements in part only of the current versions.
-- Other calls wait meanwhile. So read no text, and let a part end early if it would take long. With SQLite, a part for 200 rules takes less than 0.1 seconds.
+- Other calls wait meanwhile. So read no text, and let a part end early if it would take long. Keep each part below 100 ms: with SQLite, we measured mostly 30 to 80 ms for 200 rules, but 130 to 160 ms for the first part of a process. When the first parts had 1, 10, 50, 100 and then 200 rules, the very first took 80 to 118 ms.
 
 `FeedSide` in the example shows it, without the limit for entries: it has everything in memory.
 

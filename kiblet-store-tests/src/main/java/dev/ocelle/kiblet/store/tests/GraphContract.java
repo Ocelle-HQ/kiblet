@@ -101,6 +101,8 @@ public abstract class GraphContract extends MapContract {
                     before.rules(Choice.EVERYTHING, Optional.empty(), ALL));
             assertEquals(Optional.empty(), before.rule(rule(1)));
             assertEquals(Optional.empty(), before.item(ITEM));
+            assertEquals(List.of(), before.rulesOf(ITEM, Optional.empty(), ALL));
+            assertEquals(List.of(), hanging(graph));
             assertEquals(List.of(), before.rules(Choice.EVERYTHING, Optional.of(rule(1)), ALL),
                     "after what is not there");
             assertEquals(List.of(), before.itemsOf(rule(2), Optional.empty(), ALL));

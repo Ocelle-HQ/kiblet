@@ -266,6 +266,35 @@ public abstract class FeedContract {
         assertEquals(List.of(Set.of(rule(1), rule(2), rule(3), rule(4))), withRules);
     }
 
+    /** In any other order, a rule that changed before the end of a part could be left out of it, and never come. */
+    @Test
+    void rulesComeInTheOrderOfTheirLastChanges() {
+        for (var number : List.of(1, 2, 3)) {
+            act(proposed(number, number, 1, content("a", IN_APPLE)));
+        }
+        act(proposed(1, 11, 2, content("b", IN_APPLE)));
+        act(proposed(2, 21, 2, content("b", IN_APPLE)));
+
+        var rules = parts(1).stream().flatMap(part -> part.rules().stream()).map(RuleLine::rule).toList();
+
+        assertEquals(List.of(rule(3), rule(1), rule(2)), rules);
+    }
+
+    /** A store that looks at a limited number of entries gives a part without anything first, which is not the newest. */
+    @Test
+    void anItemComesAfterAnyNumberOfItsEntries() {
+        store.change(OLD, changes -> {
+            for (var time = 0; time < 2_500; time++) {
+                changes.noticed(at(1), entry(++entries, 1));
+            }
+            return null;
+        });
+
+        var items = parts(1).stream().flatMap(part -> part.items().stream()).map(ItemLine::number).toList();
+
+        assertEquals(List.of(1), items);
+    }
+
     @Test
     void manyEntriesOfOneRecordHideNoOther() {
         for (var time = 0; time < 30; time++) {
