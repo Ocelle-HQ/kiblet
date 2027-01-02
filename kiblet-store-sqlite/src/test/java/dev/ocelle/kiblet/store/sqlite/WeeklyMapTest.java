@@ -24,8 +24,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * Each question of the map on the hardest data at full size. The owner's limit is one second (issue 32,
- * criterion 8); this one is five, so that a slow computer passes.
+ * Each question of the map at full size (issue 32, criterion 8), on four sets of made-up data: many kinds of work,
+ * many clashes, all rules from one record, and no kind shared by two rules. None has many kinds and many clashes at once, which
+ * takes longer. The five seconds are far above the owner's limit of one, so they find only a large step back.
  */
 @Tag("weekly")
 class WeeklyMapTest {

@@ -14,6 +14,7 @@ import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.map.ItemId;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -22,6 +23,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -345,6 +347,24 @@ class MapAddressesTest extends WithRecords {
             assertCode(400, "bad-request", ask("GET " + RULES + other + next, "", bearer(signIn())));
         }
         assertEquals(List.of(item(numbers.get(0))), each(get(RULES + id(rule) + "/items" + next), "item"));
+    }
+
+    /** The records have hardly any text but very many decisions. */
+    @Test
+    void aPartEndsWhenItsRecordsHaveTooManyDecisions() throws Exception {
+        var decisions = IntStream.rangeClosed(1, 490).mapToObj(number -> number + ". We do.\n")
+                .collect(Collectors.joining());
+        var numbers = IntStream.range(0, 40).mapToObj(_ -> number()).toList();
+        numbers.forEach(number -> put(TEAM, number, decisions));
+        read(TEAM);
+
+        var first = ask("GET " + WITHOUT, "", bearer(signIn())).content();
+        var all = new ArrayList<>(allPages(WITHOUT));
+        makeShort(numbers);
+
+        assertTrue(first.length() < 1_100_000, () -> "the answer has " + first.length() + " characters");
+        var shown = all.stream().map(item -> item.at("/record/number").asInt()).filter(numbers::contains).toList();
+        assertEquals(numbers.reversed(), shown);
     }
 
     // What is refused

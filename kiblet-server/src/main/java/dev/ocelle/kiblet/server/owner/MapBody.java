@@ -139,17 +139,26 @@ final class MapBody {
     record OfRecord(int number, String source, boolean inSettings, String title, String file, String link,
             List<ReportAddresses.Stands> decisions, String revision, String text) {
 
+        /** About what a decision, a record that replaced it and a reason take in the answer beside their texts. */
+        private static final long DECISION = 70;
+        private static final long REPLACED = 6;
+        private static final long REASON = 45;
+
         private static OfRecord of(OverviewItem.OfRecord record) {
             return new OfRecord(record.number(), record.source(), record.inSettings(), record.title(), record.file(),
                     record.link().orElse(null), record.decisions().stream().map(ReportAddresses.Stands::of).toList(),
                     record.revision(), record.text().orElse(null));
         }
 
-        /** Of a list, so without the text. */
+        /** Of a list, so without the text. A record can have hundreds of decisions, and nothing else of it. */
         long characters() {
-            return Stream.concat(Stream.of(title, file), decisions.stream()
-                    .flatMap(decision -> decision.unclear().stream()).map(ReportAddresses.Unclear::sentence)
-                    .filter(Objects::nonNull)).mapToLong(String::length).sum();
+            return (long) title.length() + file.length() + decisions.stream().mapToLong(OfRecord::characters).sum();
+        }
+
+        private static long characters(ReportAddresses.Stands decision) {
+            return DECISION + decision.replacedBy().size() * REPLACED + decision.unclear().stream()
+                    .mapToLong(why -> REASON + why.words().length()
+                            + Objects.requireNonNullElse(why.sentence(), "").length()).sum();
         }
     }
 

@@ -239,6 +239,8 @@ A new proposal takes longer with many rules, mostly because Kiblet reads all rul
 
 With [charters](charter.md) on, Kiblet needs more memory while it makes one. With 3,000 rules of 9,000 characters, give it at least `-Xmx384m`; the process then used up to 669 MB of memory ([the numbers](charter.md#limits-and-memory)).
 
+The [overview](approving-app.md#the-overview) takes longer with every version of a rule that was ever stored, also a rejected or ended one: about 11 microseconds for each on our computer, so one second at about 90,000. Agents wait while an overview is computed; Kiblet computes only one at a time, so they get their turn between two of them.
+
 Rejected and ended proposals are kept for good, and Kiblet cannot remove them yet. They take room on the disk: one of 40,000 characters takes about 90 KB, or about 55 KB in Latin letters, and its search words come on top: with the longest, not in Latin letters, about 120 KB in all. One key can store 200 proposals in 24 hours, so less than 25 MB. While a proposal waits, it takes up to about twice that room. The file does not get smaller after the answer, but Kiblet uses the free room again.
 
 Drift reports and requests for an exception are kept for good, too, and Kiblet cannot remove them yet. A project can have 20 requests that wait.

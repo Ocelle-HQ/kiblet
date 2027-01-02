@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.locks.Lock;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -66,15 +67,17 @@ public final class OwnerDesk {
     private final InstantSource clock;
     private final Supplier<UUID> ids;
     private final Records records;
+    private final Lock overviews;
     private final Owner owner;
     private final Runnable allowed;
 
-    OwnerDesk(Store store, InstantSource clock, Supplier<UUID> ids, Records records, Owner owner,
-            Runnable allowed) {
+    OwnerDesk(Store store, InstantSource clock, Supplier<UUID> ids, Records records, Lock overviews,
+            Owner owner, Runnable allowed) {
         this.store = store;
         this.clock = clock;
         this.ids = ids;
         this.records = records;
+        this.overviews = overviews;
         this.owner = owner;
         this.allowed = allowed;
     }
@@ -814,11 +817,18 @@ public final class OwnerDesk {
         });
     }
 
+    /** The only place that takes this lock, and always before the store, never inside a call to it. */
     private <T> Optional<Overview<T>> overview(BiFunction<OwnerView, MapView, Optional<T>> question) {
-        return store.ask(owner, view -> {
-            var map = view.map(records.configured());
-            return question.apply(view, map).map(answer -> new Overview<>(map.position(), view.projects(), answer));
-        });
+        overviews.lock();
+        try {
+            return store.ask(owner, view -> {
+                var map = view.map(records.configured());
+                return question.apply(view, map)
+                        .map(answer -> new Overview<>(map.position(), view.projects(), answer));
+            });
+        } finally {
+            overviews.unlock();
+        }
     }
 
     private static List<OverviewRule> rules(OwnerView view, List<RuleCounts> counts) {
