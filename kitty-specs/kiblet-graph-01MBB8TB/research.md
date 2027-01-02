@@ -31,4 +31,15 @@ Made on 2027-01-02 in a cloud container with 4 processors, Java 25.0.5, the code
 
   Where the file has none, IC-03 looks whether the project publishes a notice, and the guide carries the texts that the licences ask for.
 - **R-11 The end of Java.** ArcadeDB adds a hook that closes open databases and waits up to 30 seconds. With a call held inside the database the process took 30,022 ms to end; with the database taken out of ArcadeDB's register before, 16 ms. That method is protected, so the adapter reaches it from a subclass of `DatabaseFactory`; a test holds it at a new version.
-- **Not measured yet**: memory of the whole server with the graph, approvals while it fills, a chain and a circle of 2,500 rules, a real lack of memory.
+- **R-12 Memory of the whole server, a first look.** The server file on a database with the largest data; in the same process a throw-away filling of ArcadeDB from a copy, and one thread that asks a store on another copy for the connections by kind and the list of rules, without a pause. Largest resident size of the process, one run each:
+
+| Data | Heap | Graph | MB |
+|---|---|---|---|
+| `MANY_CLASHES` | `-Xmx256m` | off | 321 |
+| `MANY_CLASHES` | `-Xmx384m` | off | 310 |
+| `MANY_CLASHES` | `-Xmx384m` | on | 538 |
+| `MANY_KINDS` | `-Xmx384m` | on | 528 |
+| `MANY_CLASHES` | `-Xmx384m`, all of it in use from the start | on | 644 |
+
+  So 768 MB looks enough. It is not proof: no agents were connected, the filling was not ours, and nothing followed changes. T012 and T024 stay as they are.
+- **Not measured yet**: memory with all connections busy, approvals while the graph fills, questions of the graph on a chain and a circle of 2,500 rules, a real lack of memory.

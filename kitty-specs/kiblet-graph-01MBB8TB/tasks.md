@@ -187,5 +187,5 @@ No red interval is planned: every package ends with a green `./gradlew verify`.
 | Does it run inside the server file, and do its threads stay in our group? | yes, 27.8 MB more | research R-6 |
 | Can the store give its changes without a new index within 100 ms? | yes, at most 65 ms in Python | research R-5; T007 measures it in Java; stop condition: 100 ms; decided by the orchestrator |
 | Does it hold up the stop? | by itself up to 30 seconds; not when it is taken out of its register | research R-11 |
-| Does the server with the graph stay below 768 MB? | **not known: WP03 is conditional** | T012, first; stop condition: more; decided by the owner; to be changed then: BD-4, PD-8, the guide |
+| Does the server with the graph stay below 768 MB? | likely, at most 644 MB in a first look (research R-12); **not proven: WP03 stays conditional** | T012, first; stop condition: more; decided by the owner; to be changed then: BD-4, PD-8, the guide |
 | Does `hanging` stay below a second in the store? | the pass that it needs takes at most 440 ms on one form | T002; stop condition: 700 ms; decided by the orchestrator |
