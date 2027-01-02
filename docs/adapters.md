@@ -537,7 +537,7 @@ Keep to these rules:
 - A part never ends between two rules that one act changed. It can have more rules than asked for because of that, but never more items.
 - A part goes further than the one before, also if it has nothing in it, such as after a change of a project.
 - `Tally.withCountingLinks` says which versions of a rule lead to its items. Give the contradictions and the replacements in part only of the current versions.
-- Other calls wait meanwhile. So read no text, and let a part end early if it would take long. Keep each part below 100 ms: with SQLite, we measured mostly 30 to 80 ms for 200 rules, but 130 to 160 ms for the first part of a process. When the first parts had 1, 10, 50, 100 and then 200 rules, the very first took 80 to 118 ms.
+- Other calls wait meanwhile. So read no text, and let a part end early if it would take long. Keep each part below 100 ms: with SQLite, we measured mostly 30 to 80 ms for 200 rules, but 130 to 260 ms for the first part of a process. When the first parts had 1, 10, 50, 100 and then 200 rules, the very first took 80 to 118 ms.
 
 `FeedSide` in the example shows it, without the limit for entries: it has everything in memory.
 
