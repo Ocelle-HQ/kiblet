@@ -60,7 +60,8 @@
       "last_transition_at": "2027-01-02T16:59:04.136989+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Done; verify green in 309 s"
+        "Done; verify green in 309 s",
+        "Second round: the missing story and four small points; verify green"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
