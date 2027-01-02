@@ -4,18 +4,18 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: kiblet-graph-01MBB8TB
 mission_id: 01MBB8TBP8NAK9ZDYQ52F1YGB4
-generated_at: '2027-01-02T14:36:19.889939+00:00'
+generated_at: '2027-01-02T15:27:24.343777+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
     path: kitty-specs/kiblet-graph-01MBB8TB/spec.md
-    sha256: f49720b22d929466eba86c9533539de75f5cd5a8188f37257d783db2c4b6004f
+    sha256: 87ec03ff00ae34f6291b67ac24d168f34965fda6f867838ba04a1972528b2c91
   plan.md:
     path: kitty-specs/kiblet-graph-01MBB8TB/plan.md
     sha256: 217f46bb6a2214f637301a6fed9164b9992c05228f8d56da4a145bb7d4d04596
   tasks.md:
     path: kitty-specs/kiblet-graph-01MBB8TB/tasks.md
-    sha256: e03d5da29eb479fb16a37b9c0b53d81ea6c1b20ce8dd584aee19f329af23cf24
+    sha256: 371b624bde88ddf87afbee79c575200a4859059d001b86dab55f9a9f58fdeeb7
   charter:
     path: .kittify/charter/charter.yaml
     sha256: f2e2bea18449b6c6e323376e6147e018c7b3d56701d7d2e547c16a649510a989
@@ -81,4 +81,4 @@ findings:
 
 **Metrics:** 33 requirements, 26 tasks, coverage 100 %, 0 ambiguities, 0 duplications, 0 critical issues.
 
-Checked after `main` with pull request 41 was merged: its one change that the plan depends on, one overview at a time in the store, is in PD-5 and T010.
+Checked again after the ruling on NFR-001 (which call the limit of one second means: tasks.md, *Rulings*) and the new name of an enum. Nothing else changed since the first analysis, and no new finding came up.
