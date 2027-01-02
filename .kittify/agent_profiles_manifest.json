@@ -89,17 +89,6 @@
       "tool_key": "claude"
     },
     {
-      "file_hash": "c1b9cffbf3bdffafae644af7c3367be2e8402332dd842b21257b59b2c9181c88",
-      "format": "claude-agent",
-      "output_path": ".claude/agents/frontend-freddy.md",
-      "profile_urn": "agent_profile:frontend-freddy",
-      "projection_version": 1,
-      "source_hash": "1f6ce8f08cab4e7355204dab597fb50b5ebdaa1ca6a41f1916da47f22c08247e",
-      "source_layer": "builtin",
-      "source_path": "${SPEC_KITTY_PACKS_ROOT}/built-in/agent_profiles/frontend-freddy.agent.yaml",
-      "tool_key": "claude"
-    },
-    {
       "file_hash": "1540c46b8e617ba1e5a5a783b13fd9e4062d9556f142866c6ee1e13f66425360",
       "format": "claude-agent",
       "output_path": ".claude/agents/generic-agent.md",
@@ -155,17 +144,6 @@
       "tool_key": "claude"
     },
     {
-      "file_hash": "f246a7471c7806a4746ee2e7c604cbced21b260d6ead8c8bb5559a99a68049f5",
-      "format": "claude-agent",
-      "output_path": ".claude/agents/node-norris.md",
-      "profile_urn": "agent_profile:node-norris",
-      "projection_version": 1,
-      "source_hash": "24d1fbb47311d753e89bc4f30057c47ba0b94b037faf4ffbd747d4012deebb3b",
-      "source_layer": "builtin",
-      "source_path": "${SPEC_KITTY_PACKS_ROOT}/built-in/agent_profiles/node-norris.agent.yaml",
-      "tool_key": "claude"
-    },
-    {
       "file_hash": "986d55ac2b43dcd6c64a9f77d7a2d340173443c115a4aab4b83bfd57e30dde3b",
       "format": "claude-agent",
       "output_path": ".claude/agents/paula-patterns.md",
@@ -185,17 +163,6 @@
       "source_hash": "322d6aefde7b366ad76f3acc796db96b9f2cbecf97b83380bb54327f096498a7",
       "source_layer": "builtin",
       "source_path": "${SPEC_KITTY_PACKS_ROOT}/built-in/agent_profiles/planner-priti.agent.yaml",
-      "tool_key": "claude"
-    },
-    {
-      "file_hash": "0020b8f701e2e8ed548264c9c178dd49f69f05803d93d4f306cb16abc49e990b",
-      "format": "claude-agent",
-      "output_path": ".claude/agents/python-pedro.md",
-      "profile_urn": "agent_profile:python-pedro",
-      "projection_version": 1,
-      "source_hash": "3193a72f8f783a8f2539d27734d758a8d69efc7940a8585208cfb041d669d670",
-      "source_layer": "builtin",
-      "source_path": "${SPEC_KITTY_PACKS_ROOT}/built-in/agent_profiles/python-pedro.agent.yaml",
       "tool_key": "claude"
     },
     {
@@ -353,17 +320,6 @@
       "tool_key": "codex"
     },
     {
-      "file_hash": "3282d0824e984598e1df245de16f9e2da79f334daacbaa6b271b382a431bc6da",
-      "format": "codex-agent",
-      "output_path": ".codex/agents/frontend-freddy.toml",
-      "profile_urn": "agent_profile:frontend-freddy",
-      "projection_version": 1,
-      "source_hash": "1f6ce8f08cab4e7355204dab597fb50b5ebdaa1ca6a41f1916da47f22c08247e",
-      "source_layer": "builtin",
-      "source_path": "${SPEC_KITTY_PACKS_ROOT}/built-in/agent_profiles/frontend-freddy.agent.yaml",
-      "tool_key": "codex"
-    },
-    {
       "file_hash": "fd2d1cbad1a9edc7e5d72c6a0752a9eacf05d0d6f6c7a6bf08a2a07febdd41a9",
       "format": "codex-agent",
       "output_path": ".codex/agents/generic-agent.toml",
@@ -419,17 +375,6 @@
       "tool_key": "codex"
     },
     {
-      "file_hash": "77cd80e44a601ce5dffae12784063008d255ccdb652021152e24d15115286398",
-      "format": "codex-agent",
-      "output_path": ".codex/agents/node-norris.toml",
-      "profile_urn": "agent_profile:node-norris",
-      "projection_version": 1,
-      "source_hash": "24d1fbb47311d753e89bc4f30057c47ba0b94b037faf4ffbd747d4012deebb3b",
-      "source_layer": "builtin",
-      "source_path": "${SPEC_KITTY_PACKS_ROOT}/built-in/agent_profiles/node-norris.agent.yaml",
-      "tool_key": "codex"
-    },
-    {
       "file_hash": "173fc9d49296d4ea685ee4eb22a6f917ce84bf308bf68306a58741c435609db9",
       "format": "codex-agent",
       "output_path": ".codex/agents/paula-patterns.toml",
@@ -449,17 +394,6 @@
       "source_hash": "322d6aefde7b366ad76f3acc796db96b9f2cbecf97b83380bb54327f096498a7",
       "source_layer": "builtin",
       "source_path": "${SPEC_KITTY_PACKS_ROOT}/built-in/agent_profiles/planner-priti.agent.yaml",
-      "tool_key": "codex"
-    },
-    {
-      "file_hash": "73552420ba82a229a73af6ad532791783db176cef231fe24c913779d0079976c",
-      "format": "codex-agent",
-      "output_path": ".codex/agents/python-pedro.toml",
-      "profile_urn": "agent_profile:python-pedro",
-      "projection_version": 1,
-      "source_hash": "3193a72f8f783a8f2539d27734d758a8d69efc7940a8585208cfb041d669d670",
-      "source_layer": "builtin",
-      "source_path": "${SPEC_KITTY_PACKS_ROOT}/built-in/agent_profiles/python-pedro.agent.yaml",
       "tool_key": "codex"
     },
     {
