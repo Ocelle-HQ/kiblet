@@ -6,6 +6,8 @@ import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.map.Item;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -41,18 +43,29 @@ public sealed interface Act {
         }
     }
 
-    /** {@code searchWords} are kept as given, in their order. They are no part of the content. */
+    /**
+     * {@code searchWords} are kept as given, in their order. They are no part of the content. Nor is {@code madeFrom}:
+     * what it was proposed from, each once. Each item of a record has an entry that was stored before or in the same
+     * change; the core sees to that. A store may refuse another one, and never drops it without a word.
+     */
     record Proposed(RuleId rule, VersionId version, int number, Content content,
-            Optional<VersionId> outdated, List<String> searchWords) implements Act {
+            Optional<VersionId> outdated, List<String> searchWords, List<Item> madeFrom) implements Act {
         public Proposed {
             Objects.requireNonNull(rule, "rule");
             Objects.requireNonNull(version, "version");
             Objects.requireNonNull(content, "content");
             Objects.requireNonNull(outdated, "outdated");
             searchWords = List.copyOf(searchWords);
+            madeFrom = List.copyOf(new LinkedHashSet<>(madeFrom));
         }
 
-        /** Without search words. */
+        /** Made from no item. */
+        public Proposed(RuleId rule, VersionId version, int number, Content content,
+                Optional<VersionId> outdated, List<String> searchWords) {
+            this(rule, version, number, content, outdated, searchWords, List.of());
+        }
+
+        /** Without search words, and made from no item. */
         public Proposed(RuleId rule, VersionId version, int number, Content content, Optional<VersionId> outdated) {
             this(rule, version, number, content, outdated, List.of());
         }

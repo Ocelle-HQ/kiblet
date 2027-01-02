@@ -1,0 +1,76 @@
+{
+  "entries": [
+    {
+      "created_at": "2027-01-02T13:28:29.229267Z",
+      "decision_id": "01MBB9CR9D4D4W4N1MPNJMRH56",
+      "final_answer": "512 MB without and 768 MB with it, off until turned on",
+      "input_key": "graph-memory-default",
+      "mission_id": "01MBB8TBP8NAK9ZDYQ52F1YGB4",
+      "mission_slug": "kiblet-graph-01MBB8TB",
+      "opened_by": "cli",
+      "options": [
+        "512 MB without and 768 MB with it, off until turned on",
+        "other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "How much memory does the guide advise, and is the graph on by itself?",
+      "rationale": "Another number only after asking, if the measurements show that 768 MB is not enough.",
+      "resolved_at": "2027-01-02T13:28:42.015494Z",
+      "resolved_by": "owner",
+      "slot_key": null,
+      "status": "resolved",
+      "step_id": "graph-memory-default",
+      "summary_json": null
+    },
+    {
+      "created_at": "2027-01-02T13:28:30.754197Z",
+      "decision_id": "01MBB9CSS2JA58W5A4T6EGB7BF",
+      "final_answer": "also replaces a part of",
+      "input_key": "hangs-on-links",
+      "mission_id": "01MBB8TBP8NAK9ZDYQ52F1YGB4",
+      "mission_slug": "kiblet-graph-01MBB8TB",
+      "opened_by": "cli",
+      "options": [
+        "comes from and clashes",
+        "also replaces a part of",
+        "comes from and replaces a part of, no clashes"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Which connections count for what hangs on a record?",
+      "rationale": "The issue asks what a change to a decision touches over many steps. Each entry says its steps, the rule it hangs on and the kind of link. Only current rules. Not in the addresses of issue 32, and no new table.",
+      "resolved_at": "2027-01-02T13:28:43.487394Z",
+      "resolved_by": "coordinating agent, reported to the owner",
+      "slot_key": null,
+      "status": "resolved",
+      "step_id": "hangs-on-links",
+      "summary_json": null
+    },
+    {
+      "created_at": "2027-01-02T13:28:32.326184Z",
+      "decision_id": "01MBB9CVA6X5M2RYTMT5GZGMR2",
+      "final_answer": "not yet; port and shared tests in the adapter kit",
+      "input_key": "outside-graph-adapters",
+      "mission_id": "01MBB8TBP8NAK9ZDYQ52F1YGB4",
+      "mission_slug": "kiblet-graph-01MBB8TB",
+      "opened_by": "cli",
+      "options": [
+        "not yet; port and shared tests in the adapter kit",
+        "yes, from kiblet.adapters"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Can a graph adapter come from a jar outside the repository already now?",
+      "rationale": "Postponed, not refused: the setting takes a name that can later be an outside adapter, and nothing in the core or the settings assumes ArcadeDB.",
+      "resolved_at": "2027-01-02T13:28:45.122607Z",
+      "resolved_by": "coordinating agent, reported to the owner",
+      "slot_key": null,
+      "status": "resolved",
+      "step_id": "outside-graph-adapters",
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MBB8TBP8NAK9ZDYQ52F1YGB4",
+  "version": 1
+}

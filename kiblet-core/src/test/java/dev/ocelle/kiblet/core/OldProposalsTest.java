@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
@@ -45,9 +46,10 @@ class OldProposalsTest {
     // What a call reads
 
     private static final Set<String> ABOUT_RULES =
-            Set.of("rules", "approved", "waiting", "settled", "closedLike", "rule", "version", "alike");
+            Set.of("rules", "approved", "waiting", "settled", "closedLike", "rule", "version", "alike",
+                    "report");
 
-    /** What the desk of the project asks about rules, whether the call is refused or not. */
+    /** What the desk of the project asks about rules and about the report, whether the call is refused or not. */
     private List<String> asked(Consumer<ProjectDesk> call) {
         return asked(call, new RuleId(UUID.randomUUID()));
     }
@@ -103,6 +105,11 @@ class OldProposalsTest {
         var rule = new RuleId(new UUID(0, 77));
         assertAsks(Set.of(approved, waiting, like, alike("x", rule)), asked(desk -> desk.proposeRule(X), rule));
         assertAsks(Set.of(approved, waiting, like), asked(desk -> desk.proposeRule(X)));
+        var report = new EntryId(new UUID(9, 3));
+        assertAsks(Set.of(approved, waiting, "closedLike[" + Y.digest() + "]", "report[[], " + report + "]",
+                "UnknownReport"), asked(desk -> desk.proposeRule(Y, List.of(), (_, _) -> { }, Optional.of(report))));
+        assertAsks(Set.of(approved, waiting, like),
+                asked(desk -> desk.proposeRule(X, List.of(), (_, _) -> { }, Optional.of(report))));
         var linked = content("linked", IN_APPLE, against(given), new Link.Contradicts(NO_RULE), whole(own),
                 part(given));
         assertAsks(Set.of(approved, waiting, "closedLike[" + linked.digest() + "]", "rule[" + NO_RULE + "]",

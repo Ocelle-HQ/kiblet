@@ -3,6 +3,10 @@ package dev.ocelle.kiblet.core;
 
 import dev.ocelle.kiblet.core.WaitingReport.Decision;
 import dev.ocelle.kiblet.core.WaitingReport.Shown;
+import dev.ocelle.kiblet.core.map.Item;
+import dev.ocelle.kiblet.core.map.ItemId;
+import dev.ocelle.kiblet.core.map.ItemKind;
+import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.source.Cause;
 import dev.ocelle.kiblet.core.source.Compare;
 import dev.ocelle.kiblet.core.source.EntryId;
@@ -19,9 +23,12 @@ import dev.ocelle.kiblet.core.source.Standing.How;
 import dev.ocelle.kiblet.core.source.StandingsText;
 import dev.ocelle.kiblet.core.store.KnownRecord;
 import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
+import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectChanges;
+import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.ReportKind;
 import dev.ocelle.kiblet.core.store.SourceState;
 import dev.ocelle.kiblet.core.store.VisibleReport;
@@ -59,6 +66,11 @@ final class Records {
                 throw new IllegalArgumentException("Two sources are the same: " + source.key().name());
             }
         }
+    }
+
+    /** In the order of the settings. */
+    List<SourceKey> configured() {
+        return List.copyOf(sources.keySet());
     }
 
     boolean has(SourceKey source) {
@@ -103,34 +115,10 @@ final class Records {
         boolean hasNoFile() {
             return Records.hasNoFile(says.standings());
         }
-
-        /** What agents have since this report, as points of the record as it stands now. */
-        Set<Point> given(Stand now) {
-            return in(now, Standing::given);
-        }
-
-        /** What counted in this report, as points of the record as it stands now. */
-        Set<Point> counted(Stand now) {
-            var then = Stand.of(says.standings());
-            return in(now, standing -> then.isOffered(standing.point()));
-        }
-
-        /**
-         * If the list is new, what held for the whole record holds for each decision. A decision that is no longer
-         * in the text becomes the whole record.
-         */
-        private Set<Point> in(Stand now, Predicate<Standing> wanted) {
-            var points = says.standings().stream().filter(wanted).map(Standing::point).toList();
-            if (!points.isEmpty() && says.standings().size() == 1 && now.hasList()) {
-                return now.decisions();
-            }
-            return points.stream().map(point -> now.hows().containsKey(point) ? point : Point.WHOLE)
-                    .collect(Collectors.toSet());
-        }
     }
 
     /** How the points of a record stand, for the questions about reports. */
-    private record Stand(Map<Point, How> hows, boolean hasNoFile) {
+    record Stand(Map<Point, How> hows, boolean hasNoFile) {
 
         static Stand of(List<Standing> standings) {
             var hows = new HashMap<Point, How>();
@@ -151,9 +139,33 @@ final class Records {
             return hows.get(point) == How.COUNTS && !(hasList() && point.equals(Point.WHOLE));
         }
 
+        /** What agents have since this report, as points of the record as it stands now. */
+        Set<Point> given(StandingsText reported) {
+            return in(reported, Standing::given);
+        }
+
+        /** What counted in this report, as points of the record as it stands now. */
+        Set<Point> counted(StandingsText reported) {
+            var then = of(reported.standings());
+            return in(reported, standing -> then.isOffered(standing.point()));
+        }
+
+        /**
+         * If the list is new, what held for the whole record holds for each decision. A decision that is no longer
+         * in the text becomes the whole record.
+         */
+        private Set<Point> in(StandingsText reported, Predicate<Standing> wanted) {
+            var points = reported.standings().stream().filter(wanted).map(Standing::point).toList();
+            if (!points.isEmpty() && reported.standings().size() == 1 && hasList()) {
+                return decisions();
+            }
+            return points.stream().map(point -> hows.containsKey(point) ? point : Point.WHOLE)
+                    .collect(Collectors.toSet());
+        }
+
         /** Whether exactly that counts now what counted in the last report. If not, that report is held. */
-        boolean countsAsIn(Kept reported) {
-            var counted = reported.counted(this);
+        boolean countsAsIn(StandingsText reported) {
+            var counted = counted(reported);
             // The whole record stands for decisions that are no longer in the text.
             return hows.keySet().stream().allMatch(point -> counted.contains(point) ? hows.get(point) == How.COUNTS
                     : !isOffered(point));
@@ -189,7 +201,7 @@ final class Records {
         static Next of(Page page, List<Standing> now, Optional<QuestionId> earlier, Optional<Noticed> last) {
             var stand = Stand.of(now);
             var reported = last.map(Kept::of);
-            var given = reported.map(kept -> kept.given(stand)).orElse(Set.of());
+            var given = reported.map(kept -> stand.given(kept.says())).orElse(Set.of());
             var differs = reported.map(kept -> differs(kept, page, now)).orElse(NOTHING);
             var report = due(differs, stand, given, reported);
             if (report.isEmpty()) {
@@ -220,7 +232,7 @@ final class Records {
             if (given.isEmpty()) {
                 return Optional.of(ReportKind.NEW);
             }
-            return words || ended > 0 || !now.countsAsIn(reported.orElseThrow())
+            return words || ended > 0 || !now.countsAsIn(reported.orElseThrow().says())
                     ? Optional.of(ReportKind.CHANGED) : Optional.empty();
         }
         if (ended == 0) {
@@ -276,21 +288,45 @@ final class Records {
 
     /** Marks a report that the project can list, or could before it was dealt with. */
     void dealtWith(Project project, ProjectChanges changes, Instant at, Identity by, EntryId report) {
-        if (changes.reports().stream().noneMatch(r -> r.reported().id().equals(report) && isListed(project, r))) {
-            throw new Refused(new Reason.UnknownReport(report));
-        }
+        named(project, changes, report);
         changes.dealtWith(at, by, report);
     }
 
-    private boolean isListed(Project project, VisibleReport report) {
-        var source = sources.get(report.source());
-        return source != null && source.key().project().map(project.id()::equals).orElse(true)
-                && (source.publicProjects() || !project.isPublic())
-                && isOffered(report.reported(), report.newest());
+    /** What a proposal from this report is made from: its record. */
+    List<Item> madeFrom(Project project, ProjectView view, Optional<EntryId> report) {
+        return report.map(id -> named(project, view, id))
+                .map(last -> List.of(new Item(ItemKind.RECORD, ItemId.ofRecord(last.source(), last.number()))))
+                .orElse(List.of());
     }
 
-    private static boolean isOffered(Noticed reported, Noticed newest) {
-        return Stand.of(Kept.of(newest).standings()).countsAsIn(Kept.of(reported));
+    /**
+     * A report that an agent names, whether it was dealt with or not. The store is asked only about sources that the
+     * project may list, so a report of another one is the same to it as one that does not exist. Then it gives another
+     * report. It says itself whether the report is offered, by the rule of the list. So a report that is held back is
+     * answered like a made-up one, whatever its size.
+     */
+    private LastReport named(Project project, ProjectView view, EntryId report) {
+        var among = sources.values().stream().filter(source -> isFor(project, source)).map(Source::key)
+                .collect(Collectors.toSet());
+        return view.report(among, report)
+                .filter(last -> isFor(project, last.source()) && last.mayBeNamed())
+                .filter(last -> last.id().equals(report))
+                .orElseThrow(() -> new Refused(new Reason.UnknownReport(report)));
+    }
+
+    private boolean isListed(Project project, VisibleReport report) {
+        return isFor(project, report.source())
+                && Offer.holds(report.reported().standings(), report.newest().standings());
+    }
+
+    private boolean isFor(Project project, SourceKey key) {
+        var source = sources.get(key);
+        return source != null && isFor(project, source);
+    }
+
+    private static boolean isFor(Project project, Source source) {
+        return source.key().project().map(project.id()::equals).orElse(true)
+                && (source.publicProjects() || !project.isPublic());
     }
 
     /** The configured sources in their order, also one that was never read. */
@@ -308,7 +344,8 @@ final class Records {
             var newest = record.newest();
             newest.question().filter(question -> !record.answers().containsKey(question))
                     .ifPresent(question -> questions.add(question(source, question, record)));
-            record.reported().filter(reported -> waitsForSomeone(source, record) && isOffered(reported, newest))
+            record.reported().filter(reported -> waitsForSomeone(source, record)
+                            && Offer.holds(reported.standings(), newest.standings()))
                     .ifPresent(reported -> reports.add(toOwner(source, Kept.of(reported), Kept.of(newest),
                             record.reportedAt())));
         }
@@ -329,7 +366,8 @@ final class Records {
         boolean isListed = changes.sources().stream().filter(known -> has(known.key()))
                 .flatMap(known -> known.records().stream())
                 .anyMatch(record -> record.reported()
-                        .filter(r -> r.id().equals(report) && isOffered(r, record.newest())).isPresent());
+                        .filter(r -> r.id().equals(report)
+                                && Offer.holds(r.standings(), record.newest().standings())).isPresent());
         if (!isListed) {
             throw new Refused(new Reason.UnknownReport(report));
         }
@@ -363,8 +401,30 @@ final class Records {
      */
     private static Shown shown(Source source, Kept kept, Optional<RecordReader.Adr> text, Kept reasons) {
         var entry = kept.entry();
+        return new Shown(source.key().name(), entry.number(), Optional.of(Page.title(text, entry.number())),
+                decisions(kept, reasons), entry.revision(), entry.file(), Optional.of(entry.text()),
+                source.link(entry.revision(), entry.file()));
+    }
+
+    /**
+     * An item of the overview as its newest entry says. The link is made by a source that reads the place now, also if
+     * the entry came by a source with another name.
+     */
+    OverviewItem item(OwnerView view, MapView.ItemRow row, boolean withText) {
+        var newest = Kept.of(view.newest(row.shownFrom(), row.number()).orElseThrow());
+        var entry = newest.entry();
+        var link = sources.values().stream()
+                .filter(source -> ItemId.ofRecord(source.key(), row.number()).equals(row.item().id())).findFirst()
+                .map(source -> source.link(entry.revision(), entry.file()));
+        return new OverviewItem(row.item(), row.rules(), new OverviewItem.OfRecord(row.number(),
+                row.shownFrom().name(), row.inSettings(), Page.title(newest.page().adr(), row.number()), entry.file(),
+                link, decisions(newest, newest), entry.revision(), Optional.of(entry.text()).filter(_ -> withText)));
+    }
+
+    /** How the decisions of {@code kept} stand, or the whole record if it has none. */
+    private static List<Decision> decisions(Kept kept, Kept reasons) {
         var standings = kept.standings();
-        var decisions = standings.stream().skip(standings.size() > 1 ? 1 : 0).map(standing -> {
+        return standings.stream().skip(standings.size() > 1 ? 1 : 0).map(standing -> {
             var replacedBy = new TreeSet<Integer>();
             if (standing.how() == How.NO_LONGER_COUNTS) {
                 for (var from : List.of(standings.getFirst(), standing)) {
@@ -375,8 +435,6 @@ final class Records {
             return new Decision(standing.point(), standing.how(), List.copyOf(replacedBy),
                     unclear(standing, reasons), Optional.empty());
         }).toList();
-        return new Shown(source.key().name(), entry.number(), Optional.of(Page.title(text, entry.number())), decisions,
-                entry.revision(), entry.file(), Optional.of(entry.text()), source.link(entry.revision(), entry.file()));
     }
 
     /**
@@ -457,7 +515,7 @@ final class Records {
 
     /** What counted in the last report, as points of the record as it stands now. */
     private static Set<Point> countedInReport(KnownRecord record, Kept newest) {
-        return record.reported().map(reported -> Kept.of(reported).counted(Stand.of(newest.standings())))
+        return record.reported().map(reported -> Stand.of(newest.standings()).counted(Kept.of(reported).says()))
                 .orElse(Set.of());
     }
 

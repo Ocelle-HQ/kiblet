@@ -2,12 +2,18 @@
 package dev.ocelle.kiblet.store.tests;
 
 import dev.ocelle.kiblet.core.Answer;
+import dev.ocelle.kiblet.core.Offer;
 import dev.ocelle.kiblet.core.ProjectId;
+import dev.ocelle.kiblet.core.map.Item;
+import dev.ocelle.kiblet.core.map.ItemId;
+import dev.ocelle.kiblet.core.map.ItemKind;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.QuestionId;
 import dev.ocelle.kiblet.core.source.SourceKey;
+import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.KnownRecord;
 import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.Past;
@@ -24,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** What {@link MemoryStore} keeps about sources, in the order stored, and the views of it. */
@@ -32,13 +39,23 @@ final class MemoryRecords {
     sealed interface Kept {}
 
     /** An entry; with an answer if the owner's answer made it. */
-    record Entered(SourceKey source, Instant at, Noticed entry, Optional<Answer> answer) implements Kept {}
+    record Entered(SourceKey source, Instant at, Noticed entry, Optional<Answer> answer) implements Kept {
+
+        Past past() {
+            return new Past(source, entry, answer.map(Answer::yes));
+        }
+    }
 
     record Stated(SourceKey source, SourceState state) implements Kept {}
 
     record Marked(EntryId report, Mark mark) implements Kept {}
 
     private MemoryRecords() {}
+
+    /** The entries about records, in the order added. */
+    static Stream<Entered> entered(List<Kept> kept) {
+        return kept.stream().filter(Entered.class::isInstance).map(Entered.class::cast);
+    }
 
     static List<KnownSource> sources(List<Kept> kept) {
         var keys = new LinkedHashSet<SourceKey>();
@@ -91,13 +108,41 @@ final class MemoryRecords {
         for (var source : sources(kept)) {
             if (source.key().project().map(asker::equals).orElse(true)) {
                 for (var record : source.records()) {
-                    record.reported().ifPresent(reported -> reports.add(new VisibleReport(source.key(), reported,
-                            record.newest(), record.marks().stream()
+                    record.reported().filter(_ -> mayBeNamed(record)).ifPresent(reported -> reports.add(
+                            new VisibleReport(source.key(), reported, record.newest(), record.marks().stream()
                                     .anyMatch(mark -> mark.project().map(asker::equals).orElse(true)))));
                 }
             }
         }
         return reports;
+    }
+
+    private static boolean mayBeNamed(KnownRecord record) {
+        return record.reported().filter(reported -> Offer.holds(reported.standings(), record.newest().standings()))
+                .isPresent();
+    }
+
+    /** The one with this identifier, or else the first. It asks the rule each time; a store in a database keeps it. */
+    static Optional<LastReport> report(List<Kept> kept, Set<SourceKey> among, EntryId report) {
+        var reports = sources(kept).stream().filter(source -> among.contains(source.key()))
+                .flatMap(source -> source.records().stream().flatMap(record -> record.reported().stream()
+                        .map(reported -> new LastReport(source.key(), reported.number(), reported.id(),
+                                mayBeNamed(record))))).toList();
+        return reports.stream().filter(last -> last.id().equals(report)).findFirst()
+                .or(() -> reports.stream().findFirst());
+    }
+
+    /** Strict, so that a test of the core finds an item that no entry made. */
+    static void checkItems(List<Kept> kept, Act act) {
+        if (act instanceof Act.Proposed proposed && !proposed.madeFrom().isEmpty()) {
+            var known = entered(kept)
+                    .map(entered -> new Item(ItemKind.RECORD,
+                            ItemId.ofRecord(entered.source(), entered.entry().number())))
+                    .collect(Collectors.toSet());
+            if (!known.containsAll(proposed.madeFrom())) {
+                throw new IllegalArgumentException("a version is made from an item that has no entry");
+            }
+        }
     }
 
     /** The records that ever got a no, by source. */
@@ -129,14 +174,12 @@ final class MemoryRecords {
     static Stream<Past> past(List<Kept> kept, SourceKey reader, int number, Predicate<SourceKey> which) {
         return siblings(kept, reader, which).stream()
                 .filter(entered -> entered.entry().number() == number)
-                .map(entered -> new Past(entered.source(), entered.entry(), entered.answer().map(Answer::yes)));
+                .map(Entered::past);
     }
 
     /** The entries of the sources with the same project setting as the reader that {@code which} accepts. */
     private static List<Entered> siblings(List<Kept> kept, SourceKey reader, Predicate<SourceKey> which) {
-        return kept.stream()
-                .filter(Entered.class::isInstance)
-                .map(Entered.class::cast)
+        return entered(kept)
                 .filter(entered -> entered.source().project().equals(reader.project()) && which.test(entered.source()))
                 .toList();
     }

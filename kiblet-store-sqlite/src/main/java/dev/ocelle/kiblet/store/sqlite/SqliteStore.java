@@ -23,6 +23,8 @@ import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.map.Item;
+import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
@@ -30,6 +32,7 @@ import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.Effect;
 import dev.ocelle.kiblet.core.store.Entry;
 import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
@@ -337,6 +340,11 @@ public final class SqliteStore implements Store {
         }
 
         @Override
+        public Optional<LastReport> report(Set<SourceKey> among, EntryId report) {
+            return SourceRecords.report(transaction, among, report);
+        }
+
+        @Override
         public Map<SourceKey, Set<Integer>> refusedRecords() {
             return SourceRecords.refused(transaction, asker);
         }
@@ -413,6 +421,16 @@ public final class SqliteStore implements Store {
         @Override
         public List<RuleId> find(String question) {
             return SearchIndex.find(transaction, Question.of(question));
+        }
+
+        @Override
+        public Optional<Noticed> newest(SourceKey source, int number) {
+            return SourceRecords.newest(transaction, source, number);
+        }
+
+        @Override
+        public MapView map(List<SourceKey> configured) {
+            return new SqliteMap(transaction, configured);
         }
 
         @Override
@@ -545,6 +563,9 @@ public final class SqliteStore implements Store {
                 insert(statement, id, index + 1, proposed.searchWords().get(index));
             }
         }
+        for (var item : proposed.madeFrom()) {
+            Items.link(on, id, item);
+        }
         var position = 0;
         for (var link : content.links()) {
             position++;
@@ -611,8 +632,8 @@ public final class SqliteStore implements Store {
     static final String SEARCH_WORDS = "SELECT version, word FROM %s ORDER BY version, position";
 
     /**
-     * Who asks for versions. A project gets neither their search words nor who answered. So these are not
-     * read for it, and what it does get takes no longer for them.
+     * Who asks for versions. A project gets neither their search words nor what they were made from nor who answered.
+     * So these are not read for it, and what it does get takes no longer for them.
      */
     enum AskedBy { OWNER, PROJECT }
 
@@ -676,11 +697,12 @@ public final class SqliteStore implements Store {
                 "SELECT version, value FROM version_path" + whose,
                 "SELECT version, kind, target_rule, target_version, text FROM version_link" + whose
                         + " ORDER BY version, position",
-                SEARCH_WORDS.formatted("version_search_word" + whose)), values);
+                SEARCH_WORDS.formatted("version_search_word" + whose),
+                Items.OF_VERSIONS.formatted("version_item" + Items.OF_LINKS + whose)), values);
     }
 
     /** The queries for what a version has several of. The first column of each is the id of the version. */
-    record PartsOf(String kinds, String paths, String links, String searchWords) {}
+    record PartsOf(String kinds, String paths, String links, String searchWords, String items) {}
 
     /** {@code from} has the columns of the table version. */
     static List<StoredVersion> readVersions(Connection on, AskedBy askedBy, String from, String which, PartsOf parts,
@@ -690,6 +712,8 @@ public final class SqliteStore implements Store {
         var links = readGroups(on, parts.links(), SqliteStore::link, values);
         var searchWords = askedBy == AskedBy.PROJECT ? Map.<String, List<String>>of()
                 : readGroups(on, parts.searchWords(), row -> row.getString("word"), values);
+        var items = askedBy == AskedBy.PROJECT ? Map.<String, List<Item>>of()
+                : readGroups(on, parts.items(), Items::item, values);
         var versions = read(on, """
                 SELECT version.*, proposal.at, proposal.who, proposal.who_kind, proposal.asker_project,
                     (SELECT state FROM effect WHERE effect.version = version.id ORDER BY seq DESC LIMIT 1) AS state,
@@ -715,7 +739,7 @@ public final class SqliteStore implements Store {
                     : Optional.of(new PublicPermission(who(row, "allowed_"), at(row, "allowed_")));
             var version = new Version(version(id), row.getInt("number"), content, who(row, ""), at(row, ""),
                     askerProject(row), State.valueOf(row.getString("state")), answer, permission,
-                    group(searchWords, id));
+                    group(searchWords, id), group(items, id));
             return new StoredVersion(row.getLong("seq"), new RuleId(UUID.fromString(row.getString("rule"))), version);
         }, values);
         // Not by SQLite, which would copy every text once more to put the rows in order.
@@ -753,7 +777,8 @@ public final class SqliteStore implements Store {
                     var stored = proposals.get(seq);
                     var version = stored.version();
                     yield new Act.Proposed(stored.rule(), version.id(), version.number(), version.content(),
-                            with(own, State.OUTDATED).stream().findFirst(), version.searchWords());
+                            with(own, State.OUTDATED).stream().findFirst(), version.searchWords(),
+                            version.madeFrom());
                 }
                 case "approved" -> new Act.Approved(only(with(own, State.IN_FORCE)), with(own, State.REPLACED),
                         with(own, State.OUTDATED));
@@ -821,7 +846,7 @@ public final class SqliteStore implements Store {
         }
     }
 
-    private static PreparedStatement prepare(Connection on, String sql, Object... values) throws SQLException {
+    static PreparedStatement prepare(Connection on, String sql, Object... values) throws SQLException {
         var statement = on.prepareStatement(sql);
         try {
             set(statement, values);

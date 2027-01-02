@@ -40,6 +40,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.logging.LogLevel;
@@ -52,12 +53,14 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 /**
  * Every address with good and broken requests and both commands, with the whole log at {@code TRACE}. Then no
  * password, key or sign-in is in the log, in an answer, in a file of either store or in a backup. Also, the server
- * takes itself for one in a cloud.
+ * takes itself for one in a cloud. It runs alone: the level is that of the whole process, and everything that
+ * another test would write meanwhile is kept too.
  */
 @TestPropertySource(properties = {"logging.level.root=TRACE", "spring.mvc.log-request-details=true",
         "spring.main.cloud-platform=kubernetes", "kiblet.origins=https://app.example"})
 @ExtendWith(OutputCaptureExtension.class)
 @EnabledOnOs(OS.LINUX)
+@Isolated
 class NoReadableSecretTest extends RealPort {
 
     private static final String JSON = "Content-Type: application/json";

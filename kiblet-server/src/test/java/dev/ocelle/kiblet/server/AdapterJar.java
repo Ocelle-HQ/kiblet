@@ -60,6 +60,10 @@ final class AdapterJar {
                             return List.of();
                         }
                         public List<VisibleReport> reports() { return List.of(); }
+                        public Optional<LastReport> report(Set<dev.ocelle.kiblet.core.source.SourceKey> among,
+                                dev.ocelle.kiblet.core.source.EntryId report) {
+                            return Optional.empty();
+                        }
                         public Map<dev.ocelle.kiblet.core.source.SourceKey, Set<Integer>> refusedRecords() {
                             return Map.of();
                         }
@@ -79,6 +83,13 @@ final class AdapterJar {
                         public Optional<Rule> version(VersionId version) { return Optional.empty(); }
                         public void waiting(Consumer<Rule> each) { }
                         public List<RuleId> find(String question) { return List.of(); }
+                        public Optional<Noticed> newest(dev.ocelle.kiblet.core.source.SourceKey source, int number) {
+                            return Optional.empty();
+                        }
+                        public dev.ocelle.kiblet.core.map.MapView map(
+                                List<dev.ocelle.kiblet.core.source.SourceKey> configured) {
+                            return null;
+                        }
                         public List<Entry> history() { return List.of(); }
                         public List<KnownSource> sources() { return List.of(); }
                         public List<ExceptionRequest> exceptions() { return List.of(); }

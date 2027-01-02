@@ -13,8 +13,10 @@ import static dev.ocelle.kiblet.store.tests.StoreContract.SHORT_MILLIS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ocelle.kiblet.core.Answer;
+import dev.ocelle.kiblet.core.Offer;
 import dev.ocelle.kiblet.core.Owner;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.source.EntryId;
@@ -24,6 +26,7 @@ import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.KnownRecord;
 import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.OwnerChanges;
@@ -45,6 +48,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -83,6 +87,9 @@ public abstract class SourceRecordsContract {
     /** Line breaks, quotes and characters outside the first plane; not the form of the core. */
     private static final String AWKWARD = " line\nline\r\n\t'single' \"double\" `back` \\ % _ ; -- \uD83D\uDE00\u200D\n";
 
+    /** Of a record that counts as a whole. */
+    private static final String STANDINGS = "standings 1\nwhole COUNTS\n";
+
     private Supplier<Store> place;
     private Store store;
 
@@ -116,9 +123,12 @@ public abstract class SourceRecordsContract {
         // The core passes a character zero on, and its own text too can be longer than 65,535 characters.
         var start = AWKWARD + "\0";
         var longest = start + "x".repeat(256 * 1024 - start.getBytes(StandardCharsets.UTF_8).length);
-        var reported = new Noticed(id(1), 1, "docs/a \"b\".md", "rev 1", longest, longest,
+        // A store hands them to the core, so they must be of its form: each line is the name of a heading.
+        var section = "differs section ";
+        var standings = STANDINGS + section + longest.replace("\n", "\n" + section) + "\n";
+        var reported = new Noticed(id(1), 1, "docs/a \"b\".md", "rev 1", longest, standings,
                 Optional.of(ReportKind.NEW), Optional.of(question(1)));
-        var newer = new Noticed(id(2), 1, "docs/moved.md", "rev 2", "", "", Optional.empty(), Optional.empty());
+        var newer = new Noticed(id(2), 1, "docs/moved.md", "rev 2", "", STANDINGS, Optional.empty(), Optional.empty());
         var changed = entry(3, 2, Optional.of(ReportKind.CHANGED));
         var gone = entry(4, 3, Optional.of(ReportKind.NO_LONGER_COUNTS));
         var silent = entry(5, 4, Optional.empty());
@@ -555,6 +565,189 @@ public abstract class SourceRecordsContract {
                         new Mark(Optional.empty(), ALICE, at(4)), new Mark(Optional.of(APPLE), ROBOT, at(2))),
                 record(second, Optional.of(second), Map.of(), new Mark(Optional.empty(), ALICE, at(3)))),
                 known(FOR_ALL).records(), "the owner must see every mark, with its asker and time");
+    }
+
+    /**
+     * issue 32: a project gets the report that it names only if it may list it. Else the core gets another one, so that
+     * it has the same to do, and no time tells why.
+     */
+    @Test
+    void aReportIsGivenIfItIsTheLastOneOfARecordOfTheNamedSources() {
+        var shared = Set.of(FOR_ALL, OF_APPLE, source("never-read", Optional.empty()));
+        var older = entry(1, 1, Optional.of(ReportKind.NEW));
+        var last = entry(2, 1, Optional.of(ReportKind.CHANGED));
+        var silent = entry(3, 1, Optional.empty());
+        var never = entry(4, 2, Optional.empty());
+        var apple = entry(5, 1, Optional.of(ReportKind.NEW));
+        var banana = entry(6, 1, Optional.of(ReportKind.NEW));
+        List.of(older, last, silent, never).forEach(entry -> read(FOR_ALL, at(1), entry));
+        read(OF_APPLE, at(1), apple);
+        read(OF_BANANA, at(1), banana);
+        reopen();
+
+        var ofAll = lastReport(FOR_ALL, last, silent);
+        var ofApple = lastReport(OF_APPLE, apple, apple);
+        assertReport(APPLE, shared, last, ofAll);
+        assertReport(APPLE, shared, apple, ofApple);
+        for (var other : List.of(older, silent, never, banana, unknown(99), unknown(0))) {
+            assertReport(APPLE, shared, other, ofAll, ofApple);
+        }
+        assertReport(APPLE, Set.of(OF_APPLE), last, ofApple);
+        assertReport(APPLE, Set.of(), last);
+        assertReport(APPLE, Set.of(source("never-read", Optional.empty())), last);
+    }
+
+    /** issue 32, criterion 2. Older reports are asked for too, one of them of a source that is not the first one. */
+    @Test
+    void whatComesInPlaceOfAReportIsTheSameWhateverWasAsked() {
+        var among = Set.of(FOR_ALL, OF_APPLE);
+        var older = entry(50, 2, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), older);
+        read(OF_APPLE, at(1), entry(150, 2, Optional.of(ReportKind.NEW)));
+        for (var number = 1; number <= 3; number++) {
+            read(FOR_ALL, at(1), entry(100 - 10 * number, number, Optional.of(ReportKind.CHANGED)));
+            read(OF_APPLE, at(1), entry(100 + 10 * number, number, Optional.of(ReportKind.NEW)));
+        }
+        var inPlace = new HashSet<Optional<LastReport>>();
+        for (var asked : List.of(0, 50, 69, 71, 79, 81, 89, 91, 109, 111, 119, 121, 129, 131, 150, 1_000_000)) {
+            inPlace.add(store.ask(APPLE, view -> view.report(among, id(asked))));
+            inPlace.add(store.change(APPLE, changes -> changes.report(among, id(asked))));
+        }
+        assertEquals(1, inPlace.size(), () -> "what comes in place depends on what was asked: " + inPlace);
+        assertTrue(inPlace.iterator().next().isPresent(), "nothing comes in place");
+    }
+
+    /** issue 32: the answer of the core for the last entry, whoever added it, and not for the one with the report. */
+    @Test
+    void whetherAReportMayBeNamedFollowsEveryEntryOfItsRecord() {
+        var report = entry(1, 1, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), report);
+        assertReport(APPLE, Set.of(FOR_ALL), report, new LastReport(FOR_ALL, 1, report.id(), true));
+
+        read(FOR_ALL, at(2), with("whole WAITS", asking(2, 1, 1, Optional.empty())));
+        assertReport(APPLE, Set.of(FOR_ALL), report, new LastReport(FOR_ALL, 1, report.id(), false));
+
+        answer(FOR_ALL, asking(3, 1, 1, Optional.empty()), true);
+        assertReport(APPLE, Set.of(FOR_ALL), report, new LastReport(FOR_ALL, 1, report.id(), true));
+
+        read(FOR_ALL, at(4), with("whole WAITS", asking(4, 1, 2, Optional.empty())));
+        answer(FOR_ALL, with("whole LEFT_OUT", asking(5, 1, 2, Optional.empty())), false);
+        assertReport(APPLE, Set.of(FOR_ALL), report, new LastReport(FOR_ALL, 1, report.id(), false));
+
+        read(FOR_ALL, at(6), entry(6, 1, Optional.empty()));
+        reopen();
+        assertReport(APPLE, Set.of(FOR_ALL), report, new LastReport(FOR_ALL, 1, report.id(), true));
+
+        // The list is new, so the report was about both decisions. The other way round it would be offered.
+        read(FOR_ALL, at(7), with("whole COUNTS\ndecision 1 COUNTS\ndecision 2 WAITS", entry(7, 1, Optional.empty())));
+        assertReport(APPLE, Set.of(FOR_ALL), report, new LastReport(FOR_ALL, 1, report.id(), false));
+    }
+
+    /** A report that may not be named is not given, also if it was dealt with, and comes back unchanged. */
+    @Test
+    void aProjectGetsOnlyReportsThatMayBeNamed() {
+        var report = entry(1, 1, Optional.of(ReportKind.NEW));
+        var other = entry(2, 2, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), report);
+        read(FOR_ALL, at(1), other);
+        read(FOR_ALL, at(1), with("whole WAITS", entry(3, 3, Optional.empty())));
+        store.change(APPLE, changes -> {
+            changes.dealtWith(at(2), ROBOT, report.id());
+            return null;
+        });
+        var given = new VisibleReport(FOR_ALL, other, other, false);
+
+        read(FOR_ALL, at(3), with("whole WAITS", asking(4, 1, 1, Optional.empty())));
+        assertReports(APPLE, given);
+        assertReports(BANANA, given);
+
+        var yes = asking(5, 1, 1, Optional.empty());
+        answer(FOR_ALL, yes, true);
+        assertReports(APPLE, given, new VisibleReport(FOR_ALL, report, yes, true));
+        assertReports(BANANA, given, new VisibleReport(FOR_ALL, report, yes, false));
+
+        answer(FOR_ALL, with("whole LEFT_OUT", asking(6, 1, 1, Optional.empty())), false);
+        reopen();
+        assertReports(APPLE, given);
+        assertEquals(3, known(FOR_ALL).records().size(), "the source keeps what a project does not get");
+    }
+
+    /** As {@link #whetherAReportMayBeNamedFollowsEveryEntryOfItsRecord}, with what nobody thought of. */
+    @Test
+    void whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList() {
+        var random = new Random(32);
+        var stands = List.of("whole COUNTS", "whole WAITS", "whole LEFT_OUT", "whole NO_LONGER_COUNTS",
+                "whole COUNTS\ndecision 1 COUNTS\ndecision 2 COUNTS",
+                "whole COUNTS\ndecision 1 COUNTS\ndecision 2 WAITS", "whole COUNTS\ndecision 2 COUNTS");
+        var seen = new HashSet<Boolean>();
+        var reports = new HashMap<List<Object>, Noticed>();
+        var given = new HashMap<List<Object>, VisibleReport>();
+        for (var step = 1; step <= 200; step++) {
+            var source = random.nextBoolean() ? FOR_ALL : OF_APPLE;
+            var kind = random.nextInt(4) == 0 ? Optional.of(ReportKind.CHANGED) : Optional.<ReportKind>empty();
+            var entry = with(stands.get(random.nextInt(stands.size())),
+                    asking(step, 1 + random.nextInt(3), step, kind));
+            if (kind.isEmpty() && random.nextBoolean()) {
+                answer(source, entry, random.nextBoolean());
+            } else {
+                read(source, at(step), entry);
+            }
+            kind.ifPresent(_ -> reports.put(List.of(source, entry.number()), entry));
+            var reported = reports.get(List.of(source, entry.number()));
+            if (reported != null) {
+                var expected = lastReport(source, reported, entry);
+                seen.add(expected.mayBeNamed());
+                assertReport(APPLE, Set.of(FOR_ALL, OF_APPLE), reported, expected);
+                var record = List.<Object>of(source, entry.number());
+                given.put(record, new VisibleReport(source, reported, entry, false));
+                if (!expected.mayBeNamed()) {
+                    given.remove(record);
+                }
+                assertReports(APPLE, given.values().toArray(VisibleReport[]::new));
+            }
+        }
+        assertEquals(Set.of(true, false), seen);
+    }
+
+    private static Noticed with(String standings, Noticed entry) {
+        return new Noticed(entry.id(), entry.number(), entry.file(), entry.revision(), entry.text(),
+                "standings 1\n" + standings + "\n", entry.report(), entry.question());
+    }
+
+    private static Noticed unknown(int id) {
+        return entry(id, 1, Optional.of(ReportKind.NEW));
+    }
+
+    @Test
+    void aReportOfAPlaceWithTwoNamesIsGivenUnderItsOwnName() {
+        var renamed = new SourceKey("renamed", FOR_ALL.address(), FOR_ALL.branch(), FOR_ALL.folder(),
+                FOR_ALL.project());
+        var before = entry(1, 1, Optional.of(ReportKind.NEW));
+        var after = entry(2, 1, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), before);
+        read(renamed, at(2), after);
+
+        assertReport(APPLE, Set.of(renamed), after, lastReport(renamed, after, after));
+        assertReport(APPLE, Set.of(renamed), before, lastReport(renamed, after, after));
+        assertReport(APPLE, Set.of(FOR_ALL, renamed), before, lastReport(FOR_ALL, before, before));
+    }
+
+    @Test
+    void aReportThatWasDealtWithIsGiven() {
+        var entry = entry(1, 1, Optional.of(ReportKind.NEW));
+        var other = entry(2, 2, Optional.of(ReportKind.NEW));
+        read(FOR_ALL, at(1), entry);
+        read(FOR_ALL, at(1), other);
+        store.change(BANANA, changes -> {
+            changes.dealtWith(at(2), ROBOT, entry.id());
+            return null;
+        });
+        byOwner(changes -> changes.dealtWith(at(3), other.id()));
+
+        for (var project : List.of(APPLE, BANANA)) {
+            assertReport(project, Set.of(FOR_ALL), entry, lastReport(FOR_ALL, entry, entry));
+            assertReport(project, Set.of(FOR_ALL), other, lastReport(FOR_ALL, other, other));
+        }
     }
 
     @Test
@@ -1093,6 +1286,26 @@ public abstract class SourceRecordsContract {
         }
     }
 
+    private static LastReport lastReport(SourceKey source, Noticed reported, Noticed newest) {
+        return new LastReport(source, reported.number(), reported.id(),
+                Offer.holds(reported.standings(), newest.standings()));
+    }
+
+    /**
+     * In a question and in a change.
+     *
+     * @param expected one of these, as it is not promised which one comes for an identifier that is not there. None if
+     *     there is none
+     */
+    private void assertReport(ProjectId project, Set<SourceKey> among, Noticed named, LastReport... expected) {
+        for (var report : List.of(store.ask(project, view -> view.report(among, named.id())),
+                store.change(project, changes -> changes.report(among, named.id())))) {
+            assertTrue(report.map(List.of(expected)::contains).orElse(expected.length == 0),
+                    () -> "report() of project " + project.value() + " differs for entry " + named.id().value()
+                            + ": " + report);
+        }
+    }
+
     /** A project gets the same in a question and in a change. */
     private void assertRefused(ProjectId project, Map<SourceKey, Set<Integer>> expected) {
         for (var refused : List.of(store.ask(project, ProjectView::refusedRecords),
@@ -1154,7 +1367,7 @@ public abstract class SourceRecordsContract {
 
     private static Noticed entry(int id, int number, Optional<ReportKind> report) {
         return new Noticed(id(id), number, "docs/adr-" + number + ".md", "rev " + id, "text " + id + AWKWARD,
-                "standings " + id, report, Optional.empty());
+                STANDINGS + "differs decision " + id + "\n", report, Optional.empty());
     }
 
     private static Noticed asking(int id, int number, int question, Optional<ReportKind> report) {
