@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core;
 
+import dev.ocelle.kiblet.core.graph.Beside;
 import dev.ocelle.kiblet.core.source.Source;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Store;
@@ -28,6 +29,7 @@ public final class Kiblet {
     private final Records records;
     /** One overview at a time, in the order in which they came: each takes long, and all others wait for the store. */
     private final Lock overviews = new ReentrantLock(true);
+    private final Beside beside;
 
     /**
      * Without sources.
@@ -49,10 +51,20 @@ public final class Kiblet {
      * @throws IllegalArgumentException if two sources have the same key
      */
     public Kiblet(Store store, InstantSource clock, Supplier<UUID> ids, Collection<Source> sources) {
+        this(store, clock, ids, sources, Beside.NONE);
+    }
+
+    /**
+     * As the other one, with something that can answer the overview of the owner beside the store. Nothing else asks it.
+     *
+     * @throws IllegalArgumentException if two sources have the same key
+     */
+    public Kiblet(Store store, InstantSource clock, Supplier<UUID> ids, Collection<Source> sources, Beside beside) {
         this.store = Objects.requireNonNull(store, "store");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.ids = Objects.requireNonNull(ids, "ids");
         this.records = new Records(sources);
+        this.beside = Objects.requireNonNull(beside, "beside");
     }
 
     /**
@@ -101,7 +113,8 @@ public final class Kiblet {
     public OwnerDesk forOwner(Identity by, Runnable allowed) {
         var owner = new Owner(by);
         TextRules.check(by);
-        return new OwnerDesk(store, clock, ids, records, overviews, owner, Objects.requireNonNull(allowed, "allowed"));
+        return new OwnerDesk(store, clock, ids, records, overviews, beside, owner,
+                Objects.requireNonNull(allowed, "allowed"));
     }
 
     /**

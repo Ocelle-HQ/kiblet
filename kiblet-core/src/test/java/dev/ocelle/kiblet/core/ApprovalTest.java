@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.ocelle.kiblet.core.graph.FeedPosition;
+import dev.ocelle.kiblet.core.graph.Part;
 import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
@@ -404,6 +406,11 @@ class ApprovalTest {
                 @Override
                 public MapView map(List<SourceKey> configured) {
                     return changes.map(configured);
+                }
+
+                @Override
+                public Part since(List<SourceKey> configured, FeedPosition after, int most) {
+                    return changes.since(configured, after, most);
                 }
 
                 @Override

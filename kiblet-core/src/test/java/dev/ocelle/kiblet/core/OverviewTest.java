@@ -52,7 +52,16 @@ class OverviewTest {
     private static final String CHEESE = "\ud83e\uddc0";
     private static final int ALL = 100;
 
-    private final SourceFixture source = new SourceFixture();
+    final SourceFixture source = new SourceFixture();
+
+    /** The desk that gives the overview. {@link BesideTest} has another one. */
+    OwnerDesk desk() {
+        return source.owner;
+    }
+
+    void configure(Source... sources) {
+        source.configure(sources);
+    }
 
     private static Source open(SourceKey key) {
         return new Source(key, false, Optional.of(new LinkForm("https://git.example/{revision}/{file}")));
@@ -72,15 +81,15 @@ class OverviewTest {
     }
 
     private OverviewRule rule(RuleId rule) {
-        return source.owner.mapRule(rule).orElseThrow().answer();
+        return desk().mapRule(rule).orElseThrow().answer();
     }
 
     private OverviewItem item(ItemId item) {
-        return source.owner.mapItem(item).orElseThrow().answer();
+        return desk().mapItem(item).orElseThrow().answer();
     }
 
     private List<Integer> numbersWithoutRule(Optional<Reach> reach) {
-        return source.owner.mapItemsWithoutRule(reach, Optional.of(ItemKind.RECORD), Optional.empty(), ALL).answer()
+        return desk().mapItemsWithoutRule(reach, Optional.of(ItemKind.RECORD), Optional.empty(), ALL).answer()
                 .stream().map(item -> item.record().number()).toList();
     }
 
@@ -129,8 +138,8 @@ class OverviewTest {
 
         assertEquals(List.of(false, 0, 0), List.of(shown.isCurrent(), shown.itemsUsed(), shown.clashes()));
         assertEquals(List.of(last.version()), shown.versions().stream().map(ShortVersion::id).toList());
-        assertEquals(List.of(), source.owner.mapItemsOf(ended.rule(), Optional.empty(), ALL).orElseThrow().answer());
-        assertEquals(List.of(), source.owner.mapClashesOf(ended.rule(), Optional.empty(), ALL).orElseThrow().answer());
+        assertEquals(List.of(), desk().mapItemsOf(ended.rule(), Optional.empty(), ALL).orElseThrow().answer());
+        assertEquals(List.of(), desk().mapClashesOf(ended.rule(), Optional.empty(), ALL).orElseThrow().answer());
     }
 
     @Test
@@ -138,14 +147,14 @@ class OverviewTest {
         source.put(1, "Accepted.", "We do.").read();
         var unknown = new ItemId(new UUID(9, 4));
 
-        assertEquals(Optional.empty(), source.owner.mapRule(NO_RULE));
-        assertEquals(Optional.empty(), source.owner.mapItemsOf(NO_RULE, Optional.empty(), ALL));
-        assertEquals(Optional.empty(), source.owner.mapClashesOf(NO_RULE, Optional.empty(), ALL));
-        assertEquals(Optional.empty(), source.owner.mapItem(unknown));
-        assertEquals(Optional.empty(), source.owner.mapRulesFrom(unknown, Optional.empty(), ALL));
-        assertEquals(List.of(), source.owner.mapRulesFrom(id(1), Optional.empty(), ALL).orElseThrow().answer());
-        assertEquals(Optional.empty(), source.owner.mapHanging(unknown, true, Optional.empty(), ALL));
-        assertEquals(List.of(), source.owner.mapHanging(id(1), true, Optional.empty(), ALL).orElseThrow().answer());
+        assertEquals(Optional.empty(), desk().mapRule(NO_RULE));
+        assertEquals(Optional.empty(), desk().mapItemsOf(NO_RULE, Optional.empty(), ALL));
+        assertEquals(Optional.empty(), desk().mapClashesOf(NO_RULE, Optional.empty(), ALL));
+        assertEquals(Optional.empty(), desk().mapItem(unknown));
+        assertEquals(Optional.empty(), desk().mapRulesFrom(unknown, Optional.empty(), ALL));
+        assertEquals(List.of(), desk().mapRulesFrom(id(1), Optional.empty(), ALL).orElseThrow().answer());
+        assertEquals(Optional.empty(), desk().mapHanging(unknown, true, Optional.empty(), ALL));
+        assertEquals(List.of(), desk().mapHanging(id(1), true, Optional.empty(), ALL).orElseThrow().answer());
     }
 
     /** The second part begins after the rule in the middle, which still is the one that the first rule hangs on. */
@@ -166,7 +175,7 @@ class OverviewTest {
     }
 
     private List<Hanging> hanging(boolean withClashes, Optional<RuleId> after, int most) {
-        return source.owner.mapHanging(id(1), withClashes, after, most).orElseThrow().answer();
+        return desk().mapHanging(id(1), withClashes, after, most).orElseThrow().answer();
     }
 
     /** issue 32, criterion 4. */
@@ -181,13 +190,13 @@ class OverviewTest {
         var newer = source.desks.inForce("newer", IN_BANANA, new Link.Contradicts(rule.rule()));
 
         assertEquals(List.of(new Clash(rule(newer.rule()), SaidBy.OTHER), new Clash(rule(older.rule()), SaidBy.THIS)),
-                source.owner.mapClashesOf(rule.rule(), Optional.empty(), ALL).orElseThrow().answer());
+                desk().mapClashesOf(rule.rule(), Optional.empty(), ALL).orElseThrow().answer());
         assertEquals(List.of(new Clash(rule(rule.rule()), SaidBy.OTHER)),
-                source.owner.mapClashesOf(older.rule(), Optional.empty(), ALL).orElseThrow().answer());
-        assertEquals(List.of(2, 1), source.owner.mapItemsOf(rule.rule(), Optional.empty(), ALL).orElseThrow().answer()
+                desk().mapClashesOf(older.rule(), Optional.empty(), ALL).orElseThrow().answer());
+        assertEquals(List.of(2, 1), desk().mapItemsOf(rule.rule(), Optional.empty(), ALL).orElseThrow().answer()
                 .stream().map(item -> item.record().number()).toList());
         assertEquals(List.of(rule(rule.rule())),
-                source.owner.mapRulesFrom(id(2), Optional.empty(), ALL).orElseThrow().answer());
+                desk().mapRulesFrom(id(2), Optional.empty(), ALL).orElseThrow().answer());
         assertEquals(next.version(), rule(rule.rule()).versions().getLast().id());
     }
 
@@ -200,13 +209,13 @@ class OverviewTest {
         source.desks.inForce("c", IN_BANANA);
         var all = Choice.EVERYTHING;
 
-        var rules = source.owner.mapRules(all, Optional.empty(), 2);
-        var groups = source.owner.mapGroups(all, By.KIND, Optional.of(none), ALL);
-        var pairs = source.owner.mapConnections(all, By.KIND, Optional.empty(), ALL);
+        var rules = desk().mapRules(all, Optional.empty(), 2);
+        var groups = desk().mapGroups(all, By.KIND, Optional.of(none), ALL);
+        var pairs = desk().mapConnections(all, By.KIND, Optional.empty(), ALL);
 
         assertEquals(2, rules.answer().size());
         assertEquals(List.of(rule(apple.rule())),
-                source.owner.mapRules(all, Optional.of(banana.rule()), 2).answer());
+                desk().mapRules(all, Optional.of(banana.rule()), 2).answer());
         assertEquals(new Numbers(3, 0, 1, 0, Optional.of(new Numbers.Held(0, 0))), groups.answer().total());
         assertEquals(List.of(kind), groups.answer().part().stream().map(group -> group.key()).toList());
         assertEquals(List.of(new PairKey(none, kind)), pairs.answer().stream().map(pair -> pair.key()).toList());
@@ -222,7 +231,7 @@ class OverviewTest {
     /** issue 32: the file changes, and the owner says yes to the record again. */
     @Test
     void anItemShowsTheNewestTextOfItsRecord() {
-        source.configure(open(TEAM));
+        configure(open(TEAM));
         source.put(1, "Accepted.", "1. We do.\n2. We don't.").read();
         var rule = from("a", 1).rule();
         source.put(1, "draft", "Accepted.", "1. We do.\n2. We never do.").read();
@@ -240,7 +249,7 @@ class OverviewTest {
         assertTrue(shown.record().decisions().getFirst().unclear().stream()
                 .anyMatch(why -> why.kind().words(why.number()).contains("do not agree")));
         // A list has all but the text.
-        var inList = source.owner.mapItemsOf(rule, Optional.empty(), ALL).orElseThrow().answer().getFirst();
+        var inList = desk().mapItemsOf(rule, Optional.empty(), ALL).orElseThrow().answer().getFirst();
         assertEquals(Optional.empty(), inList.record().text());
         assertEquals(shown, withText(inList, shown.record().text()));
     }
@@ -287,7 +296,7 @@ class OverviewTest {
     void aSourceWithANewNameShowsTheSameRecord() {
         source.put(1, "Accepted.", "We do.").read();
         var renamed = named("renamed");
-        source.configure(open(renamed));
+        configure(open(renamed));
 
         var before = item(id(1)).record();
         source.on(renamed).put(1, "Accepted.", "We do more.").read();
@@ -306,9 +315,9 @@ class OverviewTest {
         source.put(1, "Accepted.", "We do.").put(2, "Accepted.", "We do.").read();
         var rule = from("a", 1).rule();
         source.put(1, "Accepted.", "We do more.").read();
-        source.configure();
+        configure();
 
-        var shown = source.owner.mapItemsOf(rule, Optional.empty(), ALL).orElseThrow().answer().getFirst();
+        var shown = desk().mapItemsOf(rule, Optional.empty(), ALL).orElseThrow().answer().getFirst();
 
         assertEquals(id(1), shown.item().id());
         assertEquals(List.of("team", false, Optional.empty()),
@@ -323,10 +332,10 @@ class OverviewTest {
         source.put(1, "Accepted.", "We do.").read();
         var rule = from("a", 1).rule();
         var moved = new SourceKey("team", TEAM.address(), TEAM.branch(), TEAM.folder(), Optional.of(APPLE));
-        source.configure(open(moved));
+        configure(open(moved));
         source.on(moved).remove(1).put("adr/0001-r.md", text(2, "active", "Accepted.", "We do.")).read();
 
-        assertEquals(List.of(id(1)), source.owner.mapItemsOf(rule, Optional.empty(), ALL).orElseThrow().answer()
+        assertEquals(List.of(id(1)), desk().mapItemsOf(rule, Optional.empty(), ALL).orElseThrow().answer()
                 .stream().map(item -> item.item().id()).toList());
         assertEquals(Optional.empty(), item(id(1)).record().link());
         assertEquals(List.of(2), numbersWithoutRule(Optional.of(IN_APPLE)));
@@ -340,7 +349,7 @@ class OverviewTest {
     void theFirstSourceThatHasTheRecordShowsIt(boolean isReadByBoth) {
         var first = named("first");
         var second = named("second");
-        source.configure(new Source(first, false, Optional.empty()), open(second));
+        configure(new Source(first, false, Optional.empty()), open(second));
         source.put(1, "Accepted.", "We do.");
         if (isReadByBoth) {
             source.readOnce(first);

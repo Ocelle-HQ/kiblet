@@ -90,6 +90,11 @@ final class AdapterJar {
                                 List<dev.ocelle.kiblet.core.source.SourceKey> configured) {
                             return null;
                         }
+                        public dev.ocelle.kiblet.core.graph.Part since(
+                                List<dev.ocelle.kiblet.core.source.SourceKey> configured,
+                                dev.ocelle.kiblet.core.graph.FeedPosition after, int most) {
+                            return null;
+                        }
                         public List<Entry> history() { return List.of(); }
                         public List<KnownSource> sources() { return List.of(); }
                         public List<ExceptionRequest> exceptions() { return List.of(); }

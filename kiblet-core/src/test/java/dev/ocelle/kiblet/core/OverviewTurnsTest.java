@@ -9,17 +9,27 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.ocelle.kiblet.core.graph.Beside;
 import dev.ocelle.kiblet.core.map.Choice;
+import dev.ocelle.kiblet.core.map.ItemId;
+import dev.ocelle.kiblet.core.map.MapView;
+import dev.ocelle.kiblet.core.map.MapView.By;
 import dev.ocelle.kiblet.core.store.Store;
 import dev.ocelle.kiblet.store.tests.MemoryStore;
 import java.lang.Thread.State;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** An overview takes long, and the store answers one question at a time. So only one overview waits for the store. */
 @Timeout(60)
@@ -30,7 +40,17 @@ class OverviewTurnsTest {
     private final AtomicInteger together = new AtomicInteger();
     /** Runs once, in the first question of the owner, before the store answers it. */
     private Runnable first = () -> { };
-    private final Kiblet kiblet = new Kiblet(counting(), () -> NOW, UUID::randomUUID);
+    /** How far the graph is behind the store; nothing if there is no graph. */
+    private OptionalLong behind = OptionalLong.empty();
+    private final Kiblet kiblet = new Kiblet(counting(), () -> NOW, UUID::randomUUID, List.of(), new Beside() {
+        @Override
+        public <A> Optional<Answer<A>> ask(Function<MapView, A> question) {
+            return behind.isEmpty() ? Optional.empty() : Optional.of(inner.ask(new Owner(ALICE), view -> {
+                var map = view.map(List.of());
+                return new Answer<>(question.apply(map), map.position().upTo() - behind.getAsLong());
+            }));
+        }
+    });
 
     private Store counting() {
         return (Store) Proxy.newProxyInstance(Store.class.getClassLoader(), new Class<?>[] {Store.class},
@@ -57,6 +77,27 @@ class OverviewTurnsTest {
     /** A desk of its own for each, as each request has. */
     private void overview() {
         kiblet.forOwner(ALICE).mapRules(Choice.EVERYTHING, Optional.empty(), 1);
+    }
+
+    static Stream<Function<OwnerDesk, Object>> questions() {
+        var nothing = Optional.<RuleId>empty();
+        var rule = DeskFixture.NO_RULE;
+        var item = new ItemId(new UUID(9, 4));
+        return Stream.of(
+                desk -> desk.mapGroups(Choice.EVERYTHING, By.REACH, Optional.empty(), 1),
+                desk -> desk.mapConnections(Choice.EVERYTHING, By.REACH, Optional.empty(), 1),
+                desk -> desk.mapRules(Choice.EVERYTHING, nothing, 1),
+                desk -> desk.mapRule(rule),
+                desk -> desk.mapItemsOf(rule, Optional.empty(), 1),
+                desk -> desk.mapClashesOf(rule, nothing, 1),
+                desk -> desk.mapItemsWithoutRule(Optional.empty(), Optional.empty(), Optional.empty(), 1),
+                desk -> desk.mapItem(item),
+                desk -> desk.mapRulesFrom(item, nothing, 1),
+                desk -> desk.mapHanging(item, true, nothing, 1));
+    }
+
+    private static boolean isWaitingOrDone(Thread thread) {
+        return thread.getState() == State.WAITING || !thread.isAlive();
     }
 
     private static Thread started(Runnable call) {
@@ -109,5 +150,58 @@ class OverviewTurnsTest {
         assertThrows(IllegalStateException.class, this::overview);
 
         finish(started(this::overview));
+    }
+
+    @ParameterizedTest
+    @MethodSource("questions")
+    void eachQuestionOfTheOverviewTakesItsTurn(Function<OwnerDesk, Object> question) throws InterruptedException {
+        var second = new Thread[1];
+        first = () -> {
+            second[0] = started(() -> question.apply(kiblet.forOwner(ALICE)));
+            while (together.get() < 2 && !isWaitingOrDone(second[0])) {
+                Thread.onSpinWait();
+            }
+        };
+
+        overview();
+
+        finish(second[0]);
+        assertEquals(1, together.get());
+    }
+
+    @Test
+    void whatTheGraphAnswersDoesNotWaitForAnOverviewOfTheStore() {
+        first = () -> {
+            behind = OptionalLong.of(0);
+            try {
+                finish(started(this::overview));
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        overview();
+
+        assertEquals(2, together.get());
+    }
+
+    @Test
+    void anAnswerThatIsTooOldWaitsForItsTurnOutsideTheStore() throws InterruptedException {
+        var second = new Thread[1];
+        var insideMeanwhile = new AtomicInteger();
+        first = () -> {
+            behind = OptionalLong.of(1);
+            second[0] = started(this::overview);
+            while (!isWaitingOrDone(second[0])) {
+                Thread.onSpinWait();
+            }
+            insideMeanwhile.set(inside.get());
+        };
+
+        overview();
+
+        finish(second[0]);
+        assertEquals(1, insideMeanwhile.get());
+        assertEquals(2, together.get(), "it has looked");
     }
 }

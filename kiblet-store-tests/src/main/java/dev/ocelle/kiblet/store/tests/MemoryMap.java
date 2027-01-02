@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.store.tests;
 
-import dev.ocelle.kiblet.core.Link;
 import dev.ocelle.kiblet.core.Project;
+import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
 import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
-import dev.ocelle.kiblet.core.Version;
-import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.graph.ItemLine;
+import dev.ocelle.kiblet.core.graph.RuleLine;
 import dev.ocelle.kiblet.core.map.Choice;
 import dev.ocelle.kiblet.core.map.GroupKey;
-import dev.ocelle.kiblet.core.map.Item;
 import dev.ocelle.kiblet.core.map.ItemId;
 import dev.ocelle.kiblet.core.map.ItemKind;
 import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.map.Tally;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Past;
-import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,67 +28,53 @@ import java.util.stream.LongStream;
 /** The overview of {@link MemoryStore}, built anew from all that it keeps. {@link Tally} does the counting. */
 class MemoryMap implements MapView {
 
-    private final List<SourceKey> configured;
     private final Position position;
     private final Tally tally = new Tally();
     private final Map<RuleId, Long> rules = new HashMap<>();
-    /** Each item with its entries, in the order of the first ones. */
-    private final Map<ItemId, List<Past>> entries = new LinkedHashMap<>();
-    /** The items in the same order; the place of one is its number for the tally. */
-    private final List<ItemId> items;
+    /** In the order of their first entries; the place of one in this list is its number for the tally. */
+    private final List<ItemLine> items;
+    private final Map<ItemId, Long> numbers = new HashMap<>();
 
     /** {@code newestFirst}: the rules, and the versions of each. {@code acts}: how many entries the history has. */
     MemoryMap(List<Project> projects, List<Rule> newestFirst, int acts, List<Past> past, List<SourceKey> configured) {
-        this.configured = configured;
-        position = new Position((long) acts + past.size(), true);
-        past.forEach(entry -> entries.computeIfAbsent(
-                ItemId.ofRecord(entry.source(), entry.entry().number()), _ -> new ArrayList<>()).add(entry));
-        items = List.copyOf(entries.keySet());
-        for (var rule : newestFirst) {
-            rules.put(rule.id(), (long) newestFirst.size() - rules.size());
-            tally.rule(rule.id(), rules.get(rule.id()), rule.versions().stream().map(this::line).toList());
-        }
-        var ruleOf = new HashMap<VersionId, RuleId>();
-        newestFirst.forEach(rule -> rule.versions().forEach(version -> ruleOf.put(version.id(), rule.id())));
-        newestFirst.forEach(rule -> addLinks(rule, ruleOf));
-        projects.forEach(project -> tally.holds(new Reach.OneProject(project.id()), 0));
-        configured.forEach(source -> tally.holds(reach(source), 0));
-        for (var item : items) {
-            if (isRead(item)) {
-                tally.holds(heldBy(item), 1);
+        this(new Position((long) acts + past.size(), true), projects.stream().map(Project::id).toList(),
+                MemoryFeed.items(past, configured), MemoryFeed.rules(newestFirst), configured);
+    }
+
+    /** Also what {@link MemoryGraph} answers with. */
+    MemoryMap(Position position, Collection<ProjectId> projects, Collection<ItemLine> items,
+            Collection<RuleLine> rules, List<SourceKey> configured) {
+        this.position = position;
+        this.items = items.stream().sorted(Comparator.comparingLong(ItemLine::place)).toList();
+        this.items.forEach(item -> numbers.put(item.item().id(), (long) numbers.size()));
+        rules.forEach(rule -> {
+            this.rules.put(rule.rule(), rule.place());
+            tally.rule(rule.rule(), rule.place(), lines(rule));
+        });
+        rules.forEach(rule -> {
+            rule.contradicts().forEach(other -> tally.contradicts(rule.rule(), other));
+            rule.replacesPartOf().forEach(other -> tally.replacesPart(rule.rule(), other));
+        });
+        projects.forEach(project -> tally.holds(new Reach.OneProject(project), 0));
+        configured.forEach(source -> tally.holds(MemoryFeed.reach(source), 0));
+        this.items.forEach(item -> {
+            if (item.isRead()) {
+                tally.holds(item.reach(), 1);
             }
-            tally.linked(items.indexOf(item), heldBy(item), isRead(item));
-        }
+            tally.linked(numberOf(item.item().id()), item.reach(), item.isRead());
+        });
     }
 
-    private Tally.Line line(Version version) {
-        return new Tally.Line(version.state(), version.content().reach(), version.content().kinds(),
-                version.madeFrom().stream().map(item -> (long) items.indexOf(item.id())).toList());
+    /** All items with each version, as the links that do not count are left out already. */
+    private List<Tally.Line> lines(RuleLine rule) {
+        var from = rule.comesFrom().stream().map(this::numberOf).toList();
+        return rule.current().stream()
+                .map(version -> new Tally.Line(version.state(), version.reach(), version.kinds(), from)).toList();
     }
 
-    /** {@code rules}: the rule of each version. A source and a replacement as a whole connect nothing. */
-    private void addLinks(Rule rule, Map<VersionId, RuleId> rules) {
-        rule.versions().stream().filter(version -> Tally.isCurrent(version.state()))
-                .flatMap(version -> version.content().links().stream()).forEach(link -> {
-                    if (link instanceof Link.Contradicts(var other)) {
-                        tally.contradicts(rule.id(), other);
-                    } else if (link instanceof Link.Replaces(var version, var part) && part.isPresent()) {
-                        tally.replacesPart(rule.id(), rules.get(version));
-                    }
-                });
-    }
-
-    private static Reach reach(SourceKey source) {
-        return source.project().<Reach>map(Reach.OneProject::new).orElseGet(Reach.AllProjects::new);
-    }
-
-    private Reach heldBy(ItemId item) {
-        return reach(entries.get(item).getFirst().source());
-    }
-
-    private boolean isRead(ItemId item) {
-        var number = entries.get(item).getFirst().entry().number();
-        return configured.stream().anyMatch(source -> ItemId.ofRecord(source, number).equals(item));
+    /** -1 for one that is not there. */
+    private long numberOf(ItemId item) {
+        return numbers.getOrDefault(item, -1L);
     }
 
     @Override
@@ -118,8 +103,8 @@ class MemoryMap implements MapView {
     }
 
     private <T> List<T> partOfItems(Optional<ItemId> after, Function<Optional<Long>, List<T>> part) {
-        return after.isPresent() && !entries.containsKey(after.get()) ? List.of()
-                : part.apply(after.map(item -> (long) items.indexOf(item)));
+        return after.isPresent() && !numbers.containsKey(after.get()) ? List.of()
+                : part.apply(after.map(numbers::get));
     }
 
     @Override
@@ -143,32 +128,28 @@ class MemoryMap implements MapView {
         return partOfItems(after, number -> LongStream.range(0, number.orElse((long) items.size())).boxed().toList()
                 .reversed().stream().map(this::row)
                 .filter(row -> row.inSettings() && row.rules() == 0
-                        && reach.map(heldBy(row.item().id())::equals).orElse(true)
+                        && reach.map(MemoryFeed.reach(row.shownFrom())::equals).orElse(true)
                         && kind.map(row.item().kind()::equals).orElse(true))
                 .limit(most).toList());
     }
 
     @Override
     public Optional<ItemRow> item(ItemId item) {
-        return Optional.of(item).filter(entries::containsKey).map(found -> row(items.indexOf(found)));
+        return Optional.ofNullable(numbers.get(item)).map(this::row);
     }
 
     private ItemRow row(long number) {
-        var item = items.get((int) number);
-        var own = entries.get(item);
-        var shownFrom = configured.stream().filter(source -> own.stream().map(Past::source).anyMatch(source::equals))
-                .findFirst().orElse(own.getLast().source());
-        return new ItemRow(new Item(ItemKind.RECORD, item), own.getFirst().entry().number(), shownFrom, isRead(item),
-                tally.countRulesOf(number));
+        var line = items.get((int) number);
+        return new ItemRow(line.item(), line.number(), line.shownFrom(), line.isRead(), tally.countRulesOf(number));
     }
 
     @Override
     public List<RuleCounts> rulesOf(ItemId item, Optional<RuleId> after, int most) {
-        return partOfRules(after, number -> tally.rulesOf(items.indexOf(item), number, most));
+        return partOfRules(after, number -> tally.rulesOf(numberOf(item), number, most));
     }
 
     @Override
     public List<Hanging> hanging(ItemId item, boolean withClashes, Optional<RuleId> after, int most) {
-        return partOfRules(after, number -> tally.hanging(items.indexOf(item), withClashes, number, most));
+        return partOfRules(after, number -> tally.hanging(numberOf(item), withClashes, number, most));
     }
 }

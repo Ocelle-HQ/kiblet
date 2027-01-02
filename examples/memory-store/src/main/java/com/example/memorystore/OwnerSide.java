@@ -15,6 +15,8 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.graph.FeedPosition;
+import dev.ocelle.kiblet.core.graph.Part;
 import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.search.Ranking;
@@ -103,6 +105,11 @@ record OwnerSide(Memory.Data data, Identity owner) implements OwnerChanges {
     @Override
     public MapView map(List<SourceKey> configured) {
         return new MapSide(data, configured);
+    }
+
+    @Override
+    public Part since(List<SourceKey> configured, FeedPosition after, int most) {
+        return FeedSide.since(data, configured, after, most);
     }
 
     @Override

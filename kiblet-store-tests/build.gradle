@@ -10,8 +10,9 @@ dependencies {
     testImplementation 'org.junit.platform:junit-platform-testkit'
 }
 
-// The contracts against a broken store fail on purpose. BrokenStoresTest runs them.
+// The contracts against a broken store or graph fail on purpose. BrokenStoresTest and BrokenGraphsTest run them.
 tasks.named('test') {
     exclude '**/BrokenStoresTest$AgainstABrokenStore.class', '**/BrokenStoresTest$AgainstABrokenSourceStore.class',
-        '**/BrokenStoresTest$AgainstABrokenExceptionStore.class', '**/BrokenStoresTest$AgainstABrokenMapStore.class'
+        '**/BrokenStoresTest$AgainstABrokenExceptionStore.class', '**/BrokenStoresTest$AgainstABrokenMapStore.class',
+        '**/BrokenStoresTest$AgainstABrokenFeed.class', '**/BrokenGraphsTest$AgainstABrokenGraph.class'
 }

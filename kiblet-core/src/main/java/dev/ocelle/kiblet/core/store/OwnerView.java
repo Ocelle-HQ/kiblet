@@ -10,6 +10,8 @@ import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.graph.FeedPosition;
+import dev.ocelle.kiblet.core.graph.Part;
 import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import java.util.List;
@@ -96,6 +98,23 @@ public interface OwnerView {
      * @param configured the sources of the settings in their order
      */
     MapView map(List<SourceKey> configured);
+
+    /**
+     * Shared: what was stored after a position, for a graph: the items whose last entry, and the rules whose last
+     * change, lies after it and not after {@link Part#upTo}, each as it stands now. What changes again later comes
+     * again. So who asks from {@link FeedPosition#START} on, each time from the {@code upTo} of the part before, until
+     * one {@link Part#isNewest}, misses nothing, also if something is stored in between.
+     * <p>Shared: a part has at most {@code most} items. It has at most {@code most} rules too, but never only some of
+     * those that one act changed. It can have fewer, also none, but its {@code upTo} is always further on unless it
+     * {@code isNewest}. A rule changes with each new version and each new state of one.
+     * <p>Adapter: others wait for the store meanwhile, so it reads no text, and looks at a limited number of entries of
+     * records in one part. With the graph off, nothing calls it.
+     *
+     * @param configured as for {@link #map}, the same for all parts of one graph
+     * @param after from a part of this store
+     * @param most at least 1
+     */
+    Part since(List<SourceKey> configured, FeedPosition after, int most);
 
     /**
      * Shared: every entry once, complete, in the order added.

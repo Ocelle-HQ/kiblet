@@ -19,6 +19,10 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.graph.FeedPosition;
+import dev.ocelle.kiblet.core.graph.ItemLine;
+import dev.ocelle.kiblet.core.graph.Part;
+import dev.ocelle.kiblet.core.graph.RuleLine;
 import dev.ocelle.kiblet.core.map.Choice;
 import dev.ocelle.kiblet.core.map.GroupKey;
 import dev.ocelle.kiblet.core.map.Item;
@@ -1159,6 +1163,93 @@ final class BrokenStores {
         });
     }
 
+    // What a graph is fed with
+
+    private interface FeedMistake {
+        Part of(OwnerView view, List<SourceKey> configured, FeedPosition after, int most);
+    }
+
+    private static Supplier<Store> feeding(FeedMistake mistake) {
+        return viewed(ProjectWrapper::new, view -> new OwnerWrapper(view) {
+            @Override
+            public Part since(List<SourceKey> configured, FeedPosition after, int most) {
+                return mistake.of(view, configured, after, most);
+            }
+        });
+    }
+
+    private static Part with(Part part, List<ItemLine> items, List<RuleLine> rules) {
+        return new Part(part.projects(), items, rules, part.upTo(), part.isNewest());
+    }
+
+    private static Part everything(OwnerView view, List<SourceKey> configured) {
+        return view.since(configured, FeedPosition.START, Integer.MAX_VALUE);
+    }
+
+    /** As if nothing could come between a part that is cut and the next one. */
+    static Supplier<Store> missesWhatIsBeyondTheCut() {
+        return feeding((view, configured, after, most) -> {
+            var part = view.since(configured, after, most);
+            return new Part(part.projects(), part.items(), part.rules(), everything(view, configured).upTo(), true);
+        });
+    }
+
+    static Supplier<Store> cutsInsideAnAct() {
+        return feeding((view, configured, after, most) -> {
+            var part = view.since(configured, after, most);
+            return with(part, part.items(), part.rules().stream().limit(most).toList());
+        });
+    }
+
+    static Supplier<Store> standsStillWithoutARule() {
+        return feeding((view, configured, after, most) -> {
+            var part = view.since(configured, after, most);
+            return new Part(part.projects(), part.items(), part.rules(), new FeedPosition(part.rules().isEmpty()
+                    ? after.history() : part.upTo().history(), part.upTo().records()), part.isNewest());
+        });
+    }
+
+    static Supplier<Store> givesEverythingEachTime() {
+        return feeding((view, configured, _, _) -> everything(view, configured));
+    }
+
+    /** As if a graph knew only the items that came before. */
+    static Supplier<Store> leavesOutItemsOfLaterParts() {
+        return feeding((view, configured, after, most) -> {
+            var part = view.since(configured, after, most);
+            var items = part.items().stream().map(item -> item.item().id()).collect(Collectors.toSet());
+            return with(part, part.items(), part.rules().stream().map(rule -> new RuleLine(rule.rule(), rule.place(),
+                    rule.current(), rule.comesFrom().stream().filter(items::contains).collect(Collectors.toSet()),
+                    rule.contradicts(), rule.replacesPartOf())).toList());
+        });
+    }
+
+    static Supplier<Store> placesARuleByItsLastChange() {
+        return feeding((view, configured, after, most) -> {
+            var part = view.since(configured, after, most);
+            return with(part, part.items(), part.rules().stream().map(rule -> new RuleLine(rule.rule(),
+                    after.history() + rule.place(), rule.current(), rule.comesFrom(), rule.contradicts(),
+                    rule.replacesPartOf())).toList());
+        });
+    }
+
+    static Supplier<Store> forgetsTheProjectsWithoutARule() {
+        return feeding((view, configured, after, most) -> {
+            var part = view.since(configured, after, most);
+            return new Part(part.rules().isEmpty() ? Set.of() : part.projects(), part.items(), part.rules(),
+                    part.upTo(), part.isNewest());
+        });
+    }
+
+    static Supplier<Store> putsATextInAnItem() {
+        return feeding((view, configured, after, most) -> {
+            var part = view.since(configured, after, most);
+            return with(part, part.items().stream().map(item -> new ItemLine(item.item(), item.place(), item.number(),
+                    item.reach(), item.isRead(), new SourceKey("docs/adr-1.md", "", "", "", Optional.empty())))
+                    .toList(), part.rules());
+        });
+    }
+
     private static Supplier<Store> wrapped(UnaryOperator<Store> mistake) {
         var place = new MemoryStore.Place();
         return () -> mistake.apply(new MemoryStore(place));
@@ -1648,6 +1739,11 @@ final class BrokenStores {
         }
 
         @Override
+        public Part since(List<SourceKey> configured, FeedPosition after, int most) {
+            return view.since(configured, after, most);
+        }
+
+        @Override
         public List<Entry> history() {
             return view.history();
         }
@@ -1981,6 +2077,11 @@ final class BrokenStores {
                     }
 
                     @Override
+                    public Part since(List<SourceKey> configured, FeedPosition after, int most) {
+                        return store.ask(asker, later -> later.since(configured, after, most));
+                    }
+
+                    @Override
                     public List<Entry> history() {
                         return history;
                     }
@@ -2147,6 +2248,11 @@ final class BrokenStores {
                 @Override
                 public MapView map(List<SourceKey> configured) {
                     return store.ask(asker, view -> view.map(configured));
+                }
+
+                @Override
+                public Part since(List<SourceKey> configured, FeedPosition after, int most) {
+                    return store.ask(asker, view -> view.since(configured, after, most));
                 }
 
                 @Override

@@ -79,7 +79,7 @@ public abstract class MapHistories {
     private static final Owner OWNER = new Owner(ALICE);
 
     /** The second and the third one read one place, and so do the last two, for a project that nobody made. */
-    private static final List<SourceKey> SOURCES = List.of(
+    static final List<SourceKey> SOURCES = List.of(
             new SourceKey("shared", "/repos/shared", "main", "adr", Optional.empty()),
             new SourceKey("apple", "/repos/apple", "main", "adr", Optional.of(APPLE)),
             new SourceKey("apple-again", "/repos/apple", "main", "adr", Optional.of(APPLE)),
@@ -215,6 +215,8 @@ public abstract class MapHistories {
                 }
                 step(random.nextInt(12));
                 if (step % STEPS_BETWEEN_QUESTIONS == 0) {
+                    // One list stays the same, so that what follows the history for it is asked again and again.
+                    compare(SOURCES);
                     // The same data with other settings.
                     compare(configured());
                     compare(configured());

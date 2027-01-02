@@ -22,7 +22,7 @@ The example below is named `acme`. It takes its store from [`examples/memory-sto
 mkdir -p acme-store/src/main/java/com/example/memorystore
 mkdir -p acme-store/src/main/resources/META-INF/services
 mkdir -p acme-store/src/test/java/com/example/memorystore
-cp kiblet/examples/memory-store/src/main/java/com/example/memorystore/{Memory,Records,Exceptions,RuleBook,Projects,MapSide,OwnerSide,ProjectSide,SourceSide,ExampleStore}.java \
+cp kiblet/examples/memory-store/src/main/java/com/example/memorystore/{Memory,Records,Exceptions,RuleBook,Projects,FeedSide,MapSide,OwnerSide,ProjectSide,SourceSide,ExampleStore}.java \
   acme-store/src/main/java/com/example/memorystore/
 ```
 
@@ -141,7 +141,8 @@ The comments of `Store` and of the views and records that it names are the contr
 
 ```bash
 unzip -p kiblet/build/adapter-kit/libraries/dev/ocelle/kiblet/kiblet-core/*/*-sources.jar \
-  'dev/ocelle/kiblet/core/store/*' 'dev/ocelle/kiblet/core/source/*' 'dev/ocelle/kiblet/core/map/*'
+  'dev/ocelle/kiblet/core/store/*' 'dev/ocelle/kiblet/core/source/*' 'dev/ocelle/kiblet/core/map/*' \
+  'dev/ocelle/kiblet/core/graph/*'
 ```
 
 The example's `ExampleStore` shows the smallest way to keep them, apart from what memory cannot do.
@@ -161,7 +162,7 @@ The operator can give it as an argument (`--acme.url=...`), in the environment (
 
 ### The shared tests
 
-Six classes test a store. Extend all six. Each asks you for `newPlace()`: a new, empty place to keep data, given as a supplier. Each `get()` opens a store at that same place, so a second one finds the data of the first. `StoreContract`, `SourceRecordsContract` and `ExceptionsContract` close the first store before it opens the next, so an `open` that refuses a second server passes. The random histories call `newPlace()` from several threads and use the places side by side, so two places share nothing.
+Eight classes test a store. Extend all eight. Each asks you for `newPlace()`: a new, empty place to keep data, given as a supplier. Each `get()` opens a store at that same place, so a second one finds the data of the first. `StoreContract`, `SourceRecordsContract` and `ExceptionsContract` close the first store before it opens the next, so an `open` that refuses a second server passes. The random histories call `newPlace()` from several threads and use the places side by side, so two places share nothing.
 
 `acme-store/src/test/java/com/example/memorystore/AcmeStoreTest.java`:
 
@@ -275,7 +276,53 @@ class AcmeMapHistoriesTest extends MapHistories {
 }
 ```
 
-The random histories open each place only once, so they do not find a store that forgets its data when it is opened again. `StoreContract` does. Those of `RandomHistories` do not touch sources, exceptions or drift reports; those of `MapHistories` have records of sources. When a random history fails, it prints a seed; add `-Pseed=<number>` to repeat it.
+`acme-store/src/test/java/com/example/memorystore/AcmeFeedTest.java`, for what a graph is fed with:
+
+```java
+package com.example.memorystore;
+
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.store.tests.FeedContract;
+import java.util.function.Supplier;
+
+class AcmeFeedTest extends FeedContract {
+
+    @Override
+    protected Supplier<Store> newPlace() {
+        var memory = new Memory();
+        return () -> new ExampleStore(memory);
+    }
+}
+```
+
+`acme-store/src/test/java/com/example/memorystore/AcmeGraphHistoriesTest.java`, for the same after random histories. The graph in memory of the shared tests follows your store, so the test fails if the feed misses a change:
+
+```java
+package com.example.memorystore;
+
+import dev.ocelle.kiblet.core.graph.Graph;
+import dev.ocelle.kiblet.core.source.SourceKey;
+import dev.ocelle.kiblet.core.store.Store;
+import dev.ocelle.kiblet.store.tests.GraphHistories;
+import dev.ocelle.kiblet.store.tests.MemoryGraph;
+import java.util.List;
+import java.util.function.Supplier;
+
+class AcmeGraphHistoriesTest extends GraphHistories {
+
+    @Override
+    protected Graph newGraph(List<SourceKey> configured) {
+        return new MemoryGraph(configured);
+    }
+
+    @Override
+    protected Supplier<Store> newStorePlace() {
+        return () -> new ExampleStore(new Memory());
+    }
+}
+```
+
+The random histories open each place only once, so they do not find a store that forgets its data when it is opened again. `StoreContract` does. Those of `RandomHistories` do not touch sources, exceptions or drift reports; those of `MapHistories` and `GraphHistories` have records of sources. When a random history fails, it prints a seed; add `-Pseed=<number>` to repeat it.
 
 What the port promises, and who checks it:
 
@@ -309,6 +356,8 @@ What the port promises, and who checks it:
 | `newest` gives the last entry of a record in exactly this source. | shared tests |
 | `map` gives the numbers, lists and connections that the comments of `MapView` describe, each list in its order and in parts without a gap or a double. | shared tests |
 | `map` reads no texts, and holds neither all items at once nor all pairs of groups. | **you** |
+| `since` gives a graph everything that changed after a position, however the parts are cut and whatever is stored in between, and never only some of the rules that one act changed. | shared tests |
+| `since` reads no text, and looks at a limited number of entries of records in one part. | **you** |
 | `leftOutRecords` reads no text of an entry, `past` does not hold all entries at once, and neither passes a row of a source with another project setting or of one that `which` does not accept. | **you** |
 | Of each record the owner and a reading see the last entry added, the last one with a report, every answer it ever got and the marks of that report; of each source the last state. | shared tests |
 | They also see the time of the entry with the report, and the time at which the question of the last entry was first asked. | shared tests |
@@ -347,6 +396,20 @@ The path to the kit must be a full one: a relative path would count from the fol
 - Load a JDBC driver by its class, or use its `DataSource`. `DriverManager` looks for drivers only once, at its first use, so whether it finds one in your folder depends on who used it first.
 - Some libraries find their parts through the "context class loader" of the current thread. In `open` it sees your folder. Later calls come on the server's threads, where it does not: give such a library your adapter's own class loader, `getClass().getClassLoader()`.
 - **Build the adapter again for another Kiblet**, with the kit of that Kiblet, and run the shared tests. The server does not check this: an old build can start and fail later.
+
+### An adapter for a graph
+
+A graph is a copy of the connections between rules and items. It is filled from the store and answers the overview in its place, so that the store has less to do. It is never the truth: Kiblet makes it new at each start. **Kiblet cannot load a graph adapter from outside yet.** The port and its tests are there for those that are built into Kiblet.
+
+The port is in the package `dev.ocelle.kiblet.core.graph`, and its comments are the contract:
+
+- `GraphAdapter.make` makes an empty graph in a folder that is there and empty. It writes nowhere else, opens no port, and never keeps the process from ending.
+- `Graph.put` takes in a part as a whole, or throws. A rule or an item that comes again takes the place of what was there, with the links that start at it. Links of others that lead to it stay.
+- `Graph.map` gives a `MapView` for the sources that the graph was made for. `Tally` counts for it too.
+
+A part can name a rule or an item that only a later part has. Keep such a link, but answer as if what it leads to did not exist. `ItemLine.shownFrom` has an address, so keep it in memory and write a number in its place. One thread uses a graph.
+
+Two classes test a graph: `GraphContract`, and `GraphHistories` for random histories. Extend both and say how to make a graph, as `AcmeGraphHistoriesTest` above does. They keep a store in memory beside it, and the graph follows that.
 
 ## Run an adapter
 
@@ -456,12 +519,27 @@ For the overview of the owner, the port has two more methods. An adapter without
 - `OwnerView.newest`: the last entry of a record in one source
 - `OwnerView.map`: a `MapView`, which answers eleven questions about groups, rules, items, clashes and what hangs on an item, with identifiers and numbers only. It gets the sources in the settings with each call, so do not store what depends on them.
 
-You need not count yourself. `Tally` in the package `dev.ocelle.kiblet.core.map` does it, and knows which link counts and what a clash is. For each question, give it the versions of each rule without their texts, the contradictions of the current ones, how many items each project holds, and the items that versions name. It wants a number for each rule and each item that grows in the order of storing. [`MapSide`](../examples/memory-store/src/main/java/com/example/memorystore/MapSide.java) in the example shows it. A count of your own is fine too, as long as it keeps what the comments say.
+You need not count yourself. `Tally` in the package `dev.ocelle.kiblet.core.map` does it, and knows which link counts and what a clash is. For each question, give it the versions of each rule without their texts, the contradictions of the current ones, how many items each project holds, and the items that versions name. It wants a number for each rule and each item that grows in the order of storing. [`MapSide`](../examples/memory-store/src/main/java/com/example/memorystore/MapSide.java) in the example shows it, with the rules and items that [`FeedSide`](../examples/memory-store/src/main/java/com/example/memorystore/FeedSide.java) reads. A count of your own is fine too, as long as it keeps what the comments say.
 
 `MapView.hanging` came later than the others: every current rule that hangs on an item, with its steps, the rule that it hangs on and how the two are joined. An adapter without it does not build. An old build of it starts, and only this question fails. With `Tally`, add two things:
 
 - Call `Tally.replacesPart` for each link `Link.Replaces` of a current version that names a part. The link names a version, and `Tally` wants the rule of that version, also if it is an old version. Leave out a link without a part: it replaces a version as a whole and connects nothing.
 - Answer with `Tally.hanging`. The contradictions of the current versions must be there too, also when it is asked without clashes: the numbers of each rule still count them.
+
+So that a graph can answer the overview beside the store, the port has one more method. An adapter without it does not build. An old build of it starts, and works as before as long as the graph is off. Add it:
+
+- `OwnerView.since`: a `Part` with the rules and the items that changed after a position, as they stand now, and how far it goes. Kiblet asks for one part after the other until one is the newest, and then again after changes.
+
+Keep to these rules:
+
+- Choose yourself what the two numbers of a `FeedPosition` mean, as long as none gets smaller from one part to the next. Their sum must be the position that `map` gives at the same moment.
+- A rule comes when an act has changed the state of one of its versions or added one. An item comes when its record has a new entry, in whichever source of its place. Each comes in the part that holds its last change, so skip an older one.
+- A part never ends between two rules that one act changed. It can have more rules than asked for because of that, but never more items.
+- A part goes further than the one before, also if it has nothing in it, such as after a change of a project.
+- `Tally.withCountingLinks` says which versions of a rule lead to its items. Give the contradictions and the replacements in part only of the current versions.
+- Other calls wait meanwhile. So read no text, and let a part end early if it would take long. Keep each part below 100 ms: with SQLite, we measured mostly 30 to 80 ms for 200 rules, but 130 to 260 ms for the first part of a process. When the first parts had 1, 10, 50, 100 and then 200 rules, the very first took 80 to 118 ms.
+
+`FeedSide` in the example shows it, without the limit for entries: it has everything in memory.
 
 The comments of all these methods say what they must do. In the example, [`ProjectSide`](../examples/memory-store/src/main/java/com/example/memorystore/ProjectSide.java) and [`OwnerSide`](../examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java) show one way for the rules, and [`Exceptions`](../examples/memory-store/src/main/java/com/example/memorystore/Exceptions.java) for the exceptions. Then run [the shared tests](#the-shared-tests), with `ExceptionsContract` among them.
 

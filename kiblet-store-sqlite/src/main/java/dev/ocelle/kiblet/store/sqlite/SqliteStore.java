@@ -23,6 +23,8 @@ import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.graph.FeedPosition;
+import dev.ocelle.kiblet.core.graph.Part;
 import dev.ocelle.kiblet.core.map.Item;
 import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.search.Question;
@@ -431,6 +433,11 @@ public final class SqliteStore implements Store {
         @Override
         public MapView map(List<SourceKey> configured) {
             return new SqliteMap(transaction, configured);
+        }
+
+        @Override
+        public Part since(List<SourceKey> configured, FeedPosition after, int most) {
+            return new SqliteFeed(transaction, configured).since(after, most);
         }
 
         @Override
@@ -858,7 +865,7 @@ public final class SqliteStore implements Store {
     }
 
     /** The values of all rows, by the text of the first column. */
-    private static <T> Map<String, List<T>> readGroups(Connection on, String sql, Column<T> column, Object... values)
+    static <T> Map<String, List<T>> readGroups(Connection on, String sql, Column<T> column, Object... values)
             throws SQLException {
         var groups = new HashMap<String, List<T>>();
         read(on, sql, row -> groups.computeIfAbsent(row.getString(1), key -> new ArrayList<>()).add(column.of(row)),
