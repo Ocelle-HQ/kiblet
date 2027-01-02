@@ -28,7 +28,8 @@
       "last_transition_at": "2027-01-02T15:26:59.090494+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Done; verify green in 293 s"
+        "Done; verify green in 293 s",
+        "Approved by the review: 11 mutations, no blocking findings; its three small remarks are fixed, the fourth is in WP02"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
