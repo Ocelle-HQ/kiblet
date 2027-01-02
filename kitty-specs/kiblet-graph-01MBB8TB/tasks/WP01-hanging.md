@@ -1,6 +1,6 @@
 ---
 work_package_id: WP01
-title: "What hangs on a record"
+title: What hangs on a record
 dependencies: []
 requirement_refs:
 - FR-006
@@ -13,6 +13,9 @@ requirement_refs:
 planning_base_branch: feat/kiblet-graph
 merge_target_branch: feat/kiblet-graph
 branch_strategy: Planning artifacts for this mission were generated on feat/kiblet-graph. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/kiblet-graph unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-kiblet-graph-01MBB8TB
+base_commit: 457bdc9a7f16dd48682d1b9900404e9f1f3f856c
+created_at: '2027-01-02T14:36:25.489187+00:00'
 subtasks:
 - T001
 - T002
