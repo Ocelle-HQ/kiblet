@@ -104,29 +104,29 @@ Planning and merge branch: `feat/kiblet-graph`. Work only in the lane worktree t
 
 ## Read
 
-Specification: BD-2, BD-4, FR-007, FR-008, FR-014, FR-017, C-005. Plan: PD-4, PD-6 (no interrupt), PD-8, PD-12 (log), PD-13 (the hook), PD-17, *Conditional*. All of the data model and the research. Contract: *The graph*.
+Specification: BD-2, BD-4, FR-007, FR-008, FR-014, FR-017, C-005. Plan: PD-1, PD-3, PD-4, PD-6 (no interrupt), PD-8, PD-12 (log), PD-9 (the folder that `make` gets), PD-13 (the hook), PD-17, *Conditional*. All of the data model and the research. Contract: *The storage port*, *The overview*, *The graph*.
 
 ## Subtasks
 
 ### T012: The first figure, and the module
 
-Before anything else, with a throw-away program in the scratch folder: the packaged server with this library, `-Xmx384m`, filled through `since` with the largest data of the harshest form, while the server answers. Memory of the whole process: **beyond 768 MB is a hand-back; stop there.** Then the module: exact version, without `org.graalvm.*`, lock files, `settings.gradle`, the server's `runtimeOnly` line, `sonar-project.properties`, the module and the command for lock files in `README.md`.
+First the module's build file: exact version, without `org.graalvm.*`; for its tests `kiblet-store-tests` and `kiblet-store-sqlite`, with native access; `test` without the tag `weekly`, and a task `weekly`, as in `kiblet-store-sqlite`; lock files, `settings.gradle`, the server's `runtimeOnly` line. Then, before any other code, the first figure, with a throw-away program in the scratch folder: it starts the server's main class and, in the same Java process, opens a second database with the largest data (`MANY_CLASHES`), reads it with `since` and fills ArcadeDB by the data model, while a client asks the overview of the server. `-Xmx384m`. The figure is the largest resident size of the process. **Beyond 768 MB is a hand-back; stop there.** Report it in any case: WP04 begins after it. Then `sonar-project.properties`, and the module and the command for lock files in `README.md`.
 
 ### T013: What only ArcadeDB has
 
-`ArcadeDatabase` makes, opens and closes. Its settings: no write-ahead log, 32 MB of pages, few threads. It is taken out of ArcadeDB's register right after opening (R-11), by a subclass of `DatabaseFactory`. `ArcadeLog` is set before the first use, goes to Kiblet's log from warnings on, at most ten lines in an hour. Tests: no file outside the folder and no `log` folder; no port; a process that ends at once while a call is held inside the database, with the time; the register is empty.
+`ArcadeDatabase` makes, opens and closes. Its settings: no write-ahead log, 32 MB of pages, few threads. It is taken out of ArcadeDB's register right after opening (R-11), by a subclass of `DatabaseFactory`. `ArcadeLog` is set before the first use, goes to Kiblet's log from warnings on, at most ten lines in an hour. Tests: no file outside the folder and no `log` folder; no port; a process that ends at once while a call is held inside the database, with the time; the register is empty; the database has 32 MB of pages.
 
 ### T014: Cypher
 
-`CypherGraph` puts a part in one transaction by the rules of the data model. `CypherMap` answers all questions of `MapView` by one-step Cypher, and with `Tally` for groups, connections, rules of a choice and `hanging`. Both know only the interface `Cypher` with `ask` and `change`; an architecture test says that they and only they have Cypher, and that they name nothing of ArcadeDB. By hand, full size, each question: more than 700 ms is a hand-back. Compare the final questions once more with another database that speaks Cypher, outside the repository, with a record that is used, and put only the result in the log.
+`CypherGraph` puts a part in one transaction by the rules of the data model. `CypherMap` answers all questions of `MapView` by one-step Cypher, and with `Tally` for groups, connections, rules of a choice and `hanging`. Both know only the interface `Cypher` with `ask` and `change`; an architecture test says that they and only they have Cypher, that they name nothing of ArcadeDB, and that no query has a path of variable length. By hand, full size, `-Xmx384m`, each question, also the first: more than 700 ms is a hand-back. Compare the final questions once more with another database that speaks Cypher, outside the repository, with a record that is used, and put only the result in the log.
 
 ### T015: The shared tests
 
-`ArcadeGraphTest` and `ArcadeGraphHistoriesTest`. Together with the other tests of the module at most 30 seconds more for `verify`; note the time of `verify` before and after.
+`ArcadeGraphTest` and `ArcadeGraphHistoriesTest`. Together with the other tests of the module at most 20 seconds more for `verify`; note the time of `verify` before and after.
 
 ### T016: Libraries and licences
 
-`docs/graph.md` begins with the table of libraries, licences and notices of R-10, checked against the lock file, with the texts that the licences ask for where the file has none. `LibrariesTest` reads the server file: each new library is in the table, none is of `org.graalvm` or ArcadeDB's server. Ask OSV for every new library, by name and version only, and put the result in the log. The size of the server file before and after.
+`docs/graph.md` begins with the table of libraries, licences and notices of R-10, checked against the lock file, with the texts that the licences ask for where the file has none. `LibrariesTest` reads the server file: each library that the module's lock file has at run time, and the server had not before, is in the table, none is of `org.graalvm` or ArcadeDB's server. Ask OSV for every new library, by name and version only, and put the result in the log. The size of the server file before and after. In `docs/adapters.md`, under *Libraries*: those of the table are the server's also when the graph is off.
 
 ## Done when
 

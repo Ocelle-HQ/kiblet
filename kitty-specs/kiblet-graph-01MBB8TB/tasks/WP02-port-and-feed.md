@@ -51,6 +51,8 @@ create_intent:
 - kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenGraphsTest.java
 - kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SqliteFeed.java
 - kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteFeedTest.java
+- kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteGraphTest.java
+- kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteGraphHistoriesTest.java
 - examples/memory-store/src/test/java/com/example/memorystore/MemoryFeedTest.java
 execution_mode: code_change
 model: opus
@@ -76,6 +78,8 @@ owned_files:
 - kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenGraphsTest.java
 - kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SqliteFeed.java
 - kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteFeedTest.java
+- kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteGraphTest.java
+- kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteGraphHistoriesTest.java
 - examples/memory-store/src/test/java/com/example/memorystore/MemoryFeedTest.java
 - kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/OwnerView.java
 - kiblet-core/src/main/java/dev/ocelle/kiblet/core/OwnerDesk.java
@@ -144,7 +148,7 @@ The store in memory, the example, `AdapterJar` and the tests that implement a vi
 
 ### T009: Shared tests
 
-`FeedContract` with each case of PD-14. `StoreWithGraph` is a store whose overview is answered by a graph that follows it; `GraphContract` and `GraphHistories` run the tests of issue 32 and of WP01 against it, one graph for one list of sources through the whole history. `MemoryGraph` keeps parts in maps and counts with `Tally`; it proves the tests and serves the server's tests later. `BrokenGraphs`, each found by fixed data: one link of each kind left out, one step, one replaced version, an item that loses its links when it comes again, a link to a later rule that is dropped. Both sides run in `verify`, with few histories.
+`FeedContract` with each case of PD-14. `StoreWithGraph` is a store whose overview is answered by a graph that follows it; `GraphContract` and `GraphHistories` run the tests of issue 32 and of WP01 against it, also on SQLite with `MemoryGraph` (`SqliteGraphTest`, `SqliteGraphHistoriesTest`), since a change that `SqliteFeed` misses shows only there. `MapHistories` also asks one fixed list of sources at each comparison; `StoreWithGraph` keeps the graph of that list from the first change to the last, and makes a new one for each other list. `MemoryGraph` keeps parts in maps and counts with `Tally`; it proves the tests and serves the server's tests later. `BrokenGraphs`, each found by fixed data: one link of each kind left out, one step, one replaced version, an item that loses its links when it comes again, a link to a later rule that is dropped. Both sides run in `verify`, with few histories.
 
 ### T010: The desk
 

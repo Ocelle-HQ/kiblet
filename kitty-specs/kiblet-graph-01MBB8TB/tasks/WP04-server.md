@@ -73,6 +73,7 @@ owned_files:
 - kiblet-server/src/main/java/dev/ocelle/kiblet/server/StoreConfiguration.java
 - kiblet-server/src/main/java/dev/ocelle/kiblet/server/Connections.java
 - kiblet-server/src/main/java/dev/ocelle/kiblet/server/follow/Follower.java
+- kiblet-server/src/main/java/dev/ocelle/kiblet/server/problem/Problem.java
 - kiblet-server/src/test/java/dev/ocelle/kiblet/server/StoreConfigurationTest.java
 - kiblet-server/src/test/java/dev/ocelle/kiblet/server/ConnectionsTest.java
 - .gitignore
@@ -110,7 +111,7 @@ Planning and merge branch: `feat/kiblet-graph`. Work only in the lane worktree t
 
 ## Read
 
-Specification: User Stories 3 and 4, *Edge Cases*, FR-003 to FR-017, C-002 to C-004. Plan: PD-5 to PD-13, PD-15. Contract: *Settings*, *Addresses of the owner*. Data model: *State*. Research R-6, R-11.
+Specification: User Stories 3 and 4, *Edge Cases*, FR-003 to FR-017, C-002 to C-004. Plan: PD-1, PD-2, PD-5 to PD-15. Contract: *The storage port*, *The graph*, *Settings*, *Addresses of the owner*. Data model: *State*. Research R-6, R-11.
 
 ## Subtasks
 
@@ -120,7 +121,7 @@ Read as text, without an exception that leaves the class. `GraphState` has the s
 
 ### T018: The folder
 
-PD-9, each sentence with a test: what is made, written and deleted, and in which order; links; files of the owner with each of our names; a deletion that was cut off at each step; the lock under its name; `starts`; the rights. Sizes and free room come from outside, so that a test can give them.
+PD-9, each sentence with a test: what is made, written and deleted, and in which order; links, also inside `data`; files of the owner with each of our names; a deletion that was cut off at each step; the lock under its name; `starts`, also with a stop held just before it is written; a stop and a wish while the folder is another Kiblet's or not ours: every file in it stays; the rights. Sizes and free room come from outside, so that a test can give them.
 
 ### T019: The one thread
 
@@ -128,7 +129,7 @@ PD-6: one thread in one group, questions only when idle and no part waits, the w
 
 ### T020: The runner and its place in the server
 
-PD-7, PD-8, PD-10, PD-11, PD-13. `Follower` gets only what it needs to run in the group of the graph. `StoreConfiguration` starts it after the charters and closes it before the store. `HeardStore` is there if the charters or the graph are on. `Connections` as PD-8 says, with cases below, at and above the least.
+PD-7, PD-8, PD-10, PD-11, PD-13. `Follower` gets only what it needs to run in the group of the graph. `StoreConfiguration` starts it after the charters and closes it before the store. `HeardStore` is there if the charters or the graph are on: every writer, also a project and a source, makes a complete graph behind and wakes the runner; the charters still hear only the owner. `StoreConfiguration` gives `Kiblet` the runner as its `Beside`. The runner's work catches a lack of memory itself, since `Follower` swallows what it does not. `GraphArchitectureTest`: the server names nothing of `dev.ocelle.kiblet.graph` or `com.arcadedb`. `GraphRunnerTest`, with a store that notes when it is held: nothing of the graph is called while it is, and another change gets its turn between two parts. `Connections` as PD-8 says, with cases below, at and above the least.
 
 ### T021: The addresses
 
@@ -136,7 +137,7 @@ PD-7, PD-8, PD-10, PD-11, PD-13. `Follower` gets only what it needs to run in th
 
 ### T022: Harm
 
-Everything that PD-15 lists under *With a planted adapter* and *Folder*. `PlantedAdapter` wraps `MemoryGraph`. In each case an approval, `get_rules`, the overview, the start and the stop work in time; the number of makings is as said; nothing outside `kiblet` changed; the log has no text of a rule or record. Short waits; the whole package at most 30 seconds more for `verify`.
+Everything that PD-15 lists under *With a planted adapter* and *Folder*. `PlantedAdapter` wraps `MemoryGraph`. In each case an approval, `get_rules`, the overview, the start and the stop work in time; the number of makings is as said; nothing outside `kiblet` changed; the log has nothing of the message of a planted failure, which has a mark and the address of a source in it. Short waits; the whole package at most 20 seconds more for `verify`; note its time before and after.
 
 ## Done when
 

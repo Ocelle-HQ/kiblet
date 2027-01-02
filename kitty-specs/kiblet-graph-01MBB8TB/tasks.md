@@ -1,6 +1,6 @@
 # Tasks: Kiblet graph
 
-Five work packages. WP01 starts when `main` has pull request 41 and is merged into this branch. WP03 and WP04 can be made side by side.
+Five work packages. WP01 starts when `main` has pull request 41 and is merged into this branch. WP03 and WP04 can be made side by side once T012 has passed.
 
 ## Subtask Index
 
@@ -93,7 +93,7 @@ T022 Harm (WP04)
 
 **Goal**: With the real library and the packaged server, each criterion of the issue is shown, the numbers are measured, and an operator finds all they need in one guide. **Priority**: P1.
 **Prompt**: [tasks/WP05-proof.md](tasks/WP05-proof.md). **Subtasks**: T023 to T026. **Concern**: IC-05.
-**Requirements**: FR-003, FR-011, FR-012, FR-015, NFR-001, NFR-002, NFR-003, NFR-004, NFR-005, NFR-006, NFR-007, NFR-008, NFR-009, NFR-010, C-006
+**Requirements**: FR-002, FR-003, FR-009, FR-011, FR-012, FR-015, NFR-001, NFR-002, NFR-003, NFR-004, NFR-005, NFR-006, NFR-007, NFR-008, NFR-009, NFR-010, C-006
 **Dependencies**: Depends on WP03, WP04
 
 T023 Harm with the real library (WP05)
@@ -111,30 +111,29 @@ T026 The guide (WP05)
 | `MapContract`, `MapHistories`, `PlainCount`, `MadeUp` | WP01 | WP02 | only so that they also run against a graph; no assertion |
 | tests of the core that implement a view | none | WP01, WP02 | only the new method, so that they compile |
 | `openapi/owner.yaml`, `docs/approving-app.md` | WP01 | WP04 | everything about `/owner/graph` |
-| `docs/adapters.md` | WP02 | WP03 | only what the real adapter shows to be wrong |
+| `docs/adapters.md` | WP02 | WP03 | only what the real adapter shows to be wrong, and the sentence under *Libraries* |
 | `docs/graph.md`, `README.md` | WP03 | WP05 | all but the table of libraries |
-| `kiblet-graph-arcadedb/build.gradle` | WP03 | WP05 | the task `weekly` |
 | `core.graph`, `FeedContract`, `GraphContract`, `GraphHistories`, `MemoryGraph` | WP02 | WP03, WP04 | only a mistake that blocks: the smallest fix with a test, named in the log |
-| tests of `/owner` that list all addresses, tests of the stop | none | WP01, WP04 | the new addresses; the graph closes too |
+| `OpenApiMatchesServerTest`, `EveryAddressTest` and other tests of `/owner` that list all addresses, tests of the stop | none | WP01, WP04 | the new addresses; the graph closes too |
 | anything under `src/main` | its owner | WP05 | none: a number past its limit is a hand-back |
 
-WP03 and WP04 share no file. A package may add a new file beside its own, or change a test that only has to compile after a new signature, if no other package owns it, and names it in the log. Only WP03 adds a dependency and changes lock files.
+WP03 and WP04 share no file but for a blocking mistake in what WP02 made: while both are at work it is reported first, and the orchestrator gives it to one of them and merges it into the other lane. A package may add a new file beside its own, or change a test that only has to compile after a new signature, if no other package owns it, and names it in the log. Only WP03 adds a dependency and changes lock files.
 
 ## Hand-back points
 
-- **H-1**: a file beyond this table; a sentence of the specification or the contract that cannot be kept or contradicts another; any way in which the graph can harm the server that is not covered; a number past its limit. Stop, report, do not choose.
-- **H-2** (WP03, T012 and WP05, T024): more than 768 MB for the whole process. Only the owner can name another number.
+- **H-1**: a file beyond this table; a sentence of the specification or the contract that cannot be kept or contradicts another; any way in which the graph can harm the server that is not covered; a number past its limit, also `verify` more than 60 seconds slower in all than before WP01. Stop, report, do not choose.
+- **H-2** (WP03, T012 and WP05, T024): more than 768 MB for the whole process with the graph, or 512 MB without it. Only the owner can name another number.
 - Commits, pushes, the pull request: only the orchestrator.
 
 ## Implement-phase orchestration rules
 
 1. Agents write no git and no GitHub state. The orchestrator commits after a scope check (owned files and the table above) and a key check. Every commit is signed off.
 2. Before WP01: pull request 41 is on `main`, `origin` is fetched anew, `main` is merged, `verify` is green, its time is noted, and the plan is checked against what was merged.
-3. WP02 starts from the approved commit of WP01, WP03 and WP04 from that of WP02. WP05 starts when both are merged into its lane and `verify` is green there. A lock file is written again after a merge, never merged by hand.
+3. WP02 starts from the approved commit of WP01, WP03 from that of WP02, and WP04 too, but only after T012 has passed. WP05 starts when both are merged into its lane and `verify` is green there. A lock file is written again after a merge, never merged by hand.
 4. `feat/kiblet-graph` is pushed after each finished phase and each approved package with a green `verify`. No other branch is pushed.
 5. Before the pull request: `main` is merged if it moved, `verify`, `weekly` once, a squad over the whole diff with one lens only on harm, then one commit for planning and one for each package, with the same tree. After it: the CI time of `verify` against `main` (NFR-006), named in the pull request.
-6. Measurements run alone on the computer, so not while WP03 and WP04 are both at work.
-7. The pull request names the follow-up of BD-6, who decided BD-5 and BD-6, and that the comparison with another database is a described result only.
+6. Measurements run alone on the computer, so figures of time that WP03 takes while WP04 works are only for orientation; WP05 takes them alone.
+7. The pull request names the memory of the whole server with the graph on and off, the size of the server file before and after, the follow-up of BD-6, who decided BD-5 and BD-6, and that the comparison with another database is a described result only.
 
 ## Model routing
 

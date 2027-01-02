@@ -93,7 +93,7 @@ Specification: *Domain Language*, BD-5, User Story 2, FR-006, NFR-001. Plan: PD-
 
 ### T002: The port and all stores
 
-`MapView.hanging` with `Hanging` and `Connection` as the contract says. SQLite: the version that a link names gives its rule by the table of proposals; only links that name a part. The store in memory, the example, `AdapterJar` and the tests that implement a view. By hand, `-Xmx256m`, full size, the harshest forms and the chain and circle: more than 700 ms is a hand-back. Put the figures in the log.
+`MapView.hanging` with `Hanging` and `Connection` as the contract says. SQLite: the version that a link names gives its rule by the table of proposals; only links that name a part. The store in memory, the example, `AdapterJar` and the tests that implement a view. By hand, `-Xmx256m`, full size, every form and the chain and circle (made first, see T003), each call, also the first: more than 700 ms is a hand-back. Put the figures in the log.
 
 ### T003: Shared tests
 
@@ -101,7 +101,7 @@ Specification: *Domain Language*, BD-5, User Story 2, FR-006, NFR-001. Plan: PD-
 
 ### T004: The desk and the address
 
-`OwnerDesk.mapHanging` as its neighbours; an unknown record gives nothing, one on which nothing hangs an empty list. `GET /owner/map/items/{item}/hanging`. `AllowedTest` gets the method, which only reads. Tests: 404, empty, parts, `clashes=false` and a wrong value, who may ask, all fields against the file.
+`OwnerDesk.mapHanging` as its neighbours; an unknown record gives nothing, one on which nothing hangs an empty list. `GET /owner/map/items/{item}/hanging`. `AllowedTest` gets the method, which only reads. Tests: 404, empty, parts, `clashes=false` and a wrong value, who may ask, all fields against the file. `OpenApiMatchesServerTest` counts ten addresses of the overview.
 
 ### T005: The file and the guides
 

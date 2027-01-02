@@ -5,7 +5,9 @@ dependencies:
 - WP03
 - WP04
 requirement_refs:
+- FR-002
 - FR-003
+- FR-009
 - FR-011
 - FR-012
 - FR-015
@@ -85,15 +87,15 @@ Specification: all success criteria and NFRs, BD-4. Plan: PD-15 to PD-17, *Condi
 
 ### T023: Harm with the real library
 
-PD-15, *With the real adapter* and *Off*. `RealGraphTest` in the server's process, `PackagedGraphTest` with the server file as a process: killed while filling and while following, three kills in a row and then the owner's wish, a restore, off after on, a stop while a call is held inside ArcadeDB, classes, threads and files when it is off. At most 30 seconds more for `verify`.
+PD-15, *With the real adapter* and *Off*. `RealGraphTest` in the server's process, `PackagedGraphTest` with the server file as a process: killed while filling and while following (before each kill the test reads the state, and fails if it was already over), three kills in a row and then the owner's wish, a restore, off after on, a stop while the graph is made, classes, threads and files when it is off. A stop with a call held inside ArcadeDB is proved in the module (T013). At most 15 seconds more for `verify`.
 
 ### T024: Measure
 
-PD-16, alone on the computer, `main` against this branch, with a program that is not committed. Begin with the memory: 512 MB without and 768 MB with the graph, and which `-Xmx` fits each. Beyond 768 MB, or any number past its limit, is a hand-back. All figures go into the log.
+PD-16, alone on the computer, `main` against this branch, with a program that is not committed. Begin with the memory: 512 MB without and 768 MB with the graph, and which `-Xmx` fits each. More than 512 MB without it or 768 MB with it, or any number past its limit, is a hand-back. The time of `verify` in all against `main`. All figures go into the log.
 
 ### T025: The weekly test
 
-The full size in each form, the chain and the circle: every question from the graph equals the store and takes at most five seconds on a slow computer. The module's `weekly` task, and the root task runs it too.
+The full size in each form, the chain and the circle: every question from the graph equals SQLite and takes at most five seconds on a slow computer; `MadeUp` has the rules of 200 versions. Then 3,000 changes of one rule that the graph follows, compared at the end. The root task runs the module's `weekly` too.
 
 ### T026: The guide
 
