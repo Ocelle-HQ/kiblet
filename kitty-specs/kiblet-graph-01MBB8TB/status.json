@@ -1,107 +1,20 @@
 {
-  "event_count": 17,
-  "last_event_id": "01MBBMQ1NA3GH1179YTFMQDPP9",
-  "materialized_at": "2027-01-02T16:46:20.835187+00:00",
+  "event_count": 0,
+  "last_event_id": null,
+  "materialized_at": "",
   "mission_number": "",
-  "mission_slug": "kiblet-graph-01MBB8TB",
+  "mission_slug": "",
   "mission_type": "software-dev",
   "summary": {
-    "approved": 1,
+    "approved": 0,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
+    "in_progress": 0,
     "in_review": 0,
-    "planned": 3
+    "planned": 0
   },
-  "work_packages": {
-    "WP01": {
-      "actor": "user",
-      "agent": "claude",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
-      "lane": "approved",
-      "last_event_id": "01MBBG5QGJW8HMKA624Y4TCP3B",
-      "last_transition_at": "2027-01-02T15:26:59.090494+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Done; verify green in 293 s",
-        "Approved by the review: 11 mutations, no blocking findings; its three small remarks are fixed, the fourth is in WP02"
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review_result": {
-        "feedback_path": "/home/user/kiblet/kitty-specs/kiblet-graph-01MBB8TB/tasks/WP01-hanging/review-cycle-1.md",
-        "reference": "review-cycle://kiblet-graph-01MBB8TB/WP01-hanging/review-cycle-1.md",
-        "reviewer": "user",
-        "verdict": "approved"
-      },
-      "role": "reviewer",
-      "shell_pid": 29709,
-      "shell_pid_created_at": "1798903081.09",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done"
-      }
-    },
-    "WP02": {
-      "actor": "claude",
-      "agent": null,
-      "agent_profile": "java-jenny",
-      "agent_profile_version": "1.0",
-      "force_count": 1,
-      "lane": "in_progress",
-      "last_event_id": "01MBBMQ1NA3GH1179YTFMQDPP9",
-      "last_transition_at": "2027-01-02T16:46:20.835187+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Done; verify green in 309 s"
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
-      "review_result": {
-        "feedback_path": "/home/user/kiblet/kitty-specs/kiblet-graph-01MBB8TB/tasks/WP02-port-and-feed/review-cycle-1.md",
-        "reference": "review-cycle://kiblet-graph-01MBB8TB/WP02-port-and-feed/review-cycle-1.md",
-        "reviewer": "reviewer-renata",
-        "verdict": "changes_requested"
-      },
-      "role": "implementer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
-      "subtasks": {
-        "T006": "planned",
-        "T007": "planned",
-        "T008": "planned",
-        "T009": "planned",
-        "T010": "planned",
-        "T011": "planned"
-      }
-    },
-    "WP03": {
-      "actor": "finalize-tasks",
-      "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MBBD80GK44M4RFW2T3AK2W7C",
-      "last_transition_at": "2027-01-02T14:35:48.115122+00:00"
-    },
-    "WP04": {
-      "actor": "finalize-tasks",
-      "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MBBD81H03FNCR97T7DPMFHSN",
-      "last_transition_at": "2027-01-02T14:35:49.152251+00:00"
-    },
-    "WP05": {
-      "actor": "finalize-tasks",
-      "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MBBD82EYK8523JTF9PSFMCE7",
-      "last_transition_at": "2027-01-02T14:35:50.110088+00:00"
-    }
-  }
+  "work_packages": {}
 }

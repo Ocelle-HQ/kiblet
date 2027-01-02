@@ -154,6 +154,8 @@ None before the merge. The graph is off until someone sets `kiblet.graph`.
 
 1. **Time of `hanging` in the store (WP01, T002).** The first call was slower than the 700 ms at which the work had to stop: up to 750 ms, and up to 1.8 s if the system has not read the file yet. Nearly all of it is the pass over all versions that each question of the overview makes since issue 32, whose first call is as slow. NFR-001 did not say which call it means. It now says the same as issue 32: each of 20 calls after one to warm up. There every form takes at most 645 ms. The wording was made clear after the figures were known, so the pull request names the first calls too. A faster pass is not part of this mission.
 2. **Later figures in WP03 and WP05** are taken the same way; the first call is noted beside them.
+3. **The first read for a graph (WP02, T007).** Ruling 1 does not hold for it: the graph is made at each start, so the first part is no rare case. It held the store for 130 to 160 ms, more than the 100 ms of NFR-003. With parts of 1, 10, 50, 100 and then 200 it was 80 to 95 ms on two forms and 114 to 118 ms on the hardest one, in a process that did nothing before. So the runner (T020) starts a making with these parts. The limit stays. WP04 measures the first part in the running server; more than 100 ms is a hand-back.
+4. **A `Beside` that throws (WP02, T010).** The desk does not catch it, as the port forbids it. The server's `Beside` therefore lets nothing out, also no `Error` (T020, T022).
 
 ## Readiness
 

@@ -220,3 +220,19 @@ Not seen red: `BesideTest.withoutAnAnswerTheStoreIsAsked` and the case of an old
 - The guide lists eight classes for a store, not seven: `GraphHistories` too, because only it shows a change that a feed misses.
 - `Beside.NONE` is the "none" of the old constructor.
 - An unknown rule still costs the store no count: the desk asks the map only after it has found the rule.
+
+### 2027-01-02, java-jenny: after the review
+
+No production code changed but the comment of `FeedPosition`. `./gradlew verify` in the lane: `verify exit 0 after 188 s`, with 42 of 70 tasks up to date, so the time does not compare with the 309 s above. Tests: shared 399, SQLite 569, example 168 (two more each), the others as before; no failures.
+
+| Test | Red, and why | Green |
+|---|---|---|
+| `FeedContract.rulesComeInTheOrderOfTheirLastChanges` | `SqliteFeed.CHANGED` with `ORDER BY min(e.last)`, `min(p.seq)` and `p.rule \|\| ''`, each alone: of 66 tests only this one fails | SQLite, in memory, example |
+| `FeedContract.anItemComesAfterAnyNumberOfItsEntries` (2,500 entries of one record) | SQLite with each empty part as `isNewest`: of 66 tests only this one fails, `expected: <[1]> but was: <[]>` | SQLite, in memory, example |
+| `GraphContract.aRuleCanComeBeforeTheRulesAndTheItemsThatItNames`, now also `rulesOf` and `hanging` before the item has come | a graph in memory that answers only `rulesOf`, then only `hanging`, for such an item: `expected: <[]> but was: <[RuleCounts...` and `but was: <[2 COMES_FROM]>` | `SqliteGraphTest`, `MemoryGraphTest` |
+
+The story of the entries is in `FeedContract`, as every store can say it. It asks for the item only, not for an empty part, which only a store with a limit gives.
+
+`BrokenStoresTest`: the new story of the order also finds two feeds that were broken before, `missesWhatIsBeyondTheCut` and `givesEverythingEachTime`. Both lists name it now; nothing else in them changed.
+
+`docs/adapters.md` has the measured times and the limit of 100 ms. The guide and `FeedPosition` say the same: the store chooses what the two numbers mean, as long as none gets smaller from one part to the next. Outside the stores, code uses only their sum.
