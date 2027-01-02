@@ -121,7 +121,7 @@ Read as text, without an exception that leaves the class. `GraphState` has the s
 
 ### T018: The folder
 
-PD-9, each sentence with a test: what is made, written and deleted, and in which order; links, also inside `data`; files of the owner with each of our names; a deletion that was cut off at each step; the lock under its name; `starts`, also with a stop held just before it is written; a stop and a wish while the folder is another Kiblet's or not ours: every file in it stays; the rights. Sizes and free room come from outside, so that a test can give them.
+PD-9, each sentence with a test: what is made, written and deleted, and in which order; links, also inside `data`; files of the owner with each of our names; a deletion that was cut off at each step; the lock under its name; `starts`, also with a stop held just before the lock is taken and just before it is written; the other Kiblet is a process of its own; a stop and a wish while the folder is another Kiblet's or not ours: every file in it stays; the rights. Sizes and free room come from outside, so that a test can give them.
 
 ### T019: The one thread
 
@@ -129,7 +129,7 @@ PD-6: one thread in one group, questions only when idle and no part waits, the w
 
 ### T020: The runner and its place in the server
 
-PD-7, PD-8, PD-10, PD-11, PD-13. `Follower` gets only what it needs to run in the group of the graph. `StoreConfiguration` starts it after the charters and closes it before the store. `HeardStore` is there if the charters or the graph are on: every writer, also a project and a source, makes a complete graph behind and wakes the runner; the charters still hear only the owner. `StoreConfiguration` gives `Kiblet` the runner as its `Beside`. The runner's work catches a lack of memory itself, since `Follower` swallows what it does not. `GraphArchitectureTest`: the server names nothing of `dev.ocelle.kiblet.graph` or `com.arcadedb`. `GraphRunnerTest`, with a store that notes when it is held: nothing of the graph is called while it is, and another change gets its turn between two parts. `Connections` as PD-8 says, with cases below, at and above the least.
+PD-7, PD-8, PD-10, PD-11, PD-13. `Follower` gets only what it needs to run in the group of the graph. `StoreConfiguration` starts it after the charters and closes it first of all, as PD-13 says. `HeardStore` is there if the charters or the graph are on: every writer, also a project and a source, makes a complete graph behind and wakes the runner; the charters still hear only the owner. `StoreConfiguration` gives `Kiblet` the runner as its `Beside`. The runner's work catches a lack of memory itself, since `Follower` swallows what it does not. `GraphArchitectureTest`: the server names nothing of `dev.ocelle.kiblet.graph` or `com.arcadedb`. `GraphRunnerTest`, with a store that notes when it is held: nothing of the graph is called while the runner holds it, and another change gets its turn between two parts. `Connections` as PD-8 says, with cases below, at and above the least.
 
 ### T021: The addresses
 

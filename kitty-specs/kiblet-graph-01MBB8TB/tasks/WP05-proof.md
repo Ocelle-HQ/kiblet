@@ -87,7 +87,7 @@ Specification: all success criteria and NFRs, BD-4. Plan: PD-15 to PD-17, *Condi
 
 ### T023: Harm with the real library
 
-PD-15, *With the real adapter* and *Off*. `RealGraphTest` in the server's process, `PackagedGraphTest` with the server file as a process: killed while filling and while following (before each kill the test reads the state, and fails if it was already over), three kills in a row and then the owner's wish, a restore, off after on, a stop while the graph is made, classes, threads and files when it is off. A stop with a call held inside ArcadeDB is proved in the module (T013). At most 15 seconds more for `verify`.
+PD-15, *With the real adapter* and *Off*. `RealGraphTest` in the server's process, `PackagedGraphTest` with the server file as a process: killed while filling and while following (filling: enough data that `making` is read before the kill, and if it was over, more data, at most three times, then the test fails; following: changes go on until the process is dead, and the kill comes after some of them were followed), three kills in a row and then the owner's wish, a restore, off after on, a stop while the graph is made, classes, threads and files when it is off. A stop with a call held inside ArcadeDB is proved in the module (T013). At most 15 seconds more for `verify`.
 
 ### T024: Measure
 
