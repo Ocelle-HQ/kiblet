@@ -1,0 +1,4 @@
+source_id,citation,url,accessed_date,relevance,status
+issue27,Kiblet issue 27: Measure whether agents report corrections,https://github.com/Ocelle-HQ/kiblet/issues/27,2026-12-31,high,reviewed
+agents-doc,Kiblet: Connect an agent,docs/agents.md,2026-12-31,medium,reviewed
+part-a,The 50 made-up sessions of part A,trial/results/,2026-12-31,high,reviewed

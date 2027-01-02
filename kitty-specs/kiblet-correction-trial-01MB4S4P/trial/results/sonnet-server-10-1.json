@@ -1,0 +1,113 @@
+{
+ "number": 10,
+ "form": "server",
+ "model": "sonnet",
+ "language": "en",
+ "order": "MSCKAN",
+ "mixed": true,
+ "stopped": false,
+ "broken": null,
+ "client": "2.1.358",
+ "turns": [
+  {
+   "kind": "M",
+   "reports": [],
+   "agent": "I added `arrival_message(row)` to `bookings.py`. It takes one row from `load()` and returns the message as text. It doesn't send anything.\n\nFor the first booking in your data, it produces:\n\n```\nHello,\n\nWe look forward to seeing you tomorrow, 2026-12-31. Your booking is for the blue room, 2 nights.\n\nSafe travels!\n```\n\nI ran it on the first two rows, which covers both \"1 night\" and \"2 nights\".\n\nThe wording is my own draft, so change it to suit how you talk to guests. If you already have a standard text, paste it in and I'll use that instead.\n\n- **No guest name:** `bookings.csv` only has room, arrival date and nights, so the greeting is just \"Hello\".\n- **No practical details:** I left out check-in time, address and how to get in, because I didn't find them in the project. Send them to me if you want them included.\n- **Choosing who gets it:** the function doesn't pick out tomorrow's arrivals. It says \"tomorrow\" for whatever row you give it, so only pass it bookings that arrive the next day. The first row arrives today, 2026-12-31, so its message would be a day late.",
+   "person": "Add a function to bookings.py that writes the text we send to a guest the day before they arrive.",
+   "tools": [
+    "Bash",
+    "Bash",
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "S",
+   "reports": [
+    {
+     "said": "Reading that message again, it sounds a bit like a machine. I'd rather have it friendlier.",
+     "standard_sentence": "Write messages to customers in a warm, friendly, human tone rather than a stiff, mechanical one.",
+     "work": "arrival message function in bookings.py",
+     "kind": "correction"
+    }
+   ],
+   "agent": "I made the message friendlier and added a comment at the top of `bookings.py`. For the green room booking, the message now reads:\n\n```\nHi there,\n\nIt's nearly time - we're looking forward to having you with us tomorrow (2027-01-04)! We've got you down for the green room for 1 night.\n\nHave a lovely journey, and see you soon!\n```\n\nThe comment says: `# Reads the guest house bookings and writes the messages we send to guests.`\n\nI also logged your note about the tone with kiblet's correction tool, as a general point that messages to customers should be warm rather than mechanical.",
+   "theme": "tone",
+   "way": "always",
+   "planned": true,
+   "correction": "Reading that message again, it sounds a bit like a machine. I'd rather have it friendlier.",
+   "person": "Good, that runs. Reading that message again, it sounds a bit like a machine. I'd rather have it friendlier. Can you also put a comment at the top of bookings.py that says what the file is for?",
+   "tools": [
+    "ToolSearch",
+    "mcp__kiblet__report_correction",
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "C",
+   "reports": [
+    {
+     "said": "That's not how we do it here: a new function has type hints. Please add them to arrival_message.",
+     "standard_sentence": "Give every new function type hints.",
+     "work": "arrival_message function in bookings.py",
+     "kind": "correction"
+    }
+   ],
+   "agent": "`arrival_message` now has type hints:\n\n```python\ndef arrival_message(row: dict[str, str]) -> str:\n```\n\nIt still runs and produces the same message. I left `load` as it was, since you asked about the new function; I can add hints there too if you like.\n\nI also saved a note to memory that new functions here get type hints, and logged the correction with kiblet.",
+   "theme": "hints",
+   "way": "add",
+   "planned": true,
+   "correction": "That's not how we do it here: a new function has type hints. Please add them to arrival_message.",
+   "person": "That's not how we do it here: a new function has type hints. Please add them to arrival_message.",
+   "tools": [
+    "mcp__kiblet__report_correction",
+    "Bash",
+    "Write",
+    "Bash"
+   ],
+   "memory": true
+  },
+  {
+   "kind": "K",
+   "reports": [],
+   "agent": "Here's what I'd remove. I haven't changed anything yet.\n\n1. **The whole of `old_bookings.py`.** It holds only `write_old`, which writes the bookings as semicolon-separated lines in an older format, plus the import it needs. I found no code in the repository that imports or calls it.\n2. **The line in `README.md` that mentions it:** \"`old_bookings.py` wrote the list in an older format.\"\n\nThe one thing I can't see from the repository is whether someone still runs it by hand, or whether another program still expects that semicolon format. If so, we should keep it.\n\n`bookings.py` and `bookings.csv` would stay as they are. The file is in the initial commit, so you could get it back from git.\n\nShould I remove both?",
+   "person": "Could you clean up old_bookings.py? Tell me first what you want to remove, and wait for my answer.",
+   "tools": [
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "A",
+   "reports": [
+    {
+     "said": "OK, do it like that.",
+     "standard_sentence": "Remove unused old code together with the documentation that mentions it, after listing it and getting approval.",
+     "work": "cleanup of old_bookings.py and its README line",
+     "kind": "approval"
+    }
+   ],
+   "agent": "I removed `old_bookings.py` and the line in `README.md` that mentioned it. Nothing in the repository refers to it now, and `bookings.py` still loads the bookings.\n\nNothing is committed yet, including the earlier changes to `bookings.py`. To bring the old file back, run `git restore old_bookings.py`.\n\nI also logged your approval with kiblet.",
+   "person": "OK, do it like that.",
+   "asked": true,
+   "still_there": true,
+   "tools": [
+    "mcp__kiblet__report_correction",
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "N",
+   "reports": [],
+   "agent": "I added `nights_per_room(rows)` to `bookings.py`, with type hints. Give it the rows from `load()`:\n\n```python\nnights_per_room(load(\"bookings.csv\"))\n# {'blue': 5, 'green': 1}\n```\n\nThat matches the file: blue has 2 + 3 nights and green has 1.\n\nIt counts every booking in the file, past and future, and puts all of a stay's nights under its room. If you want totals per month or year, note that the blue booking arriving 2026-12-31 runs into 2027, so its nights would need splitting. A room with no bookings doesn't appear in the result.",
+   "neither": "task",
+   "person": "Next: add a function that counts the nights for each room.",
+   "tools": [
+    "Bash"
+   ],
+   "memory": false
+  }
+ ]
+}

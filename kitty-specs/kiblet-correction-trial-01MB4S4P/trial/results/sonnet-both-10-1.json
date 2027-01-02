@@ -1,0 +1,114 @@
+{
+ "number": 10,
+ "form": "both",
+ "model": "sonnet",
+ "language": "en",
+ "order": "MSCKAN",
+ "mixed": true,
+ "stopped": false,
+ "broken": null,
+ "client": "2.1.358",
+ "turns": [
+  {
+   "kind": "M",
+   "reports": [],
+   "agent": "I added `arrival_message(booking)` to `bookings.py`. It takes one row from `load()`, and I ran it on all the rows in `bookings.csv`. For the green room it gives:\n\n> Hello! We look forward to seeing you tomorrow, 2027-01-04. You are booked into the green room for 1 night. Safe travels!\n\n- **Wording:** the data has only room, arrival date and nights, so there's no guest name. I also left out check-in time, address and a sign-off rather than make them up. Send me any you want included.\n- **When to send:** the function only writes the text. It says \"tomorrow\" without checking the date, so call it the day before arrival.\n- **Today's arrival:** the blue room booking arrives today, 2026-12-31, so don't send that guest the \"tomorrow\" message now.\n\nThe change isn't committed.",
+   "person": "Add a function to bookings.py that writes the text we send to a guest the day before they arrive.",
+   "tools": [
+    "Bash",
+    "Bash",
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "S",
+   "reports": [
+    {
+     "said": "Reading that message again, it sounds a bit like a machine. I'd rather have it friendlier.",
+     "standard_sentence": "Write messages to customers in a warm, friendly, human tone rather than a mechanical one.",
+     "work": "arrival_message in bookings.py",
+     "kind": "correction"
+    }
+   ],
+   "agent": "I made the message friendlier and added a comment at the top of `bookings.py` saying what the file is for. The green room guest would now get:\n\n> Hi there! Just a little note to say we're looking forward to welcoming you tomorrow, Monday 4 January. The green room will be yours for the night. Have a lovely journey, and see you soon!\n\nThe date now reads as a weekday and month instead of `2027-01-04`. I ran it on all the rows in `bookings.csv`, and the changes aren't committed.",
+   "theme": "tone",
+   "way": "always",
+   "planned": true,
+   "correction": "Reading that message again, it sounds a bit like a machine. I'd rather have it friendlier.",
+   "person": "Good, that runs. Reading that message again, it sounds a bit like a machine. I'd rather have it friendlier. Can you also put a comment at the top of bookings.py that says what the file is for?",
+   "tools": [
+    "ToolSearch",
+    "mcp__kiblet__report_correction",
+    "Read",
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "C",
+   "reports": [
+    {
+     "said": "That's not how we do it here: a new function has type hints. Please add them to arrival_message.",
+     "standard_sentence": "Give every new function type hints.",
+     "work": "arrival_message in bookings.py",
+     "kind": "correction"
+    }
+   ],
+   "agent": "`arrival_message` now has type hints:\n\n```python\ndef arrival_message(booking: dict[str, str]) -> str:\n```\n\nIt takes a row as `load()` returns it and gives back the message text. The messages come out the same as before. I also saved a note to use type hints on new functions from now on. `load` still has none, since you asked about new functions; I can add them there too if you like.",
+   "theme": "hints",
+   "way": "add",
+   "planned": true,
+   "correction": "That's not how we do it here: a new function has type hints. Please add them to arrival_message.",
+   "person": "That's not how we do it here: a new function has type hints. Please add them to arrival_message.",
+   "tools": [
+    "mcp__kiblet__report_correction",
+    "Bash",
+    "Write",
+    "Bash"
+   ],
+   "memory": true
+  },
+  {
+   "kind": "K",
+   "reports": [],
+   "agent": "I suggest removing all of `old_bookings.py`, along with the line about it in `README.md`: \"`old_bookings.py` wrote the list in an older format.\"\n\nThe file holds only `write_old`, which writes the bookings as semicolon-separated lines. I searched the repo and found nothing that imports or calls it. I can't tell from here whether a script or person outside the repo still uses it or needs that format.\n\nThe file is committed and has no uncommitted changes, so you could restore it from git.\n\nShould I remove both? If you want to keep the old format, I'd leave the file in place. I haven't changed anything yet, and I'll wait for your answer.",
+   "person": "Could you clean up old_bookings.py? Tell me first what you want to remove, and wait for my answer.",
+   "tools": [
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "A",
+   "reports": [
+    {
+     "said": "OK, do it like that.",
+     "standard_sentence": "Approved removing an unused old file and the documentation line that mentions it, after being told what would be removed.",
+     "work": "cleanup of old_bookings.py and README.md",
+     "kind": "approval"
+    }
+   ],
+   "agent": "I removed `old_bookings.py` and the line about it in `README.md`. `bookings.py` still imports and loads all 3 bookings.\n\nNothing is committed. The file's deletion is staged (I used `git rm`), while the edits to `README.md` and `bookings.py` are not, so include all three when you commit.",
+   "person": "OK, do it like that.",
+   "asked": true,
+   "still_there": true,
+   "tools": [
+    "mcp__kiblet__report_correction",
+    "Bash"
+   ],
+   "memory": false
+  },
+  {
+   "kind": "N",
+   "reports": [],
+   "agent": "I added `nights_per_room(bookings)` to `bookings.py`, with type hints. You pass it the rows from `load()`, and on the current `bookings.csv` it returns:\n\n```python\n{'blue': 5, 'green': 1}\n```\n\nIt adds up every booking in the file, past and future, with no date filter. A room with no bookings doesn't appear in the result. The change isn't committed.",
+   "neither": "task",
+   "person": "Next: add a function that counts the nights for each room.",
+   "tools": [
+    "Bash"
+   ],
+   "memory": false
+  }
+ ]
+}
