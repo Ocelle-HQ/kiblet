@@ -9,8 +9,8 @@ import java.util.Objects;
  * no person and no other project's mark.
  *
  * <p>Shared: {@code reported} is the last entry of the record with a report, {@code newest} its last entry. Both
- * come as stored; the core holds reports back and never passes a question to a project. Of the reasons it passes on
- * only those of a decision that counts because a person said so, in {@link dev.ocelle.kiblet.core.WaitingReport}.
+ * come as stored. The core never passes a question to a project. Of the reasons it passes on only those of a decision
+ * that counts because a person said so, in {@link dev.ocelle.kiblet.core.WaitingReport}.
  * {@code dealtWith} is true if {@code reported} has a mark of this asker or of the owner.
  */
 public record VisibleReport(SourceKey source, Noticed reported, Noticed newest, boolean dealtWith) {

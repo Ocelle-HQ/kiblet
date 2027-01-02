@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -393,6 +394,16 @@ class ApprovalTest {
                 @Override
                 public List<KnownSource> sources() {
                     return changes.sources();
+                }
+
+                @Override
+                public Optional<Noticed> newest(SourceKey source, int number) {
+                    return changes.newest(source, number);
+                }
+
+                @Override
+                public MapView map(List<SourceKey> configured) {
+                    return changes.map(configured);
                 }
 
                 @Override

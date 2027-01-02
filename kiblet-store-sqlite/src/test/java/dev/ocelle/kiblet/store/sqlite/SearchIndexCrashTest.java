@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -41,11 +42,16 @@ class SearchIndexCrashTest {
 
     /** Opens the database as a server does and halts at the given statement. */
     static final class Upgrade {
-        public static void main(String[] arguments) {
+        public static void main(String[] arguments) throws Exception {
             var statements = new Statements();
             CrashChild.haltAt(statements, arguments[1], Integer.parseInt(arguments[2]));
-            CrashChild.open(Path.of(arguments[0]), statements);
+            upgrade(Path.of(arguments[0]), statements);
         }
+    }
+
+    /** Upgrades to the layout with the index, and no further. {@link ItemsCrashTest} has the next one. */
+    private static void upgrade(Path database, UnaryOperator<Connection> watch) throws Exception {
+        Database.open(database, new Files(), LayoutTest.withoutOrigin(), watch).close();
     }
 
     /** issue 28, criterion 8: before each statement that writes, and before and after the commit. */
@@ -55,7 +61,7 @@ class SearchIndexCrashTest {
         var before = BackupTest.everyRow(older);
         var statements = new Statements();
         var upgraded = java.nio.file.Files.copy(older, temp.resolve("upgraded.db"));
-        CrashChild.open(upgraded, statements).close();
+        upgrade(upgraded, statements);
         SearchIndexTest.assertAsMadeAgain(upgraded);
         var after = BackupTest.everyRow(upgraded);
 
@@ -73,7 +79,7 @@ class SearchIndexCrashTest {
                 assertEquals(Statements.HALTED, child.exitCode(), child.output());
                 assertEquals(kill.equals(new Kill("after", all.lastIndexOf("COMMIT") + 1)) ? after : before,
                         BackupTest.everyRow(database));
-                SqliteStore.open(database).close();
+                upgrade(database, UnaryOperator.identity());
                 assertEquals(after, BackupTest.everyRow(database), "after the next start");
             } catch (Exception | AssertionError e) {
                 throw new AssertionError("killed " + kill, e);
@@ -139,6 +145,15 @@ class SearchIndexCrashTest {
     @Test
     void aFullDiskInTheUpgradeLeavesTheOldLayoutAndTheNextStartUpgrades() throws Exception {
         var database = older();
+        upgradeWhenThereIsRoom(database, LayoutTest.withoutOrigin());
+        SearchIndexTest.assertAsMadeAgain(database);
+        try (var store = SqliteStore.open(database)) {
+            assertEquals(versions() / 2, find(store, "text").size());
+        }
+    }
+
+    /** With a page more each time. As long as they are too few, nothing changes. */
+    static void upgradeWhenThereIsRoom(Path database, Layout newer) throws Exception {
         var before = BackupTest.everyRow(database);
         var layout = LayoutTest.layoutOf(database);
         long pages;
@@ -149,7 +164,7 @@ class SearchIndexCrashTest {
         for (var isUpgraded = false; !isUpgraded; free++) {
             var most = pages + free;
             try {
-                Database.open(database, new Files(), LayoutTest.layoutWith(), real -> limited(real, most)).close();
+                Database.open(database, new Files(), newer, real -> limited(real, most)).close();
                 isUpgraded = true;
             } catch (DatabaseRefused refused) {
                 assertTrue(refused.getMessage().contains("full"), refused.getMessage());
@@ -158,10 +173,6 @@ class SearchIndexCrashTest {
             }
         }
         assertTrue(free > 3, "the disk was never full");
-        SearchIndexTest.assertAsMadeAgain(database);
-        try (var store = SqliteStore.open(database)) {
-            assertEquals(versions() / 2, find(store, "text").size());
-        }
     }
 
     private static Connection limited(Connection real, long pages) {

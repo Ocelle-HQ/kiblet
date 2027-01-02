@@ -116,6 +116,6 @@ final class RuleBook {
         var id = proposed.version();
         return new Version(id, proposed.number(), proposed.content(), entry.by(), entry.at(), entry.project(),
                 states.get(id), Optional.ofNullable(answers.get(id)), Optional.ofNullable(permissions.get(id)),
-                proposed.searchWords());
+                proposed.searchWords(), proposed.madeFrom());
     }
 }

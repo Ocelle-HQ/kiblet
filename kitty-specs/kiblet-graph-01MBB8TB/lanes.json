@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "mission_slug": "kiblet-graph-01MBB8TB",
+  "mission_id": "01MBB8TBP8NAK9ZDYQ52F1YGB4",
+  "mission_branch": "kitty/mission-kiblet-graph-01MBB8TB",
+  "target_branch": "feat/kiblet-graph",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/approving-app.md",
+        "examples/memory-store/src/main/java/com/example/memorystore/MapSide.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/MapView.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/map/Tally.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/map/TallyTest.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/MapAddresses.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/MapBody.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/HangingAddressTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/MapAddressesTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/MapGuideTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/MapNumbersTest.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SqliteMap.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteMapTest.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MadeUp.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MapContract.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MapHistories.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryMap.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/PlainCount.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/MadeUpTest.java",
+        "openapi/owner.yaml"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/adapters.md",
+        "examples/memory-store/README.md",
+        "examples/memory-store/src/main/java/com/example/memorystore/OwnerSide.java",
+        "examples/memory-store/src/test/java/com/example/memorystore/MemoryFeedTest.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/Kiblet.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/OwnerDesk.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/graph/Beside.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/graph/FeedPosition.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/graph/Graph.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/graph/GraphAdapter.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/graph/ItemLine.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/graph/Part.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/graph/RuleLine.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/graph/VersionLine.java",
+        "kiblet-core/src/main/java/dev/ocelle/kiblet/core/store/OwnerView.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/AllowedTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/BesideTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/CoreArchitectureTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/KibletTest.java",
+        "kiblet-core/src/test/java/dev/ocelle/kiblet/core/OverviewTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/AdapterJar.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SqliteFeed.java",
+        "kiblet-store-sqlite/src/main/java/dev/ocelle/kiblet/store/sqlite/SqliteStore.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteFeedTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteGraphHistoriesTest.java",
+        "kiblet-store-sqlite/src/test/java/dev/ocelle/kiblet/store/sqlite/SqliteGraphTest.java",
+        "kiblet-store-tests/build.gradle",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/FeedContract.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/GraphContract.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/GraphHistories.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryGraph.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/MemoryStore.java",
+        "kiblet-store-tests/src/main/java/dev/ocelle/kiblet/store/tests/StoreWithGraph.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenGraphs.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenGraphsTest.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenStores.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/BrokenStoresTest.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/MemoryFeedTest.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/MemoryGraphHistoriesTest.java",
+        "kiblet-store-tests/src/test/java/dev/ocelle/kiblet/store/tests/MemoryGraphTest.java"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "README.md",
+        "docs/graph.md",
+        "kiblet-graph-arcadedb/build.gradle",
+        "kiblet-graph-arcadedb/gradle.lockfile",
+        "kiblet-graph-arcadedb/src/main/java/dev/ocelle/kiblet/graph/arcadedb/ArcadeAdapter.java",
+        "kiblet-graph-arcadedb/src/main/java/dev/ocelle/kiblet/graph/arcadedb/ArcadeDatabase.java",
+        "kiblet-graph-arcadedb/src/main/java/dev/ocelle/kiblet/graph/arcadedb/ArcadeLog.java",
+        "kiblet-graph-arcadedb/src/main/java/dev/ocelle/kiblet/graph/arcadedb/Cypher.java",
+        "kiblet-graph-arcadedb/src/main/java/dev/ocelle/kiblet/graph/arcadedb/CypherGraph.java",
+        "kiblet-graph-arcadedb/src/main/java/dev/ocelle/kiblet/graph/arcadedb/CypherMap.java",
+        "kiblet-graph-arcadedb/src/main/resources/META-INF/services/dev.ocelle.kiblet.core.graph.GraphAdapter",
+        "kiblet-graph-arcadedb/src/test/java/dev/ocelle/kiblet/graph/arcadedb/ArcadeDatabaseTest.java",
+        "kiblet-graph-arcadedb/src/test/java/dev/ocelle/kiblet/graph/arcadedb/ArcadeGraphHistoriesTest.java",
+        "kiblet-graph-arcadedb/src/test/java/dev/ocelle/kiblet/graph/arcadedb/ArcadeGraphTest.java",
+        "kiblet-graph-arcadedb/src/test/java/dev/ocelle/kiblet/graph/arcadedb/ArcadeLogTest.java",
+        "kiblet-graph-arcadedb/src/test/java/dev/ocelle/kiblet/graph/arcadedb/CypherArchitectureTest.java",
+        "kiblet-server/build.gradle",
+        "kiblet-server/gradle.lockfile",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/LibrariesTest.java",
+        "settings.gradle",
+        "sonar-project.properties"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        ".gitignore",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/Connections.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/StoreConfiguration.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/follow/Follower.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/graph/GraphFolder.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/graph/GraphRunner.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/graph/GraphSettings.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/graph/GraphState.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/graph/GraphThread.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/owner/GraphAddresses.java",
+        "kiblet-server/src/main/java/dev/ocelle/kiblet/server/problem/Problem.java",
+        "kiblet-server/src/main/resources/application.properties",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/ConnectionsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/StoreConfigurationTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/graph/GraphArchitectureTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/graph/GraphFolderTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/graph/GraphHarmTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/graph/GraphRunnerTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/graph/GraphSettingsTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/graph/GraphThreadTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/graph/PlantedAdapter.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/owner/GraphAddressesTest.java",
+        "kiblet-server/src/test/resources/META-INF/services/dev.ocelle.kiblet.core.graph.GraphAdapter"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "build.gradle",
+        "docs/operating.md",
+        "kiblet-graph-arcadedb/src/test/java/dev/ocelle/kiblet/graph/arcadedb/WeeklyGraphTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/PackagedGraphTest.java",
+        "kiblet-server/src/test/java/dev/ocelle/kiblet/server/graph/RealGraphTest.java"
+      ],
+      "predicted_surfaces": [
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-c",
+        "lane-d"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2027-01-02T14:35:50.752448+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "c4c704c56a429818b3972f27fdb1785990e03205"
+}

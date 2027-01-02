@@ -46,11 +46,11 @@ import java.util.stream.Stream;
  * has a version for this project or for all projects. It does not grow with other rules, and does not tell one from an
  * identifier that does not exist. For a proposal it also grows with the words of what the project may see. In the same
  * way as with rules it grows with the last reports of sources for this project or for all projects, also those that it
- * cannot list, and of no other source, and of drift reports and requests for an exception only with its own. Where the
- * store keeps the rows of all projects in one file, a reply can still take a little longer if others stored much in
- * between, and the count for the limits of a key looks at those of all keys. A reply can also wait while the store
- * does other work, such as the reading of a large source of another project. All this shows that Kiblet is or was
- * busy, not for whom.
+ * cannot list, and of no other source, but not with the size of what is held back. Of drift reports and requests for an
+ * exception it grows only with its own. Where the store keeps the rows of all projects in one file, a reply can still
+ * take a little longer if others stored much in between, and the count for the limits of a key looks at those of all
+ * keys. A reply can also wait while the store does other work, such as the reading of a large source of another
+ * project. All this shows that Kiblet is or was busy, not for whom.
  *
  * <p>The checks and replies are in the contract {@code kitty-specs/kiblet-core-01MAZD6S/contracts/rules.md}. The
  * tables and rows that tests of this class name are in it. How much room a project has, which proposals are listed
@@ -174,7 +174,21 @@ public final class ProjectDesk {
      *     for a public project only while it may name the rule.
      */
     public Proposed proposeRule(Content content, List<String> searchWords, Limit limit) {
+        return proposeRule(content, searchWords, limit, Optional.empty());
+    }
+
+    /**
+     * {@link #proposeRule(Content, List, Limit)} from a record, which the owner then sees with the version. Agents
+     * never get it. It is no part of the rule: a repeat is answered before the report is looked at, and its record is
+     * not stored.
+     *
+     * @param report the last report of the record. Whether it was dealt with does not matter
+     * @throws Refused as the other one, and after all of that {@code UnknownReport} if {@link #dealtWith} would refuse
+     *     this report
+     */
+    public Proposed proposeRule(Content content, List<String> searchWords, Limit limit, Optional<EntryId> report) {
         Objects.requireNonNull(limit, "limit");
+        Objects.requireNonNull(report, "report");
         var words = TextRules.check(content, searchWords);
         return propose((project, changes) -> {
             if (!content.reach().equals(new Reach.AllProjects()) && !isForAsker(content)) {
@@ -188,9 +202,10 @@ public final class ProjectDesk {
                 ProposalRules.checkKinds(project, content);
                 rules.replacedAsWhole(content, Set.of());
                 sight.checkRoom(content);
+                var madeFrom = records.madeFrom(project, changes, report);
                 limit.count(by, Optional.empty());
                 return add(changes, sight,
-                        rules.next(new RuleId(ids.get()), new VersionId(ids.get()), content, words));
+                        rules.next(new RuleId(ids.get()), new VersionId(ids.get()), content, words, madeFrom));
             });
             return withAlike(changes, project, visible, own, content, words);
         });
@@ -230,7 +245,20 @@ public final class ProjectDesk {
      *     version that this one would end still counts.
      */
     public Proposed proposeVersion(RuleId rule, Content content, List<String> searchWords, Limit limit) {
+        return proposeVersion(rule, content, searchWords, limit, Optional.empty());
+    }
+
+    /**
+     * {@link #proposeVersion(RuleId, Content, List, Limit)} from a record, as in
+     * {@link #proposeRule(Content, List, Limit, Optional)}.
+     *
+     * @throws Refused as the other one, and after all of that {@code UnknownReport} as in
+     *     {@link #proposeRule(Content, List, Limit, Optional)}
+     */
+    public Proposed proposeVersion(RuleId rule, Content content, List<String> searchWords, Limit limit,
+            Optional<EntryId> report) {
         Objects.requireNonNull(limit, "limit");
+        Objects.requireNonNull(report, "report");
         var words = TextRules.check(content, searchWords);
         return propose((project, changes) -> {
             if (!isForAsker(content)) {
@@ -254,8 +282,9 @@ public final class ProjectDesk {
                 ProposalRules.checkKinds(project, content);
                 rules.replacedAsWhole(content, sight.kept(known));
                 sight.checkRoom(content);
+                var madeFrom = records.madeFrom(project, changes, report);
                 limit.count(by, Optional.of(rule));
-                return add(changes, sight, rules.next(rule, new VersionId(ids.get()), content, words));
+                return add(changes, sight, rules.next(rule, new VersionId(ids.get()), content, words, madeFrom));
             });
             return withAlike(changes, project, visible, own, content, words);
         });

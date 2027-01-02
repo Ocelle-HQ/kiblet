@@ -4,11 +4,13 @@ package dev.ocelle.kiblet.core.store;
 import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.ExceptionId;
 import dev.ocelle.kiblet.core.ExceptionRequest;
+import dev.ocelle.kiblet.core.Offer;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.RequestTexts;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import java.util.List;
 import java.util.Map;
@@ -100,12 +102,29 @@ public interface ProjectView {
     List<VisibleRule> alike(String question, RuleId without, int most);
 
     /**
-     * Shared: each record that has a report, only of sources with the asker's project or with none. In no promised
+     * Shared: each record that has a report which may be named, as {@link #report} says it, also if it was dealt with.
+     * A report that is held back is left out. Only of sources with the asker's project or with none. In no promised
      * order; the core sorts.
      * <p>Adapter: as for rules, it does not read what cannot concern the asker, so that the time of a reply does not
-     * show how much others have.
+     * show how much others have. Nor does it read a text or standings of a record that it leaves out: it looks first
+     * at the answer of {@link Offer} that it keeps. So the list takes the same time whatever the size of what is held
+     * back.
      */
     List<VisibleReport> reports();
+
+    /**
+     * Shared: the last report with this identifier, if it is of a record of one of these sources, also if it was dealt
+     * with. For every other identifier, whatever it belongs to (an older report, an entry without a report, a report of
+     * a source that is not among these, or nothing), it gives some last report of these sources in its place: the same
+     * one for all of them, until something is stored. Empty only if these sources have none. So only a whole, equal
+     * identifier makes a difference, and neither the answer nor its time shows whether it belongs to a report that is
+     * held back. The caller compares the identifier. The core names only sources with the asker's project or with none.
+     * <p>Adapter: it does the same work whether it finds the identifier or not, and only ever looks for one that is
+     * equal. It looks only among the reports of these sources, never by the identifier alone. It reads no text of a
+     * record, no standings, which can be as long, and no mark. So it asks {@link Offer} when it stores an entry, also
+     * that of an answer, and keeps what that says.
+     */
+    Optional<LastReport> report(Set<SourceKey> among, EntryId report);
 
     /**
      * Shared: the numbers of the records of which an entry was ever stored by {@link OwnerChanges#answer} with a no,

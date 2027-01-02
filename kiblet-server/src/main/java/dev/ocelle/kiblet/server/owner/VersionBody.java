@@ -32,7 +32,7 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
         boolean allProjects, InProject project, boolean appliesToPublicProject, List<String> kinds,
         List<String> paths, String source, List<LinkBody> links, Proposer proposedBy, Instant proposedAt,
         Answered answer, Allowed publicApproval, List<String> hiddenCharacters,
-        List<String> searchWords, boolean searchWordsHiddenCharacters) {
+        List<String> searchWords, boolean searchWordsHiddenCharacters, List<ItemBody> madeFrom) {
 
     record InProject(String id, String name, @JsonProperty("public") boolean isPublic) {}
 
@@ -41,6 +41,9 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
     record Answered(boolean approved, String by, Instant at) {}
 
     record Allowed(String by, Instant at) {}
+
+    /** What the version was proposed from. */
+    record ItemBody(String kind, UUID item) {}
 
     /** A link other than the source, which has a field of its own. */
     record LinkBody(String kind, UUID rule, UUID version, String part) {
@@ -83,7 +86,9 @@ record VersionBody(UUID id, UUID rule, int number, String state, String text, St
                 version.publicPermission()
                         .map(allowed -> new Allowed(allowed.by().name(), allowed.at())).orElse(null),
                 names(HiddenCharacters.in(content)), version.searchWords(),
-                version.searchWords().stream().anyMatch(HiddenCharacters::in));
+                version.searchWords().stream().anyMatch(HiddenCharacters::in),
+                version.madeFrom().stream()
+                        .map(item -> new ItemBody(SourceBody.code(item.kind()), item.id().value())).toList());
     }
 
     /**

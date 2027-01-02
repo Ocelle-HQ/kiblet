@@ -1,0 +1,179 @@
+{
+  "mission_slug": "kiblet-origin-01MB7J49",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "a proposal from a report stores its record",
+      "proof_type": "automated_test",
+      "evidence": "MadeFromTest.theOwnerSeesWhichRecordAProposalComesFrom, aReportThatWasDealtWithCanStillBeNamed",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "one refusal for every other identifier",
+      "proof_type": "automated_test",
+      "evidence": "MadeFromTest.everyReportThatTheProjectMayNotNameIsRefusedAsAMadeUpOne, aFullLimitIsSaidOnlyAfterTheReport, theStoreIsAskedTheSameForEveryReportThatMayNotBeNamed",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "the link plays no part in a repeat",
+      "proof_type": "automated_test",
+      "evidence": "MadeFromTest.aRepeatIsAnsweredBeforeTheReportIsLookedAt; MapAddressesTest.aRepeatStoresNoLink",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "the identifier follows from the place and the number",
+      "proof_type": "automated_test",
+      "evidence": "ItemIdTest.theFormNeverChanges, theNameOfTheSourceDoesNot; MadeFromTest.theLinkStaysWhenTheSourceGetsAnotherNameOrIsGone",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "every whole version names its items to the owner",
+      "proof_type": "automated_test",
+      "evidence": "ProposalAddressesTest.theRecordThatAVersionWasProposedFromIsThere",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "the groups and their numbers",
+      "proof_type": "automated_test",
+      "evidence": "MapContract.everythingHasItsNumbersByProjectAndByKind; MapNumbersTest.groupsConnectionsAndRulesOfEveryChoiceAreAsAPlainCount",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "the pairs of groups",
+      "proof_type": "automated_test",
+      "evidence": "MapContract.groupsAreConnectedByASharedItemOrAClashAndByNothingElse; MapAddressesTest.rulesOfOneRecordConnectTheirGroupsAndAClashIsSeenFromBothSides",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "the rules of a choice",
+      "proof_type": "automated_test",
+      "evidence": "OverviewTest.theRulesOfAChoiceAndTheNumbersComeInParts, onlyTheBeginningOfATextIsGiven",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "one rule, its items and its clashes",
+      "proof_type": "automated_test",
+      "evidence": "OverviewTest.aRuleHasItsItemsAndItsClashesInBothDirections, aRuleThatEndedShowsItsNewestVersionAndNothingElse",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "items without a rule",
+      "proof_type": "automated_test",
+      "evidence": "MapContract.itemsWithoutARuleAreThoseOfTheProjectThatWasAskedFor; MapAddressesTest.aRecordLeavesTheListWithItsRuleAndComesBackWhenThatEnds",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "one item and its rules",
+      "proof_type": "automated_test",
+      "evidence": "OverviewTest.anItemShowsTheNewestTextOfItsRecord, anItemSaysHowItsRecordStands; MapAddressesTest.aRuleLeadsToItsRecordAndTheRecordToTheRule",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "complete up to, and lists in parts",
+      "proof_type": "automated_test",
+      "evidence": "MapAddressesTest.everyAnswerSaysTheSameChangeAndANewOneMovesIt; MapContract.thePositionGrowsWithEachChangeAndDoesNotMoveWithTheSettings; MapNumbersTest.aListReadInPartsOfOneLosesAndRepeatsNothingWhenARuleEnds",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "questions in the port, checked against a plain count",
+      "proof_type": "automated_test",
+      "evidence": "MapHistories.historiesWithFreshSeedsAgreeWithAPlainCount; MapContract for the three stores",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "made-up data of any size",
+      "proof_type": "automated_test",
+      "evidence": "MadeUpTest.theSameSeedGivesTheSame; MapHistories.theNumbersOfMadeUpDataAddUp",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "layout 6 in one step",
+      "proof_type": "automated_test",
+      "evidence": "UpgradeTest.eachRecordIsOneItem, theOlderKibletRefusesAnUpgradedDatabaseAndChangesNothing; ItemsCrashTest.aKillLeavesTheOldStateOrTheNewOneAndTheSameCanBeDoneAgain, aFullDiskInTheUpgradeLeavesTheOldLayoutAndTheNextStartUpgrades",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "the guides and the interface file",
+      "proof_type": "automated_test",
+      "evidence": "MapGuideTest.theRequestsOfTheGuideLeadFromEverythingToOneRuleAndItsRecord; OpenApiMatchesServerTest.theFileSaysHowThingsAreCountedAndThatMoreKindsCanCome",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "the number of a version is compared as a number",
+      "proof_type": "automated_test",
+      "evidence": "SearchIndexTest.amongEqualsWhatWaitsComesBeforeWhatHasEnded, red without the padding of the number; MapContract.theTenthVersionIsNewerThanTheNinth",
+      "pass_fail": "pass",
+      "verified_by": "orchestrator",
+      "verified_at": "2027-01-01T19:28:59.609441+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}

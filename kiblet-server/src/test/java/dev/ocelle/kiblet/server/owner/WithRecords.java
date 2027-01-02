@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.server.owner;
 
+import dev.ocelle.kiblet.core.Content;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Kiblet;
+import dev.ocelle.kiblet.core.OwnProposal;
+import dev.ocelle.kiblet.core.ProjectDesk;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.SourceView;
+import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.Failure;
 import dev.ocelle.kiblet.core.source.FileAt;
 import dev.ocelle.kiblet.core.source.FolderAt;
@@ -132,6 +136,18 @@ abstract class WithRecords extends WithRules {
                 .<FileAt>map(file -> new FileAt.TextFile(file.getKey(), file.getValue())).toList();
         kiblet.forSource(source).read(new FolderAt(revision, files));
         return revision;
+    }
+
+    /** What an agent of its project proposes from the last report of this record. */
+    protected OwnProposal proposedFrom(SourceKey source, int number, ProjectId project, Content content) {
+        var agent = agent(project, "Example agent");
+        return agent.proposeRule(content, List.of(), (_, _) -> {}, Optional.of(lastReport(agent, source, number)))
+                .own();
+    }
+
+    protected static EntryId lastReport(ProjectDesk agent, SourceKey source, int number) {
+        return agent.reports().stream().filter(report -> report.record().number() == number
+                && report.record().source().equals(source.name())).findFirst().orElseThrow().id();
     }
 
     /** For a test that does not extend this class. */

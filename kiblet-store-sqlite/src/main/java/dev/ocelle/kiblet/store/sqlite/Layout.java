@@ -26,6 +26,8 @@ final class Layout {
     private static final String PROPOSALS = "0004-proposals.sql";
     /** The file whose table needs the words of the core. */
     private static final String SEARCH = "0005-search.sql";
+    /** The file whose tables need the identifiers of the core and its rule about reports. */
+    private static final String ORIGIN = "0006-origin.sql";
 
     private final List<String> files;
     private final Source source;
@@ -67,10 +69,14 @@ final class Layout {
                 statement.executeUpdate("BEGIN IMMEDIATE");
                 // Not execute, which runs only the first statement of a script.
                 statement.executeUpdate(script);
-                if (file.equals(PROPOSALS)) {
-                    Proposals.fill(connection);
-                } else if (file.equals(SEARCH)) {
-                    SearchIndex.fill(connection);
+                switch (file) {
+                    case PROPOSALS -> Proposals.fill(connection);
+                    case SEARCH -> SearchIndex.fill(connection);
+                    case ORIGIN -> {
+                        Items.fill(connection);
+                        Offers.fill(connection);
+                    }
+                    default -> { /* SQL alone */ }
                 }
                 statement.executeUpdate("PRAGMA user_version = " + number);
                 statement.executeUpdate("COMMIT");

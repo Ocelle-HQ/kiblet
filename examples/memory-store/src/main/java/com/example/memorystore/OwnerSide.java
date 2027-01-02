@@ -15,6 +15,7 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.search.Ranking;
 import dev.ocelle.kiblet.core.search.Standing;
@@ -92,6 +93,16 @@ record OwnerSide(Memory.Data data, Identity owner) implements OwnerChanges {
                 .map(rule -> new Rule(rule.id(), rule.versions().stream().filter(wanted).toList()))
                 .filter(rule -> !rule.versions().isEmpty())
                 .toList();
+    }
+
+    @Override
+    public Optional<Noticed> newest(SourceKey source, int number) {
+        return Optional.ofNullable(data.records(source).newest().get(number));
+    }
+
+    @Override
+    public MapView map(List<SourceKey> configured) {
+        return new MapSide(data, configured);
     }
 
     @Override

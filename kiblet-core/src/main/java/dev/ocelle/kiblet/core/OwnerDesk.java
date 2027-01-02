@@ -4,6 +4,15 @@ package dev.ocelle.kiblet.core;
 import static java.util.stream.Collectors.toSet;
 
 import dev.ocelle.kiblet.core.ProposalRules.Known;
+import dev.ocelle.kiblet.core.map.Choice;
+import dev.ocelle.kiblet.core.map.GroupKey;
+import dev.ocelle.kiblet.core.map.ItemId;
+import dev.ocelle.kiblet.core.map.ItemKind;
+import dev.ocelle.kiblet.core.map.MapView;
+import dev.ocelle.kiblet.core.map.MapView.By;
+import dev.ocelle.kiblet.core.map.MapView.ItemRow;
+import dev.ocelle.kiblet.core.map.MapView.PairKey;
+import dev.ocelle.kiblet.core.map.MapView.RuleCounts;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.QuestionId;
 import dev.ocelle.kiblet.core.store.Act;
@@ -25,6 +34,8 @@ import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.locks.Lock;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -56,15 +67,17 @@ public final class OwnerDesk {
     private final InstantSource clock;
     private final Supplier<UUID> ids;
     private final Records records;
+    private final Lock overviews;
     private final Owner owner;
     private final Runnable allowed;
 
-    OwnerDesk(Store store, InstantSource clock, Supplier<UUID> ids, Records records, Owner owner,
-            Runnable allowed) {
+    OwnerDesk(Store store, InstantSource clock, Supplier<UUID> ids, Records records, Lock overviews,
+            Owner owner, Runnable allowed) {
         this.store = store;
         this.clock = clock;
         this.ids = ids;
         this.records = records;
+        this.overviews = overviews;
         this.owner = owner;
         this.allowed = allowed;
     }
@@ -742,6 +755,105 @@ public final class OwnerDesk {
      */
     public List<StoredDrift> drift(Optional<ProjectId> project, Optional<Long> before, int most) {
         return store.ask(owner, view -> view.drift(project, before, most));
+    }
+
+    // The overview. Each list comes in parts as MapView says: after the key or the identifier of the last entry of the
+    // part before, and so many entries at most. Texts are read one by one, and only what the answer has is kept.
+
+    /** The numbers of the choice and a part of its groups, as {@link MapView#groups}. */
+    public Overview<MapView.Groups> mapGroups(Choice choice, By by, Optional<GroupKey> after, int most) {
+        return overview((_, map) -> Optional.of(map.groups(choice, by, after, most))).orElseThrow();
+    }
+
+    /** The pairs of groups that have something in common, as {@link MapView#connections}. */
+    public Overview<List<MapView.Pair>> mapConnections(Choice choice, By by, Optional<PairKey> after, int most) {
+        return overview((_, map) -> Optional.of(map.connections(choice, by, after, most))).orElseThrow();
+    }
+
+    /** The current rules of the choice, the newest first. */
+    public Overview<List<OverviewRule>> mapRules(Choice choice, Optional<RuleId> after, int most) {
+        return overview((view, map) -> Optional.of(rules(view, map.rules(choice, after, most)))).orElseThrow();
+    }
+
+    /** One rule, also if it has ended; empty if there is none. */
+    public Optional<Overview<OverviewRule>> mapRule(RuleId rule) {
+        return overview((view, map) -> map.rule(rule).map(counts -> rule(view, counts)));
+    }
+
+    /** The items that a rule comes from, the newest first; empty if there is no such rule. */
+    public Optional<Overview<List<OverviewItem>>> mapItemsOf(RuleId rule, Optional<ItemId> after, int most) {
+        return overview((view, map) -> view.now(rule).map(_ -> items(view, map.itemsOf(rule, after, most))));
+    }
+
+    /** The rules that a rule clashes with, the newest first; empty if there is no such rule. */
+    public Optional<Overview<List<OverviewRule.Clash>>> mapClashesOf(RuleId rule, Optional<RuleId> after, int most) {
+        return overview((view, map) -> view.now(rule).map(_ -> map.clashesOf(rule, after, most).stream()
+                .map(clash -> new OverviewRule.Clash(rule(view, clash.other()), clash.saidBy())).toList()));
+    }
+
+    /**
+     * The items from which no current rule comes, the newest first.
+     *
+     * @param reach only those of sources for this project, or for all projects
+     * @param kind only those of this kind
+     */
+    public Overview<List<OverviewItem>> mapItemsWithoutRule(Optional<Reach> reach, Optional<ItemKind> kind,
+            Optional<ItemId> after, int most) {
+        return overview((view, map) -> Optional.of(items(view, map.itemsWithoutRule(reach, kind, after, most))))
+                .orElseThrow();
+    }
+
+    /** One item with its whole text; empty if there is none. */
+    public Optional<Overview<OverviewItem>> mapItem(ItemId item) {
+        return overview((view, map) -> map.item(item).map(row -> records.item(view, row, true)));
+    }
+
+    /** The current rules that come from an item, the newest first; empty if there is no such item. */
+    public Optional<Overview<List<OverviewRule>>> mapRulesFrom(ItemId item, Optional<RuleId> after, int most) {
+        return overview((view, map) -> ofItem(map, item, map.rulesOf(item, after, most), one -> rule(view, one)));
+    }
+
+    /**
+     * The current rules that hang on an item, the newest first, each with its steps and the rule that it hangs on, as
+     * {@link MapView#hanging}; empty if there is no such item.
+     */
+    public Optional<Overview<List<OverviewRule.Hanging>>> mapHanging(ItemId item, boolean withClashes,
+            Optional<RuleId> after, int most) {
+        return overview((view, map) -> ofItem(map, item, map.hanging(item, withClashes, after, most),
+                one -> new OverviewRule.Hanging(rule(view, one.rule()), one.steps(), one.from(), one.by())));
+    }
+
+    /** What was found about an item, or empty if there is no such item. */
+    private static <F, T> Optional<List<T>> ofItem(MapView map, ItemId item, List<F> found, Function<F, T> shown) {
+        // Only then does it have to be asked whether there is such an item: each question reads all versions.
+        return found.isEmpty() && map.item(item).isEmpty() ? Optional.empty()
+                : Optional.of(found.stream().map(shown).toList());
+    }
+
+    /** The only place that takes this lock, and always before the store, never inside a call to it. */
+    private <T> Optional<Overview<T>> overview(BiFunction<OwnerView, MapView, Optional<T>> question) {
+        overviews.lock();
+        try {
+            return store.ask(owner, view -> {
+                var map = view.map(records.configured());
+                return question.apply(view, map)
+                        .map(answer -> new Overview<>(map.position(), view.projects(), answer));
+            });
+        } finally {
+            overviews.unlock();
+        }
+    }
+
+    private static List<OverviewRule> rules(OwnerView view, List<RuleCounts> counts) {
+        return counts.stream().map(one -> rule(view, one)).toList();
+    }
+
+    private static OverviewRule rule(OwnerView view, RuleCounts counts) {
+        return OverviewRule.of(counts, only(view.now(counts.rule()).orElseThrow(), _ -> true));
+    }
+
+    private List<OverviewItem> items(OwnerView view, List<ItemRow> rows) {
+        return rows.stream().map(row -> records.item(view, row, false)).toList();
     }
 
     private static List<Asked> asked(OwnerView view, List<Rule> rules) {

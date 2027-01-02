@@ -20,11 +20,13 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -135,7 +137,7 @@ class OtherProjectTest extends RealPort {
                 }
             }
         }
-        assertEquals(identifiers.size() * 29, asked);
+        assertEquals(identifiers.size() * 30, asked);
     }
 
     /** The answer without the value that was sent, and without the names of what was stored now. */
@@ -223,5 +225,39 @@ class OtherProjectTest extends RealPort {
         assertEquals(2, identifiers.size());
 
         assertLikeAMadeUpOne(server::ask, identifiers);
+    }
+
+    /** issue 32, criterion 2: a UUID is the same one in capital letters, for a hidden report and for a good one. */
+    @Test
+    void anIdentifierInCapitalLettersTellsNoMore() {
+        var hidden = new ArrayList<String>();
+        var good = new ArrayList<String>();
+        var server = new Twins.Server(true, story -> {
+            for (var source : List.of(Twins.OF_OTHER, Twins.OPEN)) {
+                // So many that some identifiers have letters.
+                IntStream.range(10, 30).forEach(number -> story.put(source, number, "Accepted.", "Short."));
+                story.readSecretly(source);
+            }
+            story.shop.reports().forEach(report -> good.add(report.id().value().toString()));
+            story.other.reports().forEach(report -> hidden.add(report.id().value().toString()));
+            hidden.removeAll(good);
+        }, Twins.Leak.NONE);
+
+        for (var identifiers : List.of(hidden, good)) {
+            identifiers.removeIf(id -> id.equals(id.toUpperCase(Locale.ROOT)));
+            assertFalse(identifiers.isEmpty());
+        }
+        var expected = proposeFrom(server, MADE_UP);
+        assertTrue(expected.contains(Twins.NO_REPORT), expected);
+        for (var id : hidden) {
+            assertEquals(expected, proposeFrom(server, id));
+            assertEquals(expected, proposeFrom(server, id.toUpperCase(Locale.ROOT)));
+        }
+        var stored = proposeFrom(server, good.getFirst().toUpperCase(Locale.ROOT));
+        assertTrue(stored.contains("Proposed as rule "), stored);
+    }
+
+    private static String proposeFrom(Twins.Server server, String report) {
+        return server.ask("propose_rule", Map.of("text", "New.", "reason", "Because.", "report", report));
     }
 }

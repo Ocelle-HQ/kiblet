@@ -123,7 +123,78 @@ info:
     pass 1,000,000 characters, but has at least one entry. Of several filters all must hold. Proposals and rules are
     sorted by priority, then by rule; the versions of a rule newest first; questions and reports by the number of the
     record, then the name of the source.
-    Requests for an exception and drift reports are sorted newest first.
+    Requests for an exception and drift reports are sorted newest first. The order of the lists under `/owner/map` is in
+    *The overview*.
+
+    **The overview.** The addresses under `/owner/map` lead from everything to one rule and the records that it was made
+    from, in small answers: identifiers, numbers and the beginnings of texts. The whole text of a record comes only from
+    `GET /owner/map/items/{item}`, that of a rule from `GET /owner/rules/{rule}/versions`. An *item* is something that a
+    rule can be made from. Today every item is a decision record (`kind` is `record`); new values of the `kind` of an item
+    can come, and then `record` is `null`. Every record that Kiblet read is an item, also a draft, one that waits for the
+    owner and one that was left out. An agent names the record of a proposal. For a repeat of a proposal that Kiblet has
+    already, no link is stored: then the record stays in the list of items without a rule, although its rule is there.
+
+    Every field is always there; what does not apply is `null`. Each answer has `upTo` and `isNewest`. `upTo` is a number
+    for the whole store. It grows with each stored change that an answer can show, so an answer with the same `upTo`
+    shows the same, and a greater one can show more. `isNewest` says whether the answer has every change that was
+    stored when it was made. After the database was restored from a backup, `upTo` is that of the backup: it can be
+    smaller than before, and can later come again with something else. So read everything again if it became smaller. A
+    change of the settings of the server, such as another source, does not move it although the answers can change, so
+    also read everything again after the server was started with other settings.
+
+    Groups are sorted by name, compared character by character, with "all projects" or "no kind" before all others;
+    connections by their `first` group and then by their `second`. Rules and items come newest first. An entry that
+    comes or goes between two pages moves no other one.
+
+    **How things are counted.** A version that is in force or waits is a *current* version, and a rule with at least one
+    is a *current rule*. A current rule *comes from* an item if one of its versions has a link to it that counts. The
+    link of a version counts while the version waits and if it ever got a yes, also after a newer version took its
+    place. It does not count if the version was rejected. The link of a version that became outdated without an answer
+    goes as the next newer version of the rule that is not outdated: it counts if the link of that one would count, and
+    does not if there is none. A *clash* is two different current rules of which a current version of one says that it
+    contradicts the other. It is one clash, whichever of them says it, also if both do. A *group* is a project, "all
+    projects", a kind of work or "no kind".
+
+    A current rule *hangs on* an item if it comes from it, if a current version of it replaces a part of a rule that
+    hangs on it, or if it clashes with such a rule. A version that replaces another one as a whole does not connect the
+    two rules. The *steps* are the fewest connections from the item to the rule: 1 if it comes from it.
+
+    | Number | What it is |
+    |---|---|
+    | `inForce` | Versions of the group that are in force |
+    | `waiting` | Versions of the group that wait. A rule in force with a newer version that waits counts in both numbers. |
+    | `clashes` | Clashes with at least one rule in the group |
+    | `itemsUsed` | Items that current rules of the group come from |
+    | `itemsHeld` | Items that the project holds: all in the places that its sources in the settings read, whatever the name of the source was when they came, and each other one that a current rule comes from |
+    | `itemsWithoutRule` | Of `itemsHeld`, those that no current rule comes from, of whatever project |
+
+    - **Each version counts for itself**, where it is for and for its own kinds. So a rule whose version in force and
+      whose waiting version differ can be in two projects, in a project and "all projects", or in a kind and "no kind".
+    - **Several kinds of work**: the version counts once in each. **None**: it counts under "no kind" only, although it
+      holds for all work. So the numbers of the kinds together can be more than the total, which counts each version,
+      item and clash once.
+    - **For all projects**: the version counts under "all projects" only, although it is for each project. So `inForce`
+      and `waiting` of the projects and of "all projects" add up to the total. So do `itemsHeld` and `itemsWithoutRule`,
+      as a project that is only named by a source comes too, and is marked as one that does not exist yet (`exists` is
+      `false`).
+    - `itemsUsed` and `clashes` do not add up: an item can lead to rules in several groups, and a clash can be between
+      two.
+    - `itemsHeld` minus `itemsWithoutRule` is the number of held items that have a rule anywhere. It is not `itemsUsed`:
+      a rule can come from an item that another group holds.
+    - `itemsHeld` and `itemsWithoutRule` are only for everything, one project and "all projects": an item has no kind of
+      work of its own.
+    - **Withdrawn, rejected, replaced and outdated** versions add nothing to `inForce`, `waiting` and `clashes`. Their
+      links can still count for a current rule, as said above, and they still name their items (`madeFrom`) when the
+      owner reads the version.
+    - A rule that is withdrawn or replaced as a whole gives its items back. If it gets a new version later, its links
+      count again, until that version is rejected. If one new rule takes the place of several, it comes only from what it
+      was itself proposed from.
+    - **Between two groups**: shared items are those that current rules of both groups come from, and `clashes` those of
+      which one rule is in the one group and the other rule in the other. A rule in both groups does not connect them by
+      a clash with a third rule outside them. One rule in both groups, for example with two kinds, connects them by its
+      items.
+    - **Newest first** means the order in which things came to Kiblet: for an item its first entry, for a rule its first
+      version. A change of a file does not move it.
 
     **A web page as app.** Its own origin (scheme, host and port) must be named in the server's setting
     `kiblet.origins`, or each of its requests gets the refusal. The browser does not let
@@ -1520,6 +1591,358 @@ paths:
         "401": {$ref: "#/components/responses/Refused"}
         "500": {$ref: "#/components/responses/Failed"}
         "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/groups:
+    get:
+      operationId: listGroups
+      summary: Count everything by project or by kind of work
+      description: |
+        The numbers of what is asked about (`total`) and its groups, each with its numbers. Without a choice that is everything.
+        By project, "all projects", every project, and each project that only a source in the settings or a held item names
+        come, also with zeros; by kind, only a group with a number that is not 0. The numbers of a group are about what is both
+        in the group and in the choice. Needs a sign-in. "All projects" or "no kind" comes first, then the others by name.
+      parameters:
+        - {$ref: "#/components/parameters/By"}
+        - {$ref: "#/components/parameters/FilterProject"}
+        - {$ref: "#/components/parameters/AllProjects"}
+        - {$ref: "#/components/parameters/MapKind"}
+        - {$ref: "#/components/parameters/NoKind"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of groups.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GroupPage"}
+              example:
+                total: {inForce: 12, waiting: 3, clashes: 1, itemsUsed: 9, itemsHeld: 40, itemsWithoutRule: 31}
+                items:
+                  - group: {by: project, allProjects: true, project: null, exists: true, kind: null}
+                    numbers: {inForce: 2, waiting: 0, clashes: 0, itemsUsed: 2, itemsHeld: 10, itemsWithoutRule: 8}
+                  - group: {by: project, allProjects: false, project: example-shop, exists: true, kind: null}
+                    numbers: {inForce: 10, waiting: 3, clashes: 1, itemsUsed: 7, itemsHeld: 30, itemsWithoutRule: 23}
+                next: null
+                upTo: 4711
+                isNewest: true
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/connections:
+    get:
+      operationId: listConnections
+      summary: List the groups that have something in common
+      description: |
+        The pairs of groups with at least one shared item or one clash between them, for the same choices as the groups. A pair
+        comes once, its `first` before its `second` in the order of the groups. Needs a sign-in. Sorted by `first`, then by
+        `second`.
+      parameters:
+        - {$ref: "#/components/parameters/By"}
+        - {$ref: "#/components/parameters/FilterProject"}
+        - {$ref: "#/components/parameters/AllProjects"}
+        - {$ref: "#/components/parameters/MapKind"}
+        - {$ref: "#/components/parameters/NoKind"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of pairs.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionPage"}
+              example:
+                items:
+                  - first: {by: project, allProjects: true, project: null, exists: true, kind: null}
+                    second: {by: project, allProjects: false, project: example-shop, exists: true, kind: null}
+                    itemsUsed: 1
+                    clashes: 0
+                next: null
+                upTo: 4711
+                isNewest: true
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/rules:
+    get:
+      operationId: listMapRules
+      summary: List the rules of a group
+      description: |
+        The current rules with a current version in the choice, the one whose first version came last is first. Each comes with
+        all its current versions, also those that are not in the choice. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/FilterProject"}
+        - {$ref: "#/components/parameters/AllProjects"}
+        - {$ref: "#/components/parameters/MapKind"}
+        - {$ref: "#/components/parameters/NoKind"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of rules.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ShortRulePage"}
+              example:
+                items:
+                  - rule: a1b2c3d4-0000-4000-8000-000000000001
+                    isCurrent: true
+                    itemsUsed: 1
+                    clashes: 1
+                    versions:
+                      - {id: a1b2c3d4-0000-4000-8000-000000000002, number: 2, state: in-force, priority: P2, allProjects: false,
+                         project: {id: example-shop, name: Example shop, public: false}, kinds: [code], hiddenCharacters: [],
+                         textBeginning: Write the tests first., textIsCut: false, sourceBeginning: ADR-0007, sourceIsCut: false}
+                next: null
+                upTo: 4711
+                isNewest: true
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/rules/{rule}:
+    get:
+      operationId: getMapRule
+      summary: Show one rule in the overview
+      description: |
+        One rule with its numbers and where it counts. A rule that has ended comes with its newest version, and with zeros.
+        Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Rule"}
+      responses:
+        "200":
+          description: The rule.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OneShortRule"}
+              example:
+                rule:
+                  rule: a1b2c3d4-0000-4000-8000-000000000001
+                  isCurrent: true
+                  itemsUsed: 1
+                  clashes: 1
+                  versions:
+                    - {id: a1b2c3d4-0000-4000-8000-000000000002, number: 2, state: in-force, priority: P2, allProjects: false,
+                       project: {id: example-shop, name: Example shop, public: false}, kinds: [code], hiddenCharacters: [],
+                       textBeginning: Write the tests first., textIsCut: false, sourceBeginning: ADR-0007, sourceIsCut: false}
+                upTo: 4711
+                isNewest: true
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownRule"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/rules/{rule}/items:
+    get:
+      operationId: listItemsOfRule
+      summary: List what a rule comes from
+      description: |
+        The items that the rule comes from, the one that came to Kiblet last is first. Empty for a rule that has ended. Needs a
+        sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Rule"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of items, each without its text.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ShortItemPage"}
+              example:
+                items:
+                  - kind: record
+                    item: a1b2c3d4-0000-3000-8000-00000000000a
+                    rules: 1
+                    record: {number: 7, source: example-records, inSettings: true, title: "ADR-0007: Use one database",
+                      file: docs/adr/0007-one-database.md, link: "https://git.example/records/0007-one-database.md",
+                      decisions: [{number: null, stands: counts, replacedBy: [], unclear: []}], revision: 4f2a9c1, text: null}
+                next: null
+                upTo: 4711
+                isNewest: true
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownRule"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/rules/{rule}/clashes:
+    get:
+      operationId: listClashesOfRule
+      summary: List the rules that a rule clashes with
+      description: |
+        The other rule of each clash, and which of the two says it. Empty for a rule that has ended. The one whose first version
+        came last is first. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Rule"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of clashes.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ClashPage"}
+              example:
+                items:
+                  - saidBy: this
+                    rule:
+                      rule: a1b2c3d4-0000-4000-8000-000000000001
+                      isCurrent: true
+                      itemsUsed: 1
+                      clashes: 1
+                      versions:
+                        - {id: a1b2c3d4-0000-4000-8000-000000000002, number: 2, state: in-force, priority: P2, allProjects: false,
+                           project: {id: example-shop, name: Example shop, public: false}, kinds: [code], hiddenCharacters: [],
+                           textBeginning: Write the tests first., textIsCut: false, sourceBeginning: ADR-0007, sourceIsCut: false}
+                next: null
+                upTo: 4711
+                isNewest: true
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownRule"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/items-without-rule:
+    get:
+      operationId: listItemsWithoutRule
+      summary: List the items without a rule
+      description: |
+        The items in the places that sources in the settings read from which no current rule comes, of whatever project: of all
+        sources, of those for one project, or of those for all projects. The one that came to Kiblet last is first. An item
+        leaves this list when a rule is proposed from it, and comes back when that proposal is rejected or that rule ends,
+        unless a current rule still comes from it. A repeat of a proposal stores no link, so its record stays here. Needs a
+        sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/FilterProject"}
+        - {$ref: "#/components/parameters/AllProjects"}
+        - {$ref: "#/components/parameters/ItemKind"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of items, each without its text.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ShortItemPage"}
+              example:
+                items:
+                  - kind: record
+                    item: a1b2c3d4-0000-3000-8000-00000000000a
+                    rules: 0
+                    record: {number: 7, source: example-records, inSettings: true, title: "ADR-0007: Use one database",
+                      file: docs/adr/0007-one-database.md, link: "https://git.example/records/0007-one-database.md",
+                      decisions: [{number: null, stands: counts, replacedBy: [], unclear: []}], revision: 4f2a9c1, text: null}
+                next: null
+                upTo: 4711
+                isNewest: true
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/items/{item}:
+    get:
+      operationId: getItem
+      summary: Show one item with its text
+      description: |
+        One item with its newest text, also if no rule comes from it, if the owner left it out, or if its source is not in the
+        settings any more. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Item"}
+      responses:
+        "200":
+          description: The item.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OneShortItem"}
+              example:
+                item:
+                  kind: record
+                  item: a1b2c3d4-0000-3000-8000-00000000000a
+                  rules: 1
+                  record: {number: 7, source: example-records, inSettings: true, title: "ADR-0007: Use one database",
+                    file: docs/adr/0007-one-database.md, link: "https://git.example/records/0007-one-database.md",
+                    decisions: [{number: null, stands: counts, replacedBy: [], unclear: []}], revision: 4f2a9c1, text: We use one database.}
+                upTo: 4711
+                isNewest: true
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownItem"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/items/{item}/rules:
+    get:
+      operationId: listRulesFromItem
+      summary: List the rules that come from an item
+      description: |
+        The current rules that come from the item, the one whose first version came last is first. Needs a sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Item"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of rules.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ShortRulePage"}
+              example:
+                items:
+                  - rule: a1b2c3d4-0000-4000-8000-000000000001
+                    isCurrent: true
+                    itemsUsed: 1
+                    clashes: 1
+                    versions:
+                      - {id: a1b2c3d4-0000-4000-8000-000000000002, number: 2, state: in-force, priority: P2, allProjects: false,
+                         project: {id: example-shop, name: Example shop, public: false}, kinds: [code], hiddenCharacters: [],
+                         textBeginning: Write the tests first., textIsCut: false, sourceBeginning: ADR-0007, sourceIsCut: false}
+                next: null
+                upTo: 4711
+                isNewest: true
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownItem"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/items/{item}/hanging:
+    get:
+      operationId: listRulesThatHangOnItem
+      summary: List everything that hangs on an item
+      description: |
+        Every current rule that hangs on the item, each once, with its steps, the rule that it hangs on and the kind of
+        connection. The one whose first version came last is first, whatever its steps. `from` is the rule one step
+        nearer to the item; of several it is the newest, and if that one is joined both ways, `by` is `replaces-part`.
+        The rule in `from` is in the list too, maybe on another page. Empty if nothing hangs on the item. Needs a
+        sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Item"}
+        - {$ref: "#/components/parameters/Clashes"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of rules, each with its way from the item.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/HangingPage"}
+              example:
+                items:
+                  - rule: a1b2c3d4-0000-4000-8000-000000000003
+                    isCurrent: true
+                    itemsUsed: 0
+                    clashes: 0
+                    versions:
+                      - {id: a1b2c3d4-0000-4000-8000-000000000004, number: 1, state: in-force, priority: P2, allProjects: false,
+                         project: {id: example-shop, name: Example shop, public: false}, kinds: [code], hiddenCharacters: [],
+                         textBeginning: A prototype needs no tests., textIsCut: false, sourceBeginning: null, sourceIsCut: false}
+                    steps: 2
+                    from: a1b2c3d4-0000-4000-8000-000000000001
+                    by: replaces-part
+                next: null
+                upTo: 4711
+                isNewest: true
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownItem"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
   /owner/charters:
     get:
       operationId: listCharters
@@ -1648,6 +2071,46 @@ components:
       description: "Only what the key with this `nameInHistory` proposed: compared as a whole, and only with agents."
       schema: {type: string}
       example: "Example agent (9a6d0f3e-2c41-4b7d-9d0a-6f1e8c5b3a72)"
+    Item:
+      name: item
+      in: path
+      required: true
+      description: "The identifier of the item, as in `madeFrom` of a version."
+      schema: {type: string}
+      example: "a1b2c3d4-0000-3000-8000-00000000000a"
+    By:
+      name: by
+      in: query
+      required: true
+      description: |
+        What the groups are. `project` together with `project=` or `allProjects=true`, and `kind` together with `kind=`
+        or `noKind=true`, is 400.
+      schema: {type: string, enum: [project, kind]}
+    MapKind:
+      name: kind
+      in: query
+      description: |
+        Only what names this kind of work. One that no rule names gives zeros; the lists of rules and of connections are
+        then empty. What cannot be a kind is 400, and so is what cannot be a project in `project`.
+      schema: {type: string}
+      example: code
+    NoKind:
+      name: noKind
+      in: query
+      description: "`true`: only what names no kind of work; together with `kind` it is 400. `false` is the same as leaving it out."
+      schema: {type: boolean}
+    ItemKind:
+      name: itemKind
+      in: query
+      description: "Only items of this kind. Left out: of every kind."
+      schema: {type: string, enum: [record]}
+    Clashes:
+      name: clashes
+      in: query
+      description: |
+        `false`: follow no clash on the whole way. A rule can then have more steps, or not be in the list. `true` is the
+        same as leaving it out.
+      schema: {type: boolean, default: true}
     Ended:
       name: ended
       in: query
@@ -1684,7 +2147,7 @@ components:
             `not-newest`, `rule-withdrawn`, `rule-replaced`, `question-answered`, `record-changed`, `unchanged`,
             `own-rule`, `reach-not-covered`, `unknown-kinds`, `bad-path`, `proposal-too-long`.
             Also `unknown-exception-request`, `exception-answered`, `exception-ended`, `exception-not-approved`,
-            `unknown-charter`.
+            `unknown-charter`, `unknown-item`.
           example: wrong-password
         detail: {type: string, description: More for a person to read. Not always there.}
         field: {type: string, description: "The field of the content that is refused, as it was sent.", example: name}
@@ -1745,8 +2208,21 @@ components:
       type: object
       required: [id, rule, number, state, text, reason, priority, allProjects, project, appliesToPublicProject, kinds,
         paths, source, links, proposedBy, proposedAt, answer, publicApproval, hiddenCharacters, searchWords,
-        searchWordsHiddenCharacters]
+        searchWordsHiddenCharacters, madeFrom]
       properties:
+        madeFrom:
+          type: array
+          description: |
+            What the version was proposed from, as the agent said: a record, by the identifier that it keeps when its
+            text or the name of its source changes. It is no part of the rule, and no agent gets it. Empty if the agent
+            named none. Other values of `kind` can come.
+          items:
+            type: object
+            required: [kind, item]
+            properties:
+              kind: {type: string, example: record}
+              item: {type: string, format: uuid, example: a1b2c3d4-0000-3000-8000-00000000000a}
+          example: []
         searchWords:
           type: array
           items: {type: string}
@@ -2415,6 +2891,204 @@ components:
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/DriftReport"}}
         next: {type: [string, "null"], example: null}
+    UpTo:
+      description: Up to which stored change the answer is complete. See *The overview*.
+      type: integer
+      format: int64
+      example: 4711
+    IsNewest:
+      description: Whether the answer has every change that was stored when it was made.
+      type: boolean
+      example: true
+    Numbers:
+      description: The numbers of a group or of a whole choice. See *How things are counted*.
+      type: object
+      required: [inForce, waiting, clashes, itemsUsed, itemsHeld, itemsWithoutRule]
+      properties:
+        inForce: {type: integer, example: 12}
+        waiting: {type: integer, example: 3}
+        clashes: {type: integer, example: 1}
+        itemsUsed: {type: integer, example: 9}
+        itemsHeld: {type: [integer, "null"], description: "`null` if the group or the choice is about a kind of work or \"no kind\".", example: 40}
+        itemsWithoutRule: {type: [integer, "null"], description: "`null` as `itemsHeld`.", example: 31}
+    Group:
+      description: |
+        A group by project: `kind` is `null`, and for all projects `allProjects` and `exists` are `true` and `project` is
+        `null`. A group by kind: `allProjects`, `project` and `exists` are `null`, and `kind` is `null` for "no kind".
+      type: object
+      required: [by, allProjects, project, exists, kind]
+      properties:
+        by: {type: string, enum: [project, kind], example: project}
+        allProjects: {type: [boolean, "null"], example: false}
+        project: {type: [string, "null"], description: The identifier of the project., example: example-shop}
+        exists: {type: [boolean, "null"], description: "`false` for a project that only a source or an item names.", example: true}
+        kind: {type: [string, "null"], example: null}
+    GroupWithNumbers:
+      type: object
+      required: [group, numbers]
+      properties:
+        group: {$ref: "#/components/schemas/Group"}
+        numbers: {$ref: "#/components/schemas/Numbers"}
+    GroupPage:
+      type: object
+      required: [total, items, next, upTo, isNewest]
+      properties:
+        total: {$ref: "#/components/schemas/Numbers"}
+        items: {type: array, items: {$ref: "#/components/schemas/GroupWithNumbers"}}
+        next: {type: [string, "null"], example: null}
+        upTo: {$ref: "#/components/schemas/UpTo"}
+        isNewest: {$ref: "#/components/schemas/IsNewest"}
+    Connection:
+      type: object
+      required: [first, second, itemsUsed, clashes]
+      properties:
+        first: {$ref: "#/components/schemas/Group"}
+        second: {$ref: "#/components/schemas/Group"}
+        itemsUsed: {type: integer, description: The items that current rules of both groups come from., example: 1}
+        clashes: {type: integer, description: The clashes between a rule of the one and a rule of the other., example: 0}
+    ConnectionPage:
+      type: object
+      required: [items, next, upTo, isNewest]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Connection"}}
+        next: {type: [string, "null"], example: null}
+        upTo: {$ref: "#/components/schemas/UpTo"}
+        isNewest: {$ref: "#/components/schemas/IsNewest"}
+    ShortVersion:
+      description: A version in short. For everything that the owner has to see before a yes, read `GET /owner/versions/{version}`.
+      type: object
+      required: [id, number, state, priority, allProjects, project, kinds, hiddenCharacters, textBeginning, textIsCut,
+        sourceBeginning, sourceIsCut]
+      properties:
+        id: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000002}
+        number: {type: integer, example: 2}
+        state:
+          type: string
+          enum: [waiting, in-force, replaced, withdrawn, rejected, outdated]
+          example: in-force
+        priority: {type: string, enum: [P0, P2], example: P2}
+        allProjects: {type: boolean, example: false}
+        project:
+          type: [object, "null"]
+          description: "`null` for all projects."
+          required: [id, name, public]
+          properties:
+            id: {type: string, example: example-shop}
+            name: {type: string, example: Example shop}
+            public: {type: boolean, description: Public now., example: false}
+        kinds: {type: array, items: {type: string}, example: [code]}
+        hiddenCharacters:
+          type: array
+          items: {type: string, enum: [text, reason, source, part, paths]}
+          description: As in `Version`, so about the whole texts and not only about their beginnings.
+          example: []
+        textBeginning: {type: string, description: "The first 200 characters (code points) of the text, or all of it.", example: Write the tests first.}
+        textIsCut: {type: boolean, description: Whether the text is longer., example: false}
+        sourceBeginning: {type: [string, "null"], description: "The same of `source`; `null` without one.", example: ADR-0007}
+        sourceIsCut: {type: boolean, description: "Whether `source` is longer; `false` without one.", example: false}
+    ShortRule:
+      type: object
+      required: [rule, isCurrent, itemsUsed, clashes, versions]
+      properties:
+        rule: {type: string, format: uuid, example: a1b2c3d4-0000-4000-8000-000000000001}
+        isCurrent: {type: boolean, description: "`false` if no version is in force or waits.", example: true}
+        itemsUsed: {type: integer, description: How many items the rule comes from., example: 1}
+        clashes: {type: integer, description: How many rules it clashes with., example: 1}
+        versions:
+          type: array
+          description: The versions in force and waiting, or else the newest one, sorted by number.
+          items: {$ref: "#/components/schemas/ShortVersion"}
+    OneShortRule:
+      type: object
+      required: [rule, upTo, isNewest]
+      properties:
+        rule: {$ref: "#/components/schemas/ShortRule"}
+        upTo: {$ref: "#/components/schemas/UpTo"}
+        isNewest: {$ref: "#/components/schemas/IsNewest"}
+    ShortRulePage:
+      type: object
+      required: [items, next, upTo, isNewest]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/ShortRule"}}
+        next: {type: [string, "null"], example: null}
+        upTo: {$ref: "#/components/schemas/UpTo"}
+        isNewest: {$ref: "#/components/schemas/IsNewest"}
+    Clash:
+      type: object
+      required: [rule, saidBy]
+      properties:
+        rule: {$ref: "#/components/schemas/ShortRule"}
+        saidBy: {type: string, enum: [this, other, both], description: "Who says it: the rule in the address, the one shown here, or both.", example: this}
+    ClashPage:
+      type: object
+      required: [items, next, upTo, isNewest]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Clash"}}
+        next: {type: [string, "null"], example: null}
+        upTo: {$ref: "#/components/schemas/UpTo"}
+        isNewest: {$ref: "#/components/schemas/IsNewest"}
+    Hanging:
+      description: A rule as in `ShortRule`, and how it hangs on the item.
+      type: object
+      required: [rule, isCurrent, itemsUsed, clashes, versions, steps, from, by]
+      properties:
+        rule: {$ref: "#/components/schemas/ShortRule/properties/rule"}
+        isCurrent: {$ref: "#/components/schemas/ShortRule/properties/isCurrent"}
+        itemsUsed: {$ref: "#/components/schemas/ShortRule/properties/itemsUsed"}
+        clashes: {$ref: "#/components/schemas/ShortRule/properties/clashes"}
+        versions: {$ref: "#/components/schemas/ShortRule/properties/versions"}
+        steps: {type: integer, description: The fewest connections from the item to the rule., example: 2}
+        from: {type: [string, "null"], format: uuid, description: "The rule that it hangs on. `null` if it comes from the item.", example: a1b2c3d4-0000-4000-8000-000000000001}
+        by: {type: string, enum: [comes-from, replaces-part, clash], description: "How it is joined to `from`, or `comes-from` to the item.", example: replaces-part}
+    HangingPage:
+      type: object
+      required: [items, next, upTo, isNewest]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Hanging"}}
+        next: {type: [string, "null"], example: null}
+        upTo: {$ref: "#/components/schemas/UpTo"}
+        isNewest: {$ref: "#/components/schemas/IsNewest"}
+    ShortItem:
+      type: object
+      required: [kind, item, rules, record]
+      properties:
+        kind: {type: string, description: "Today always `record`. New values can come.", example: record}
+        item: {type: string, format: uuid, description: "It stays when the text, or the name of the source, changes.", example: a1b2c3d4-0000-3000-8000-00000000000a}
+        rules: {type: integer, description: How many current rules come from it., example: 1}
+        record:
+          type: [object, "null"]
+          description: What only a record has. `null` for every other `kind`.
+          required: [number, source, inSettings, title, file, link, decisions, revision, text]
+          properties:
+            number: {type: integer, example: 7}
+            source:
+              type: string
+              description: |
+                The name of the source that the text came from: the first one in the settings that reads the place of the
+                record and has it, or else the one that read it last. So it can be an earlier name.
+              example: example-records
+            inSettings: {type: boolean, description: Whether a source in the settings reads the place of the record., example: true}
+            title: {type: string, example: "ADR-0007: Use one database"}
+            file: {type: string, example: docs/adr/0007-one-database.md}
+            link: {type: [string, "null"], description: "Where this text is. It is not always a URL. `null` if no source in the settings reads the place.", example: "https://git.example/records/0007-one-database.md"}
+            decisions: {$ref: "#/components/schemas/Report/properties/decisions"}
+            revision: {type: string, example: 4f2a9c1}
+            text: {type: [string, "null"], description: "The whole file. `null` in every list.", example: null}
+    OneShortItem:
+      type: object
+      required: [item, upTo, isNewest]
+      properties:
+        item: {$ref: "#/components/schemas/ShortItem"}
+        upTo: {$ref: "#/components/schemas/UpTo"}
+        isNewest: {$ref: "#/components/schemas/IsNewest"}
+    ShortItemPage:
+      type: object
+      required: [items, next, upTo, isNewest]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/ShortItem"}}
+        next: {type: [string, "null"], example: null}
+        upTo: {$ref: "#/components/schemas/UpTo"}
+        isNewest: {$ref: "#/components/schemas/IsNewest"}
     ExceptionAnsweredProblem:
       description: With `exception-answered`.
       type: object
@@ -2465,6 +3139,18 @@ components:
         application/problem+json:
           schema: {$ref: "#/components/schemas/Problem"}
           example: {type: "about:blank", title: Not Found, status: 404, code: unknown-version}
+    UnknownRule:
+      description: There is no such rule.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Not Found, status: 404, code: unknown-rule}
+    UnknownItem:
+      description: There is no such item.
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+          example: {type: "about:blank", title: Not Found, status: 404, code: unknown-item}
     UnknownException:
       description: There is no such request for an exception.
       content:

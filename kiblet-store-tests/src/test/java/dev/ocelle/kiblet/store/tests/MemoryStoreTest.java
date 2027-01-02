@@ -118,7 +118,7 @@ class MemoryStoreTest extends StoreContract {
     }
 
     private static Noticed entry(String file, int number) {
-        return new Noticed(new EntryId(UUID.randomUUID()), number, file, "r", "t", "s",
-                Optional.of(ReportKind.NEW), Optional.empty());
+        return new Noticed(new EntryId(UUID.randomUUID()), number, file, "r", "t",
+                "standings 1\nwhole COUNTS\n", Optional.of(ReportKind.NEW), Optional.empty());
     }
 }

@@ -102,8 +102,9 @@ class SourceRecordsTest {
 
     /** No report or no question: null. */
     static Noticed entry(int id, int number, ReportKind report, Integer question) {
-        return new Noticed(id(id), number, "docs/" + number + ".md", "rev " + id, "text " + id, "standings " + id,
-                Optional.ofNullable(report), Optional.ofNullable(question).map(q -> new QuestionId(new UUID(4, q))));
+        return new Noticed(id(id), number, "docs/" + number + ".md", "rev " + id, "text " + id,
+                "standings 1\nwhole COUNTS\ndiffers decision " + id + "\n", Optional.ofNullable(report),
+                Optional.ofNullable(question).map(q -> new QuestionId(new UUID(4, q))));
     }
 
     /** The first so many of {@link #CHANGES}. */
@@ -137,14 +138,14 @@ class SourceRecordsTest {
         }
 
         assertRows("""
-                1 1 1 1 text 1 standings 1 NEW - - -
-                2 1 1 2 text 2 standings 2 CHANGED 1 - -
-                3 1 2 2 text 3 standings 3 NEW - - -
-                4 1 1 3 text 4 standings 4 - 1 1 Alice
-                5 1 1 5 text 5 standings 5 NO_LONGER_COUNTS 2 - -
-                6 1 1 6 text 6 standings 6 - 2 0 Alice
-                """, "substr(id, -1), source, number, at, text, standings, report, substr(question, -1), is_yes,"
-                + " answered_by FROM record_entry ORDER BY seq");
+                1 1 1 1 text 1 differs decision 1 NEW - - -
+                2 1 1 2 text 2 differs decision 2 CHANGED 1 - -
+                3 1 2 2 text 3 differs decision 3 NEW - - -
+                4 1 1 3 text 4 differs decision 4 - 1 1 Alice
+                5 1 1 5 text 5 differs decision 5 NO_LONGER_COUNTS 2 - -
+                6 1 1 6 text 6 differs decision 6 - 2 0 Alice
+                """, "substr(id, -1), source, number, at, text, trim(substr(standings, 26), char(10)), report,"
+                + " substr(question, -1), is_yes, answered_by FROM record_entry ORDER BY seq");
         assertRows("""
                 1 2 rev 1 1 TOO_SLOW 2 messages
                 1 5 rev 5 5 - -\s

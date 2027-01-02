@@ -27,6 +27,9 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.map.Item;
+import dev.ocelle.kiblet.core.map.ItemId;
+import dev.ocelle.kiblet.core.map.ItemKind;
 import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.Failure;
 import dev.ocelle.kiblet.core.source.QuestionId;
@@ -100,6 +103,24 @@ class PortTest {
                 Optional.empty(), Optional.empty()).searchWords());
     }
 
+    /** issue 32: each item once, in the order given; an act and a version from before there were items have none. */
+    @Test
+    void whatItWasMadeFromIsCopiedAndHasNoDoubles() {
+        var one = new Item(ItemKind.RECORD, new ItemId(new UUID(7, 2)));
+        var two = new Item(ItemKind.RECORD, new ItemId(new UUID(7, 1)));
+        var items = new ArrayList<>(List.of(one, two, one));
+        var proposed = new Act.Proposed(RULE, ONE, 1, CONTENT, Optional.empty(), List.of(), items);
+        var version = new Version(ONE, 1, CONTENT, PERSON, Instant.EPOCH, Optional.empty(), WAITING, Optional.empty(),
+                Optional.empty(), List.of(), items);
+        items.clear();
+
+        assertEquals(List.of(one, two), proposed.madeFrom());
+        assertEquals(List.of(one, two), version.madeFrom());
+        assertEquals(List.of(), proposed(ONE, Optional.empty()).madeFrom());
+        assertEquals(List.of(), new Version(ONE, 1, CONTENT, PERSON, Instant.EPOCH, Optional.empty(), WAITING,
+                Optional.empty(), Optional.empty()).madeFrom());
+    }
+
     @Test
     void nothingMayBeMissing() {
         var at = Instant.EPOCH;
@@ -116,6 +137,9 @@ class PortTest {
                 () -> new Act.Proposed(RULE, ONE, 1, CONTENT, null),
                 () -> new Act.Proposed(RULE, ONE, 1, CONTENT, Optional.empty(), null),
                 () -> new Version(ONE, 1, CONTENT, PERSON, at, none, WAITING, Optional.empty(), Optional.empty(), null),
+                () -> new Act.Proposed(RULE, ONE, 1, CONTENT, Optional.empty(), List.of(), null),
+                () -> new Version(ONE, 1, CONTENT, PERSON, at, none, WAITING, Optional.empty(), Optional.empty(),
+                        List.of(), null),
                 () -> new Act.Approved(null, Set.of(), Set.of()), () -> new Act.Approved(ONE, null, Set.of()),
                 () -> new Act.Approved(ONE, Set.of(), null), () -> new Act.Rejected(null),
                 () -> new Act.Withdrawn(null, Optional.empty()), () -> new Act.Withdrawn(ONE, null),
@@ -184,6 +208,7 @@ class PortTest {
                 () -> new VisibleReport(null, entry, entry, false),
                 () -> new VisibleReport(SOURCE, null, entry, false),
                 () -> new VisibleReport(SOURCE, entry, null, false),
+                () -> new LastReport(null, 1, entry.id(), true), () -> new LastReport(SOURCE, 1, null, true),
                 () -> new Mark(null, PERSON, at), () -> new Mark(none, null, at), () -> new Mark(none, PERSON, null));
 
         for (var i = 0; i < constructors.size(); i++) {

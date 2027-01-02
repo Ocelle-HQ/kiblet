@@ -51,9 +51,20 @@ class BrokenStoresTest {
         }
     }
 
+    /** Gradle leaves this class out; see build.gradle. */
+    static class AgainstABrokenMapStore extends MapContract {
+
+        @Override
+        protected Supplier<Store> newPlace() {
+            return mistake.get();
+        }
+    }
+
     @Test
     void noticesAStoreThatForgetsTheHistory() {
         assertFailures(BrokenStores::forgetsTheHistory, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "has the wrong number"),
                 Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
                         "waiting() of apple"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
@@ -125,8 +136,19 @@ class BrokenStoresTest {
     }
 
     @Test
+    void noticesAStoreThatForgetsWhatAVersionWasMadeFrom() {
+        assertFailures(BrokenStores::forgetsWhatAVersionWasMadeFrom, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "history() differs at entry 2"),
+                Map.entry("aVersionMadeFromSeveralRecordsNamesEach",
+                        "what the version was made from")));
+    }
+
+    @Test
     void noticesAStoreThatMixesProjects() {
         assertFailures(BrokenStores::mixesProjects, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "rule() of banana"),
                 Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
                         "rule() of banana"),
                 Map.entry("anOwnProposalForAnotherProjectIsNotFoundByIt",
@@ -225,6 +247,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatGivesAVersionOfAnotherProject() {
         assertFailures(BrokenStores::givesAVersionOfAnotherProject, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "version() of"),
                 Map.entry("theReasonAndTheSearchWordsOfAnOlderVersionFindTheRule",
                         "version() of banana"),
                 Map.entry("anOwnProposalForAnotherProjectIsNotFoundByIt",
@@ -270,6 +294,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatGivesTheOldestSettledFirst() {
         assertFailures(BrokenStores::givesTheOldestSettledFirst, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "settled("),
                 Map.entry("theSettledProposalsAreTheNewestOfEachRuleInTheOrderOfStoring",
                         "the last one stored is first"),
                 Map.entry("ofClosedProposalsWithOneDigestARejectedOneComesFirst",
@@ -320,6 +346,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatGivesTheOwnerEveryVersionOfAnApprovedRule() {
         assertFailures(BrokenStores::givesTheOwnerEveryVersionOfAnApprovedRule, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "approved() of the owner"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
                         "approved() of the owner"),
                 Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
@@ -335,6 +363,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatGivesTheOwnerNothingOfAClosedRule() {
         assertFailures(BrokenStores::givesTheOwnerNothingOfAClosedRule, Map.ofEntries(
+                Map.entry("whatAVersionWasMadeFromComesBackWithItInEveryState",
+                        "now() of the owner"),
                 Map.entry("everyKindOfActComesBackWithEveryFieldAfterOpeningAgain",
                         "now() of the owner"),
                 Map.entry("aProjectSeesOnlyVersionsForItAndTheFactsAreAboutTheWholeRule",
@@ -569,6 +599,8 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatForgetsAMark() {
         assertSourceFailures(BrokenStores::forgetsAMark, Map.ofEntries(
+                Map.entry("aProjectGetsOnlyReportsThatMayBeNamed",
+                        "reports() of project apple differs"),
                 Map.entry("everyAskerHasAMarkOfItsOwn",
                         "reports() of project apple differs"),
                 Map.entry("aRuleEntryAndAMarkAreStoredTogetherOrNotAtAll",
@@ -593,6 +625,10 @@ class BrokenStoresTest {
     @Test
     void noticesAStoreThatShowsAnotherProjectsReport() {
         assertSourceFailures(BrokenStores::showsAnotherProjectsReport, Map.ofEntries(
+                Map.entry("aProjectGetsOnlyReportsThatMayBeNamed",
+                        "reports() of project banana differs"),
+                Map.entry("whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList",
+                        "reports() of project apple differs"),
                 Map.entry("aProjectSeesTheReportsOfItsSourcesAndOfThoseForAll",
                         "reports() of project banana differs"),
                 Map.entry("dealtWithIsTrueForAMarkOfTheAskerOrOfTheOwner",
@@ -604,8 +640,74 @@ class BrokenStoresTest {
     }
 
     @Test
+    void noticesAStoreThatFindsAReportOfASourceThatWasNotNamed() {
+        assertSourceFailures(BrokenStores::findsAReportOfASourceThatWasNotNamed, Map.ofEntries(
+                Map.entry("aReportIsGivenIfItIsTheLastOneOfARecordOfTheNamedSources",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000006"),
+                Map.entry("aReportOfAPlaceWithTwoNamesIsGivenUnderItsOwnName",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001")));
+    }
+
+    @Test
+    void noticesAStoreThatFindsAnOlderReport() {
+        assertSourceFailures(BrokenStores::findsAnOlderReport, Map.ofEntries(
+                Map.entry("whatComesInPlaceOfAReportIsTheSameWhateverWasAsked",
+                        "what comes in place depends on what was asked"),
+                Map.entry("aReportIsGivenIfItIsTheLastOneOfARecordOfTheNamedSources",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001")));
+    }
+
+    /** Nothing else would notice it: its answers are right, and only their time tells. */
+    @Test
+    void noticesAStoreThatGivesNoOtherReportInPlaceOfOneThatIsNotThere() {
+        assertSourceFailures(BrokenStores::givesNoOtherReportInPlaceOfOneThatIsNotThere, Map.ofEntries(
+                Map.entry("aReportIsGivenIfItIsTheLastOneOfARecordOfTheNamedSources",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001"),
+                Map.entry("whatComesInPlaceOfAReportIsTheSameWhateverWasAsked",
+                        "nothing comes in place"),
+                Map.entry("aReportOfAPlaceWithTwoNamesIsGivenUnderItsOwnName",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesTheNextReportInPlaceOfOneThatIsNotThere() {
+        assertSourceFailures(BrokenStores::givesTheNextReportInPlaceOfOneThatIsNotThere, Map.ofEntries(
+                Map.entry("whatComesInPlaceOfAReportIsTheSameWhateverWasAsked",
+                        "what comes in place depends on what was asked")));
+    }
+
+    @Test
+    void noticesAStoreThatSaysOfEveryReportThatItMayBeNamed() {
+        assertSourceFailures(BrokenStores::saysOfEveryReportThatItMayBeNamed, Map.ofEntries(
+                Map.entry("whetherAReportMayBeNamedFollowsEveryEntryOfItsRecord",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001"),
+                Map.entry("whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList",
+                        "report() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatKeepsWhatWasSaidOfTheEntryWithTheReport() {
+        assertSourceFailures(BrokenStores::keepsWhatWasSaidOfTheEntryWithTheReport, Map.ofEntries(
+                Map.entry("whetherAReportMayBeNamedFollowsEveryEntryOfItsRecord",
+                        "report() of project apple differs for entry 00000000-0000-0003-0000-000000000001"),
+                Map.entry("whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList",
+                        "report() of project apple differs")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesReportsThatMayNotBeNamed() {
+        assertSourceFailures(BrokenStores::givesReportsThatMayNotBeNamed, Map.ofEntries(
+                Map.entry("aProjectGetsOnlyReportsThatMayBeNamed",
+                        "reports() of project apple differs"),
+                Map.entry("whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList",
+                        "reports() of project apple differs")));
+    }
+
+    @Test
     void noticesAStoreThatPassesOverTheProjectOfASource() {
         assertSourceFailures(BrokenStores::passesOverTheProjectOfASource, Map.ofEntries(
+                Map.entry("whetherAReportMayBeNamedIsWhatTheCoreSaysForTheList",
+                        "reports() of project apple differs"),
                 Map.entry("sourcesThatDifferInOnePartOfTheKeyShareNothing",
                         "reports() of project apple differs")));
     }
@@ -1175,6 +1277,130 @@ class BrokenStoresTest {
         assertExceptionFailures(BrokenStores::asksAnewForTheExceptionsOfTheOwner, Map.ofEntries(
                 Map.entry("everythingOneQuestionOfTheOwnerReadsIsFromOneMoment",
                         "one question of the owner read exceptions() from two moments")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsRejectedLinks() {
+        assertMapFailures(BrokenStores::countsRejectedLinks, Map.ofEntries(
+                Map.entry("aVersionThatWasRejectedLeadsToNoItemAlsoIfItsRuleIsInForce",
+                        "expected: <[1]> but was: <[2, 1]>"),
+                Map.entry("anOutdatedVersionGoesAsTheNextOneThatIsNot",
+                        "after a no")));
+    }
+
+    @Test
+    void noticesAStoreThatForgetsTheLinksOfReplacedVersions() {
+        assertMapFailures(BrokenStores::forgetsTheLinksOfReplacedVersions, Map.ofEntries(
+                Map.entry("whatAReplacedVersionCameFromStaysWithTheRule",
+                        "expected: <[2, 1]> but was: <[2]>")));
+    }
+
+    @Test
+    void noticesAStoreThatKeepsTheLinkOfAnOutdatedVersion() {
+        assertMapFailures(BrokenStores::keepsTheLinkOfAnOutdatedVersion, Map.ofEntries(
+                Map.entry("anOutdatedVersionGoesAsTheNextOneThatIsNot",
+                        "after a no")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsAClashTwice() {
+        assertMapFailures(BrokenStores::countsAClashTwice, Map.ofEntries(
+                Map.entry("twoRulesThatContradictEachOtherAreOneClash",
+                        "but was: <total: 2 1 2 0")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsAClashWithARuleThatEnded() {
+        assertMapFailures(BrokenStores::countsAClashWithARuleThatEnded, Map.ofEntries(
+                Map.entry("aRuleThatEndedClashesWithNothing",
+                        "but was: <[1: 0 0 THIS]>")));
+    }
+
+    @Test
+    void noticesAStoreThatLosesARecordUnderItsNewName() {
+        assertMapFailures(BrokenStores::losesARecordUnderItsNewName, Map.ofEntries(
+                Map.entry("aRecordIsTheSameUnderTheNewNameOfItsSource",
+                        "but was: <[total: 0 1 0 1, held 0 0")));
+    }
+
+    @Test
+    void noticesAStoreThatDropsAConnectionAtTheCut() {
+        assertMapFailures(BrokenStores::dropsAConnectionAtTheCut, Map.ofEntries(
+                Map.entry("connectionsComeInPartsAndNoneIsLostAtTheCut",
+                        "in parts of 1")));
+    }
+
+    @Test
+    void noticesAStoreThatBeginsALaterPartOneTooLate() {
+        assertMapFailures(BrokenStores::beginsALaterPartOneTooLate, Map.ofEntries(
+                Map.entry("aPartGoesOnWhereTheLastOneEndedWhateverHappenedBetween",
+                        "but was: <[1: 0 0]>"),
+                Map.entry("theRulesOfAChoiceComeNewestFirstAndInParts",
+                        "in parts of 1")));
+    }
+
+    @Test
+    void noticesAStoreThatGivesMoreRulesThanWereAsked() {
+        assertMapFailures(BrokenStores::givesMoreRulesThanWereAsked, Map.ofEntries(
+                Map.entry("theRulesOfAChoiceComeNewestFirstAndInParts",
+                        "a part of 4 entries where at most 1 were asked")));
+    }
+
+    @Test
+    void noticesAStoreThatCountsAStepTooMany() {
+        assertMapFailures(BrokenStores::countsAStepTooMany, Map.ofEntries(
+                Map.entry("whatHangsOnARecordInACircleComesInPartsThatSayTheSame",
+                        "but was: <[4: 3 CLASH 1, 3: 4 CLASH 4"),
+                Map.entry("withoutClashesARuleComesWithTheLongerWay",
+                        "but was: <[3: 3 CLASH 1"),
+                Map.entry("theNewestOfThoseOneStepNearerIsNamedAndAPartGoesBeforeAClash",
+                        "but was: <[5: 4 REPLACES_PART 3"),
+                Map.entry("onlyWhatACurrentVersionReplacesInPartConnects",
+                        "but was: <[2: 3 REPLACES_PART 1"),
+                Map.entry("rulesHangOnARecordByTheirOriginByAPartAndByAClash",
+                        "but was: <[3: 4 CLASH 2"),
+                Map.entry("theVersionOfWhichAPartIsReplacedCanBeAnOldOneOfItsRule",
+                        "but was: <[2: 3 REPLACES_PART 1")));
+    }
+
+    @Test
+    void noticesAStoreThatFollowsAClashThatIsNotWanted() {
+        assertMapFailures(BrokenStores::followsAClashThatIsNotWanted, Map.ofEntries(
+                Map.entry("withoutClashesARuleComesWithTheLongerWay",
+                        "but was: <[3: 2 CLASH 1"),
+                Map.entry("theNewestOfThoseOneStepNearerIsNamedAndAPartGoesBeforeAClash",
+                        "but was: <4: 3 CLASH 3>"),
+                Map.entry("rulesHangOnARecordByTheirOriginByAPartAndByAClash",
+                        "but was: <[3: 3 CLASH 2")));
+    }
+
+    @Test
+    void noticesAStoreThatConnectsByAReplacementAsAWhole() {
+        assertMapFailures(BrokenStores::connectsByAReplacementAsAWhole, Map.ofEntries(
+                Map.entry("aReplacementAsAWholeConnectsNothing",
+                        "while it waits")));
+    }
+
+    @Test
+    void noticesAStoreThatTurnsAPartialReplacementRound() {
+        assertMapFailures(BrokenStores::turnsAPartialReplacementRound, Map.ofEntries(
+                Map.entry("aRuleDoesNotHangOnTheOneThatReplacesAPartOfIt",
+                        "but was: <[1: 1 COMES_FROM, 2: 2 REPLACES_PART 1]>"),
+                Map.entry("withoutClashesARuleComesWithTheLongerWay",
+                        "2: 3 REPLACES_PART 3"),
+                Map.entry("theNewestOfThoseOneStepNearerIsNamedAndAPartGoesBeforeAClash",
+                        "but was: <[1: 1 COMES_FROM]>"),
+                Map.entry("onlyWhatACurrentVersionReplacesInPartConnects",
+                        "but was: <[1: 1 COMES_FROM]>"),
+                Map.entry("rulesHangOnARecordByTheirOriginByAPartAndByAClash",
+                        "but was: <[1: 1 COMES_FROM]>"),
+                Map.entry("theVersionOfWhichAPartIsReplacedCanBeAnOldOneOfItsRule",
+                        "but was: <[1: 1 COMES_FROM]>")));
+    }
+
+    /** For a store that is wrong only in the overview of the owner. */
+    private static void assertMapFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
+        assertFailures(AgainstABrokenMapStore.class, store, expected);
     }
 
     private static void assertExceptionFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {

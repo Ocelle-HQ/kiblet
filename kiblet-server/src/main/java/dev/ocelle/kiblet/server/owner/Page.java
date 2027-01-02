@@ -99,11 +99,33 @@ record Page<T>(List<T> items, String next) {
      */
     static <T> Page<T> cut(String list, BiFunction<Optional<Place>, Integer, List<T>> source,
             Function<T, Place> place, ToLongFunction<T> characters, String after, String limit) {
+        var asked = asked(list, after, limit);
+        return asked.page(source.apply(asked.last(), asked.wanted()), place, characters);
+    }
+
+    /**
+     * What was asked of a list of which only the first entries are read.
+     *
+     * @param last the entry with this place was the last of the page before, if there was one
+     */
+    record Asked(String digest, Optional<Place> last, int most) {
+
+        /** One more than fits, to know whether a page follows. */
+        int wanted() {
+            return most + 1;
+        }
+
+        /** @param found the entries behind the last one in their order, at most as many as wanted */
+        <T> Page<T> page(List<T> found, Function<T, Place> place, ToLongFunction<T> characters) {
+            return first(found, most, digest, place, characters);
+        }
+    }
+
+    /** @param list as in {@link #of} */
+    static Asked asked(String list, String after, String limit) {
         var most = limit(limit);
         var digest = digest(list);
-        var last = Optional.ofNullable(after).map(mark -> Place.of(mark, digest));
-        // One more than fits, to know whether a page follows.
-        return first(source.apply(last, most + 1), most, digest, place, characters);
+        return new Asked(digest, Optional.ofNullable(after).map(mark -> Place.of(mark, digest)), most);
     }
 
     /** The first page of what is left of a list, in its order. */

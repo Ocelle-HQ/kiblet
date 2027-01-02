@@ -31,6 +31,7 @@ import dev.ocelle.kiblet.core.store.Mark;
 import dev.ocelle.kiblet.core.store.Noticed;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.ReportKind;
+import dev.ocelle.kiblet.core.store.VisibleReport;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -108,6 +109,19 @@ class RecordsTest {
 
         assertEquals(1, records.reports(source.banana.project(), ofBanana, Map.of()).size());
         assertEquals(List.of(), records.reports(source.apple.project(), ofBanana, Map.of()));
+    }
+
+    /** As the one before: a store leaves out what is held back. Should one not do so, the core does. */
+    @Test
+    void aReportThatIsHeldBackAndThatAStoreGivesIsNotListed() {
+        source.put(1, "Accepted.", "We do.").read();
+        var given = source.store.ask(APPLE, ProjectView::reports).getFirst();
+        source.put(1, "Perhaps.", "We do.").read();
+        var held = new VisibleReport(TEAM, given.reported(), stored(1).newest(), false);
+        var records = new Records(List.of(source(TEAM)));
+
+        assertEquals(1, records.reports(source.apple.project(), List.of(given), Map.of()).size());
+        assertEquals(List.of(), records.reports(source.apple.project(), List.of(held), Map.of()));
     }
 
     @Test

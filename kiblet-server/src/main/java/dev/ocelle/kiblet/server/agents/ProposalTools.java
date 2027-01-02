@@ -19,6 +19,7 @@ import dev.ocelle.kiblet.core.Refused;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.VersionId;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.server.agents.Tools.Argument;
 import dev.ocelle.kiblet.server.agents.Tools.NotDone;
 import dev.ocelle.kiblet.server.agents.Tools.Tool;
@@ -39,6 +40,9 @@ final class ProposalTools {
             + "alike comes only with the first answer, when a proposal is stored.";
     private static final String ONLY_A_PERSON = " If Kiblet refuses that, only a person can change it.";
     private static final int CHARS_SHOWN = 100;
+    private static final String REPORT = "report";
+    /** No entry has it, so it is refused as a made-up one is, and takes as long. */
+    private static final UUID NO_IDENTIFIER = new UUID(0, 0);
     /** Words find an opposite too, so no text here may say that two rules are equal. */
     private static final String ALIKE = "\n\nThese rules and proposals may look alike. They were found by words alone, "
             + "so one can also say the opposite. This list changes nothing about your proposal. Only the first "
@@ -49,6 +53,7 @@ final class ProposalTools {
             Argument.text("text", "The rule.").required(),
             Argument.text("reason", "Why it is needed.").required(),
             Argument.text("source", "Where it comes from, for a report its link."),
+            Argument.text(REPORT, "The identifier of the report that this rule comes from, if any."),
             Argument.oneOf("priority", Stream.of(Priority.values()).map(Priority::name).toList(), "P0 without one."),
             Argument.list("kinds", "Kinds of work it is for, from those of get_rules."),
             Argument.list("paths", "Files it is for, as patterns such as src/**."),
@@ -79,11 +84,13 @@ final class ProposalTools {
         try {
             var content = content(desk, sent);
             var searchWords = Tools.list(sent, "search_words");
+            var report = Optional.ofNullable((String) sent.get(REPORT))
+                    .map(id -> new EntryId(Tools.identifier(id).orElse(NO_IDENTIFIER)));
             if (sent.get("new_version_of") instanceof String id) {
                 var rule = new RuleId(identifier(id));
-                return answer(desk.proposeVersion(rule, content, searchWords, limit), true);
+                return answer(desk.proposeVersion(rule, content, searchWords, limit, report), true);
             }
-            return answer(desk.proposeRule(content, searchWords, limit), false);
+            return answer(desk.proposeRule(content, searchWords, limit, report), false);
         } catch (Refused refused) {
             // Before the words of the core, which can end with quoted lines.
             throw new NotDone("Nothing was stored. " + Words.of(refused.reason()));

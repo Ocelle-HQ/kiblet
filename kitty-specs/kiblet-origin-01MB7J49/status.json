@@ -1,0 +1,158 @@
+{
+  "event_count": 44,
+  "last_event_id": "01MB9BC9HWVBQ2ZKWC7PZH8X8V",
+  "materialized_at": "2027-01-01T19:24:42.428690+00:00",
+  "mission_number": "",
+  "mission_slug": "kiblet-origin-01MB7J49",
+  "mission_type": "",
+  "summary": {
+    "approved": 4,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 0,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "claude",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "lane": "approved",
+      "last_event_id": "01MB8J3XG1ZZDYE5AN506GBMEM",
+      "last_transition_at": "2027-01-01T12:03:13.537796+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review, verify green in 3:09",
+        "Repaired after the first review, verify green in 3:09",
+        "Third round: the yes or no is stored, verify green in 3:34",
+        "Approved by two independent reviewers after four rounds; verdicts on commits 3daf810 and 67c4e7a"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-origin-01MB7J49/tasks/WP01-link/review-cycle-3.md",
+        "reference": "review-cycle://kiblet-origin-01MB7J49/WP01-link/review-cycle-3.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1313,
+      "shell_pid_created_at": "1798797451.07",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done",
+        "T007": "done",
+        "T008": "done"
+      }
+    },
+    "WP02": {
+      "actor": "claude",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "lane": "approved",
+      "last_event_id": "01MB8W3GW34MPMBSY6G43Z16E4",
+      "last_transition_at": "2027-01-01T14:57:46.371292+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ten questions, every store the same, verify green",
+        "Shared tests hold every promise, verify green in 4:05",
+        "Approved by an independent reviewer in the second round, on commit 2fa04a0"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-origin-01MB7J49/tasks/WP02-questions/review-cycle-2.md",
+        "reference": "review-cycle://kiblet-origin-01MB7J49/WP02-questions/review-cycle-2.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 23940,
+      "shell_pid_created_at": "1798814261.17",
+      "subtasks": {
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done"
+      }
+    },
+    "WP03": {
+      "actor": "claude",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "lane": "approved",
+      "last_event_id": "01MB93HBMR3ZCMZBS0NBJRB695",
+      "last_transition_at": "2027-01-01T17:07:39.801000+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Nine addresses, verify green",
+        "Repaired after the first review, verify green",
+        "Approved by an independent reviewer in the second round, on commit 10b9446"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-origin-01MB7J49/tasks/WP03-addresses/review-cycle-2.md",
+        "reference": "review-cycle://kiblet-origin-01MB7J49/WP03-addresses/review-cycle-2.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 16699,
+      "shell_pid_created_at": "1798822178.22",
+      "subtasks": {
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done"
+      }
+    },
+    "WP04": {
+      "actor": "claude",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "lane": "approved",
+      "last_event_id": "01MB9BC9HWVBQ2ZKWC7PZH8X8V",
+      "last_transition_at": "2027-01-01T19:24:42.428690+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Nothing past its limit, verify green in 5:24",
+        "Approved by an independent reviewer; small points corrected"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/kiblet-origin-01MB7J49/tasks/WP04-numbers/review-cycle-1.md",
+        "reference": "review-cycle://kiblet-origin-01MB7J49/WP04-numbers/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 18797,
+      "shell_pid_created_at": "1798831312.58",
+      "subtasks": {
+        "T020": "done",
+        "T021": "done",
+        "T022": "done"
+      }
+    }
+  }
+}
