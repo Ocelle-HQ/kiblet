@@ -7,6 +7,7 @@ import static dev.ocelle.kiblet.server.agents.Twins.ENDED;
 import static dev.ocelle.kiblet.server.agents.Twins.FOR_ALL;
 import static dev.ocelle.kiblet.server.agents.Twins.FOR_OTHER;
 import static dev.ocelle.kiblet.server.agents.Twins.FOR_SHOP;
+import static dev.ocelle.kiblet.server.agents.Twins.OUT_OF_SETTINGS;
 import static dev.ocelle.kiblet.server.agents.Twins.OF_OTHER;
 import static dev.ocelle.kiblet.server.agents.Twins.OPEN;
 import static dev.ocelle.kiblet.server.agents.Twins.OTHER;
@@ -39,6 +40,7 @@ import dev.ocelle.kiblet.core.source.EntryId;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.server.agents.Twins.Leak;
 import dev.ocelle.kiblet.server.agents.Twins.Server;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -58,6 +60,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * No answer to an agent depends on something that its project may not see (FR-014 and SC-002 of the mission
@@ -276,6 +279,9 @@ class TwinsTest {
                     report(s, OPEN, "Accepted.");
                     report(s, OPEN, "Accepted. We rejected XML.");
                 }),
+                pair("a report of a source that is gone", isPublic, s -> report(s, OUT_OF_SETTINGS, "Accepted.")),
+                pair("a record that waits and was never reported", isPublic, s ->
+                        report(s, OPEN, "Accepted. We rejected XML.")),
                 new Pair("the sentence of a question that waits", isPublic,
                         s -> report(s, OPEN, "Accepted. We rejected XML."),
                         s -> report(s, OPEN, "Accepted. We rejected JSON."), WAITS));
@@ -567,6 +573,147 @@ class TwinsTest {
         var ownAgain = pair.ownAgain();
 
         assertThrows(Twins.Difference.class, () -> twins.assertTheSame(ownAgain));
+    }
+
+    // The report that a proposal comes from
+
+    /** issue 32, criterion 2: the cases of User Story 2 that can be a pair. */
+    private static final List<String> HIDDEN_REPORTS = List.of("a report of another project",
+            "a report of a closed source for all", "a report of its own closed source",
+            "a report of a source that is gone", "a report that a question holds back",
+            "a record that waits and was never reported");
+
+    private static boolean isStoredReport(Server server, Object report) {
+        return server.store.ask(EYE, view -> view.sources()).stream().flatMap(source -> source.records().stream())
+                .flatMap(kept -> Stream.concat(Stream.of(kept.newest()), kept.reported().stream()))
+                .anyMatch(entry -> entry.id().value().toString().equals(report));
+    }
+
+    /** Only a proposal that names a report leaks: with a new rule, or with a new version. */
+    static Stream<Planted> leaksOfReports() {
+        return HIDDEN_REPORTS.stream().flatMap(pair -> Stream.of(false, true).map(isVersion ->
+                new Planted(pair + (isVersion ? ", with a version" : ", with a rule"), pair,
+                        (server, tool, sent, told) -> tool.equals("propose_rule")
+                                && sent.containsKey("new_version_of") == isVersion
+                                && isStoredReport(server, sent.get("report")) ? told + " Not yours." : told)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("leaksOfReports")
+    void aPlantedLeakOfAReportIsFound(Planted planted) {
+        var twins = named(planted.pair()).twins(planted.leak());
+        var difference = assertThrows(Twins.Difference.class, () -> twins.assertTheSame(WAITS));
+        assertTrue(difference.getMessage().startsWith("propose_rule "), difference::getMessage);
+    }
+
+    /** No pair, because a second reading changes what may be seen. So this is one server. */
+    private static void anOlderReport(boolean isPublic, boolean isLeaking) {
+        var older = new ArrayList<String>();
+        var server = new Server(isPublic, story -> {
+            report(story, OPEN, "Accepted.");
+            older.add(story.shop.reports().stream().filter(report -> report.record().number() == 9).findFirst()
+                    .orElseThrow().id().value().toString());
+            story.put(OPEN, 9, "Accepted.", "Another text.");
+            story.readSecretly(OPEN);
+        }, (_, _, sent, told) -> isLeaking && older.contains(sent.get("report")) ? told + " It is old." : told);
+        for (var sent : List.of(Map.<String, Object>of("text", "New.", "reason", "Because."),
+                Map.<String, Object>of("text", "New.", "reason", "Because.", "new_version_of",
+                        server.first.rule().value().toString()))) {
+            var answers = Stream.of(older.getFirst(), MADE_UP, "no identifier").map(report -> {
+                var with = new HashMap<>(sent);
+                with.put("report", report);
+                return server.ask("propose_rule", with);
+            }).toList();
+            assertTrue(answers.getLast().contains(Twins.NO_REPORT), answers::getLast);
+            if (!answers.stream().allMatch(answers.getLast()::equals)) {
+                throw new Twins.Difference("propose_rule", answers.getFirst(), answers.getLast());
+            }
+        }
+    }
+
+    /** issue 32, criterion 2. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anOlderReportIsLikeAMadeUpOne(boolean isPublic) {
+        anOlderReport(isPublic, false);
+        assertThrows(Twins.Difference.class, () -> anOlderReport(isPublic, true));
+    }
+
+    /**
+     * issue 32, criterion 9: a report that may be named, sent on one server only. A rule for the shop that gets a no,
+     * a version and a rule for all that get a yes, and each sent again in every state.
+     */
+    private static void aReportThatCounts(boolean isPublic, Leak leak) {
+        var twins = new Twins(isPublic, NOTHING, NOTHING, leak);
+        var reports = new HashMap<Server, EntryId>();
+        Consumer<Server> note = server -> reports.put(server, server.shop.reports().getFirst().id());
+        twins.then(note, note);
+        assertEquals(1, Set.copyOf(reports.values()).size());
+        var report = reports.values().iterator().next();
+        var version = "Second, from a record. " + "b".repeat(9_000);
+        var forAll = "For all, from a record.";
+        var refused = "From a record.";
+        var rule = new AtomicReference<String>();
+        twins.then(server -> rule.set(server.second.rule().value().toString()), NOTHING);
+        var proposals = List.of(Map.<String, Object>of("text", refused, "reason", "Because."),
+                Map.<String, Object>of("text", version, "reason", "Because.", "new_version_of", rule.get()),
+                Map.<String, Object>of("text", forAll, "reason", "Because.", "for_all_projects", true));
+
+        for (var expected : List.of(STORED, "This was proposed already, ")) {
+            proposals.forEach(sent -> twins.sameWithAReport(expected, report, sent));
+            twins.look();
+            twins.sameCharters();
+        }
+        Consumer<Server> answers = server -> {
+            server.owner.no(versionOf(server, refused));
+            for (var text : List.of(version, forAll)) {
+                server.owner.yes(versionOf(server, text));
+                server.owner.allowInPublic(versionOf(server, text));
+            }
+        };
+        twins.then(answers, answers);
+        for (var again = 1; again <= 2; again++) {
+            twins.look();
+            twins.sameCharters();
+            proposals.forEach(sent -> twins.sameWithAReport("Nothing of what you sent was stored.", report, sent));
+        }
+        twins.then(server -> rule.set(versionOf(server, forAll).value().toString()), NOTHING);
+        var ofForAll = new VersionId(UUID.fromString(rule.get()));
+        twins.same("The report is stored.", "report_drift", Twins.drift(ofForAll, "from a record"));
+        twins.same(" waits for a person.", "request_exception", Twins.request(ofForAll, "from a record"));
+        twins.same(": waiting.", "get_exceptions", Map.of());
+        twins.assertTheSame(WAITS);
+        twins.sameCharters();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theReportOfAProposalChangesNoOtherAnswer(boolean isPublic) {
+        aReportThatCounts(isPublic, Leak.NONE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"propose_rule", "get_rules", "get_proposals", "waiting_records"})
+    void aPlantedLeakOfALinkIsFound(String tool) {
+        Leak leak = (server, called, _, told) -> called.equals(tool) && server.owner.rules().stream()
+                .flatMap(rule -> rule.versions().stream()).anyMatch(version -> !version.madeFrom().isEmpty())
+                ? told + " From a record." : told;
+        assertThrows(Twins.Difference.class, () -> aReportThatCounts(true, leak));
+    }
+
+    /** What a planted leak in a tool cannot show: a charter is made from the desk. */
+    @Test
+    void aDifferenceInACharterIsFound() {
+        var kinds = Set.of(new WorkKind("only-here"));
+        for (var change : List.<Consumer<Server>>of(server -> server.owner.changeProject(SHOP, "Shop", kinds),
+                server -> server.owner.changeProject(OTHER, "Other", kinds),
+                server -> server.owner.yes(server.owner.proposeRule(rule("Only here.", FOR_SHOP)).version()),
+                server -> server.owner.yes(server.owner.proposeRule(rule("Only here.", FOR_OTHER)).version()))) {
+            var twins = new Twins(false, NOTHING, NOTHING, Leak.NONE);
+            twins.sameCharters();
+            twins.then(change, NOTHING);
+            assertThrows(AssertionError.class, twins::sameCharters);
+        }
     }
 
     // Drift and requests

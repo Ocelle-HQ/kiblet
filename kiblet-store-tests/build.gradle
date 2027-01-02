@@ -13,5 +13,5 @@ dependencies {
 // The contracts against a broken store fail on purpose. BrokenStoresTest runs them.
 tasks.named('test') {
     exclude '**/BrokenStoresTest$AgainstABrokenStore.class', '**/BrokenStoresTest$AgainstABrokenSourceStore.class',
-        '**/BrokenStoresTest$AgainstABrokenExceptionStore.class'
+        '**/BrokenStoresTest$AgainstABrokenExceptionStore.class', '**/BrokenStoresTest$AgainstABrokenMapStore.class'
 }

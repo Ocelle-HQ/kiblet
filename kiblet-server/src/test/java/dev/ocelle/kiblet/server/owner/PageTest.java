@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
@@ -65,6 +66,28 @@ class PageTest {
 
         assertEquals(all.subList(0, 1), first.items());
         assertEquals(all.subList(1, 2), page(all, first.next()).items());
+    }
+
+    /** The texts of this record are short: what makes it long is how many decisions it has. */
+    @Test
+    void aRecordOfTheOverviewWithVeryManyDecisionsComesAloneAndLosesNoOther() {
+        var all = List.of(record(1, 1), record(2, 20_000), record(3, 1));
+
+        var pages = new ArrayList<List<MapBody.OfRecord>>();
+        String next = null;
+        do {
+            var page = Page.of("made-up list", all.stream(), record -> new Page.Place(record.number(), ""),
+                    MapBody.OfRecord::characters, next, null);
+            pages.add(page.items());
+            next = page.next();
+        } while (next != null);
+
+        assertEquals(all.stream().map(List::of).toList(), pages);
+    }
+
+    private static MapBody.OfRecord record(int number, int decisions) {
+        return new MapBody.OfRecord(number, "team", true, "Logs", "1.md", null, Collections.nCopies(decisions,
+                new ReportAddresses.Stands(1, "counts", List.of(), List.of())), "r1", null);
     }
 
     /** Each differs from the mark of a page in one thing only. */

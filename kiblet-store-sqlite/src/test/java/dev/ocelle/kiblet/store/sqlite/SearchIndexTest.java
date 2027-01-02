@@ -247,10 +247,27 @@ class SearchIndexTest {
             add(store, new Act.Withdrawn(version(2), Optional.empty()));
             add(store, new Act.Proposed(rule(3), version(5), 2, content(QUESTION, ALL), Optional.of(version(3))));
             add(store, new Act.Rejected(version(4)));
-            var found = store.ask(APPLE, view -> view.alike(QUESTION, NO_RULE, 10));
-            assertEquals(List.of(State.WAITING, State.REJECTED, State.OUTDATED, State.WITHDRAWN),
-                    found.stream().map(rule -> rule.versions().getFirst().state()).toList());
+            assertEquals(List.of(State.WAITING, State.REJECTED, State.OUTDATED, State.WITHDRAWN), statesFound(store));
+            // Its version 9 was rejected and its version 10 waits. As a text, 9 comes after 10.
+            propose(store, APPLE, 6, QUESTION, ALL);
+            IntStream.rangeClosed(2, 10).forEach(number -> {
+                add(store, new Act.Rejected(version(number + 4)));
+                store.change(APPLE, changes -> {
+                    changes.propose(Instant.EPOCH, ALICE.person(), new Act.Proposed(rule(6), version(number + 5),
+                            number, content(QUESTION, ALL), Optional.empty()));
+                    return number;
+                });
+            });
+            assertEquals(List.of(State.WAITING, State.WAITING, State.REJECTED, State.OUTDATED, State.WITHDRAWN),
+                    statesFound(store));
+            // Of two that wait, the one stored last. If Kiblet took this one for rejected, it would come second.
+            assertEquals(rule(6), store.ask(APPLE, view -> view.alike(QUESTION, NO_RULE, 10)).getFirst().id());
         }
+    }
+
+    private static List<State> statesFound(SqliteStore store) {
+        return store.ask(APPLE, view -> view.alike(QUESTION, NO_RULE, 10)).stream()
+                .map(rule -> rule.versions().getFirst().state()).toList();
     }
 
     /** A common word is in every rule. A statement for each of them made a proposal slow. */

@@ -159,7 +159,7 @@ abstract class AgainstTheFile extends RealPort {
         assertEquals(answer.status(), content.get("status").asInt(), answer::toString);
     }
 
-    private static void assertFits(String schema, String json, String said) {
+    static void assertFits(String schema, String json, String said) {
         assertEquals(List.of(), SCHEMAS.getSchema(SchemaLocation.of(NAME + "#" + schema))
                 .validate(json, InputFormat.JSON), said);
     }

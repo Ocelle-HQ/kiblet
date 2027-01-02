@@ -14,6 +14,7 @@ import dev.ocelle.kiblet.core.DriftReport;
 import dev.ocelle.kiblet.core.ExceptionRequest;
 import dev.ocelle.kiblet.core.Identity;
 import dev.ocelle.kiblet.core.Link;
+import dev.ocelle.kiblet.core.Offer;
 import dev.ocelle.kiblet.core.Priority;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
@@ -23,8 +24,14 @@ import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.WorkKind;
+import dev.ocelle.kiblet.core.map.Item;
+import dev.ocelle.kiblet.core.map.ItemId;
+import dev.ocelle.kiblet.core.map.ItemKind;
 import dev.ocelle.kiblet.core.search.Words;
+import dev.ocelle.kiblet.core.source.SourceKey;
+import dev.ocelle.kiblet.core.store.Act;
 import dev.ocelle.kiblet.core.store.KnownSource;
+import dev.ocelle.kiblet.core.store.LastReport;
 import dev.ocelle.kiblet.core.store.OwnerView;
 import dev.ocelle.kiblet.core.store.ProjectView;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
@@ -39,9 +46,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -55,13 +64,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * A database that an older Kiblet made comes over whole: {@code main.sqlite} from one without exceptions, and
- * {@code layout-3.sqlite} from one without the tables about proposals, and {@code layout-4.sqlite} from one without the
- * index of the words. The text file beside each is what the owner could read then.
+ * {@code layout-3.sqlite} from one without the tables about proposals, {@code layout-4.sqlite} from one without the
+ * index of the words, and {@code layout-5.sqlite} from one without what rules are made from. The text file beside each
+ * is what the owner could read then.
  */
 class UpgradeTest {
 
     private static final ProjectId SHOP = new ProjectId("example-shop");
     private static final ProjectId DESK = new ProjectId("example-desk");
+    private static final SourceKey OF_THE_SHOP = repository("shop", Optional.of(SHOP));
 
     @TempDir
     Path temp;
@@ -75,7 +86,7 @@ class UpgradeTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"main, 2, 0", "layout-3, 3, 1", "layout-4, 4, 0"})
+    @CsvSource({"main, 2, 0", "layout-3, 3, 1", "layout-4, 4, 0", "layout-5, 5, 0"})
     void everythingTheOwnerCouldReadIsStillThere(String name, String layout, int drift) throws Exception {
         copy(name);
         assertEquals(layout, LayoutTest.layoutOf(database).getFirst());
@@ -84,11 +95,11 @@ class UpgradeTest {
             assertEquals(drift,
                     store.ask(ALICE, view -> view.drift(Optional.empty(), Optional.empty(), 10)).size());
         }
-        assertEquals("5", LayoutTest.layoutOf(database).getFirst());
+        assertEquals("6", LayoutTest.layoutOf(database).getFirst());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"main", "layout-3", "layout-4"})
+    @ValueSource(strings = {"main", "layout-3", "layout-4", "layout-5"})
     void everyQuestionAboutSomeOfTheRulesGivesItsPart(String name) throws Exception {
         copy(name);
         try (var store = SqliteStore.open(database)) {
@@ -109,7 +120,7 @@ class UpgradeTest {
 
     /** issue 28, criterion 9: what was stored before there was a search is found as if it had always been there. */
     @ParameterizedTest
-    @ValueSource(strings = {"main", "layout-3", "layout-4"})
+    @ValueSource(strings = {"main", "layout-3", "layout-4", "layout-5"})
     void theRulesAreFoundByTheirWords(String name) throws Exception {
         copy(name);
         try (var store = SqliteStore.open(database)) {
@@ -167,15 +178,86 @@ class UpgradeTest {
         }
     }
 
-    @Test
-    void theOlderKibletRefusesAnUpgradedDatabaseAndChangesNothing() throws Exception {
-        copy("layout-4");
+    @ParameterizedTest
+    @ValueSource(ints = {4, 5})
+    void theOlderKibletRefusesAnUpgradedDatabaseAndChangesNothing(int layout) throws Exception {
+        copy("layout-" + layout);
         SqliteStore.open(database).close();
         var upgraded = Files.readAllBytes(database);
-        var olderLayout = LayoutTest.withoutSearch();
+        var olderLayout = layout == 4 ? LayoutTest.withoutSearch() : LayoutTest.withoutOrigin();
         var refused = assertThrows(DatabaseRefused.class, () -> LayoutTest.open(database, olderLayout));
-        assertTrue(refused.getMessage().contains("this Kiblet knows only up to 4"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("this Kiblet knows only up to " + layout), refused.getMessage());
         assertEquals(-1, Arrays.mismatch(upgraded, Files.readAllBytes(database)));
+    }
+
+    /**
+     * issue 32: in the order of the first entries. The shop's source has another name today, two sources
+     * read the handbook for all, and one reads it for the desk.
+     */
+    @Test
+    void eachRecordIsOneItem() throws Exception {
+        copy("layout-5");
+        SqliteStore.open(database).close();
+        var handbook = repository("handbook", Optional.empty());
+        var ofTheDesk = repository("handbook", Optional.of(DESK));
+        var expected = new ArrayList<ItemId>();
+        for (var number : List.of(1, 2)) {
+            expected.add(ItemId.ofRecord(OF_THE_SHOP, number));
+        }
+        for (var number : List.of(3, 1, 2, 4)) {
+            expected.add(ItemId.ofRecord(handbook, number));
+        }
+        expected.add(ItemId.ofRecord(ofTheDesk, 1));
+        expected.add(ItemId.ofRecord(OF_THE_SHOP, 3));
+        assertEquals(expected.stream().map(id -> id.value().toString()).toList(),
+                ItemsTest.items(database).stream().map(line -> line.split(" ")[0]).toList());
+    }
+
+    private static SourceKey repository(String name, Optional<ProjectId> project) {
+        return new SourceKey("any name", "https://example.org/" + name + ".git", "main", "docs/adr", project);
+    }
+
+    /** issue 32: the last report of a record that was there before. */
+    @Test
+    void aProposalCanComeFromARecordOfBefore() throws Exception {
+        copy("layout-5");
+        try (var store = SqliteStore.open(database)) {
+            var reports = store.ask(SHOP, ProjectView::reports);
+            var report = reports.stream().filter(known -> known.source().name().equals("shop-decisions")
+                    && known.reported().number() == 2).findFirst().orElseThrow();
+            var item = new Item(ItemKind.RECORD, ItemId.ofRecord(OF_THE_SHOP, 2));
+            store.change(SHOP, changes -> {
+                var found = changes.report(Set.of(report.source()), report.reported().id());
+                assertEquals(Optional.of(new LastReport(report.source(), 2, report.reported().id(), true)), found);
+                var without = HistoryGuardTest.proposed(70, 71, 1);
+                changes.propose(Instant.EPOCH, ALICE.person(), new Act.Proposed(without.rule(), without.version(), 1,
+                        without.content(), Optional.empty(), List.of(), List.of(item)));
+                return null;
+            });
+            var rules = store.ask(ALICE, OwnerView::rules);
+            assertEquals(List.of(List.of(item)), rules.stream().flatMap(rule -> rule.versions().stream())
+                    .map(Version::madeFrom).filter(madeFrom -> !madeFrom.isEmpty()).toList());
+        }
+    }
+
+    /** issue 32: what the upgrade keeps is what the core says for each of them. */
+    @Test
+    void whetherAReportOfBeforeMayBeNamedIsWhatTheCoreSays() throws Exception {
+        copy("layout-5");
+        try (var store = SqliteStore.open(database)) {
+            var said = new HashSet<Boolean>();
+            for (var source : store.ask(ALICE, OwnerView::sources)) {
+                for (var record : source.records()) {
+                    record.reported().ifPresent(reported -> {
+                        var holds = Offer.holds(reported.standings(), record.newest().standings());
+                        said.add(holds);
+                        assertEquals(Optional.of(new LastReport(source.key(), reported.number(), reported.id(), holds)),
+                                store.ask(SHOP, view -> view.report(Set.of(source.key()), reported.id())));
+                    });
+                }
+            }
+            assertEquals(Set.of(true, false), said);
+        }
     }
 
     /** With other white space than the proposal that the older Kiblet stored and its owner rejected. */
@@ -223,7 +305,7 @@ class UpgradeTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"main", "layout-3", "layout-4"})
+    @ValueSource(strings = {"main", "layout-3", "layout-4", "layout-5"})
     void aSecondStartChangesNothing(String name) throws Exception {
         copy(name);
         SqliteStore.open(database).close();
@@ -236,7 +318,7 @@ class UpgradeTest {
     @Test
     void theLogSaysOnceThatAnOlderDatabaseIsChanged() throws Exception {
         copy("layout-4");
-        assertEquals(List.of("An older database is changed from layout 4 to layout 5. This can take minutes. Do not "
+        assertEquals(List.of("An older database is changed from layout 4 to layout 6. This can take minutes. Do not "
                 + "stop Kiblet; it answers when this is done."), loggedAtTheStart(database));
         assertEquals(List.of(), loggedAtTheStart(database), "a second start");
         assertEquals(List.of(), loggedAtTheStart(temp.resolve("new.db")), "a new database");

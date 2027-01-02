@@ -77,6 +77,10 @@
           "type": "string",
           "description": "Where it comes from, for a report its link."
         },
+        "report": {
+          "type": "string",
+          "description": "The identifier of the report that this rule comes from, if any."
+        },
         "priority": {
           "type": "string",
           "enum": ["P0", "P2"],

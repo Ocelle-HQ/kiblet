@@ -10,6 +10,8 @@ import dev.ocelle.kiblet.core.Rule;
 import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.map.MapView;
+import dev.ocelle.kiblet.core.source.SourceKey;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -79,6 +81,21 @@ public interface OwnerView {
      * order; the core sorts.
      */
     List<KnownSource> sources();
+
+    /**
+     * Shared: the entry of this record of this source that was added last; empty if it has none. Another source that
+     * reads the same place has entries of its own.
+     * <p>Adapter: it reads the text of no other entry.
+     */
+    Optional<Noticed> newest(SourceKey source, int number);
+
+    /**
+     * Shared: what the owner asks about all rules, what they were made from and where they clash. It is used only
+     * during the call, as this view.
+     *
+     * @param configured the sources of the settings in their order
+     */
+    MapView map(List<SourceKey> configured);
 
     /**
      * Shared: every entry once, complete, in the order added.

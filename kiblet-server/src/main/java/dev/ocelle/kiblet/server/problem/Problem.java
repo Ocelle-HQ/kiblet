@@ -71,7 +71,7 @@ public final class Problem extends RuntimeException {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-key");
     }
 
-    /** For an identifier in the address that no project can have. The next five are the same for other things. */
+    /** For an identifier in the address that no project can have. The next six are the same for other things. */
     public static Problem unknownProject() {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-project");
     }
@@ -90,6 +90,10 @@ public final class Problem extends RuntimeException {
 
     public static Problem unknownReport() {
         return new Problem(HttpStatus.NOT_FOUND, "unknown-report");
+    }
+
+    public static Problem unknownItem() {
+        return new Problem(HttpStatus.NOT_FOUND, "unknown-item");
     }
 
     public static Problem unknownCharter() {
