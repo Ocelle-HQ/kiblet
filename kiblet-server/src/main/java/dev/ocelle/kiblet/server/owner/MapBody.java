@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.server.owner;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import dev.ocelle.kiblet.core.Overview;
 import dev.ocelle.kiblet.core.OverviewItem;
 import dev.ocelle.kiblet.core.OverviewRule;
@@ -8,6 +9,7 @@ import dev.ocelle.kiblet.core.OverviewRule.Beginning;
 import dev.ocelle.kiblet.core.Project;
 import dev.ocelle.kiblet.core.ProjectId;
 import dev.ocelle.kiblet.core.Reach;
+import dev.ocelle.kiblet.core.RuleId;
 import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.map.GroupKey;
 import dev.ocelle.kiblet.core.map.MapView;
@@ -114,6 +116,15 @@ final class MapBody {
 
         static Clash of(OverviewRule.Clash clash, Map<ProjectId, Project> projects) {
             return new Clash(ShortRule.of(clash.other(), projects), SourceBody.code(clash.saidBy()));
+        }
+    }
+
+    /** @param from null for a rule that comes from the item */
+    record Hanging(@JsonUnwrapped ShortRule rule, int steps, UUID from, String by) {
+
+        static Hanging of(OverviewRule.Hanging hanging, Map<ProjectId, Project> projects) {
+            return new Hanging(ShortRule.of(hanging.rule(), projects), hanging.steps(),
+                    hanging.from().map(RuleId::value).orElse(null), SourceBody.code(hanging.by()));
         }
     }
 

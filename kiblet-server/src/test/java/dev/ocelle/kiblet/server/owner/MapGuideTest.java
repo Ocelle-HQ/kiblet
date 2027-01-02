@@ -94,6 +94,9 @@ class MapGuideTest extends WithRecords {
         var item = items(next(rule)).getFirst().get("item").asString();
         assertTrue(next(item).at("/item/record/text").asString().contains("We write a log line for each order."));
         assertEquals(2, items(next(item)).size());
+        var hanging = next(item);
+        assertEquals(List.of(second.rule().value().toString(), rule), each(hanging, "rule"));
+        assertEquals(List.of("comes-from", "comes-from"), each(hanging, "by"));
 
         var without = next(name);
         assertEquals(0, only("/item", ItemId.ofRecord(TEAM, free).value().toString()).get("rules").asInt());

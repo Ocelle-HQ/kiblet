@@ -122,6 +122,21 @@ class MapAddresses {
         return ofRules(asked, desk.mapRulesFrom(id, lastRule(asked), asked.wanted()).orElseThrow(Problem::unknownItem));
     }
 
+    @GetMapping(path = "/owner/map/items/{item}/hanging", produces = MediaType.APPLICATION_JSON_VALUE)
+    MapPage<MapBody.Hanging> hanging(OwnerDesk desk, @PathVariable String item,
+            @RequestParam(required = false) String clashes, @RequestParam(required = false) String after,
+            @RequestParam(required = false) String limit) {
+        var id = itemInAddress(item);
+        var withClashes = clashes == null || ProposalAddresses.isTrue(clashes);
+        var asked = Page.asked("map/hanging on " + id + " clashes " + withClashes, after, limit);
+        var answer = desk.mapHanging(id, withClashes, lastRule(asked), asked.wanted())
+                .orElseThrow(Problem::unknownItem);
+        var projects = MapBody.projects(answer);
+        return MapPage.of(asked.page(
+                answer.answer().stream().map(hanging -> MapBody.Hanging.of(hanging, projects)).toList(),
+                hanging -> place(hanging.rule().rule()), hanging -> hanging.rule().characters()), answer);
+    }
+
     private static MapPage<MapBody.ShortRule> ofRules(Page.Asked asked, Overview<List<OverviewRule>> answer) {
         var projects = MapBody.projects(answer);
         return MapPage.of(asked.page(answer.answer().stream().map(rule -> MapBody.ShortRule.of(rule, projects)).toList(),

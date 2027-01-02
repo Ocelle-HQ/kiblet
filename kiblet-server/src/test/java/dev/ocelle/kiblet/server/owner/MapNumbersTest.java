@@ -17,6 +17,7 @@ import dev.ocelle.kiblet.core.map.ItemId;
 import dev.ocelle.kiblet.core.map.MapView.By;
 import dev.ocelle.kiblet.core.map.MapView.Clash;
 import dev.ocelle.kiblet.core.map.MapView.Group;
+import dev.ocelle.kiblet.core.map.MapView.Hanging;
 import dev.ocelle.kiblet.core.map.MapView.ItemRow;
 import dev.ocelle.kiblet.core.map.MapView.Pair;
 import dev.ocelle.kiblet.core.map.MapView.RuleCounts;
@@ -168,6 +169,16 @@ class MapNumbersTest extends WithRules {
                 + record.get("inSettings") + " " + record.get("link").isNull() + " " + item.get("rules");
     }
 
+    private static String said(Hanging hanging) {
+        return said(hanging.rule()) + " " + hanging.steps() + " "
+                + hanging.from().map(from -> "\"" + from.value() + "\"").orElse("null") + " "
+                + hanging.by().name().toLowerCase().replace('_', '-');
+    }
+
+    private static String hanging(JsonNode entry) {
+        return rule(entry) + " " + entry.get("steps") + " " + entry.get("from") + " " + entry.get("by").asString();
+    }
+
     private List<String> read(String address) throws IOException {
         return allPages(MAP + address).stream().map(MapNumbersTest::line).toList();
     }
@@ -191,6 +202,7 @@ class MapNumbersTest extends WithRules {
             case Pair pair -> said(pair);
             case RuleCounts rule -> said(rule);
             case Clash clash -> said(clash);
+            case Hanging hanging -> said(hanging);
             case ItemRow item -> said(item);
             default -> throw new AssertionError(one);
         }).toList();
@@ -253,6 +265,17 @@ class MapNumbersTest extends WithRules {
         assertEquals(said(plain.item(item).orElseThrow()), item(get(MAP + "items/" + item.value()).get("item")));
         assertEquals(lines(plain.rulesOf(item, Optional.empty(), ALL)),
                 read("items/" + item.value() + "/rules?limit=100"));
+    }
+
+    @Test
+    void whatHangsOnARecordIsAsAPlainCount() throws Exception {
+        var plain = count();
+        var item = mostRules(plain);
+        for (var withClashes : List.of(true, false)) {
+            var expected = plain.hanging(item, withClashes, Optional.empty(), ALL);
+            assertEquals(withClashes, expected.stream().anyMatch(hanging -> hanging.steps() > 1));
+            assertEquals(lines(expected), read("items/" + item.value() + "/hanging?limit=3&clashes=" + withClashes));
+        }
     }
 
     /** "How things are counted": what adds up, and what does not. */
@@ -322,6 +345,8 @@ class MapNumbersTest extends WithRules {
                 now -> now.itemsWithoutRule(reach, Optional.empty(), Optional.of(free), ALL));
         var from = before.rulesOf(item, Optional.empty(), 1).getFirst().rule();
         parts.put("items/" + item.value() + "/rules?", now -> now.rulesOf(item, Optional.of(from), ALL));
+        var hangs = before.hanging(item, true, Optional.empty(), 1).getFirst().rule().rule();
+        parts.put("items/" + item.value() + "/hanging?", now -> now.hanging(item, true, Optional.of(hangs), ALL));
 
         var first = new HashMap<String, JsonNode>();
         for (var list : parts.keySet()) {
@@ -391,6 +416,9 @@ class MapNumbersTest extends WithRules {
         }
         if (entry.has("saidBy")) {
             return clash(entry);
+        }
+        if (entry.has("steps")) {
+            return hanging(entry);
         }
         if (entry.has("record")) {
             assertTrue(entry.at("/record/text").isNull(), entry::toString);

@@ -36,6 +36,13 @@ class SqliteMapTest extends MapContract {
                 lastEntry::toString);
     }
 
+    /** One look by the key for each link of a current version: a pass over all versions would come for each of them. */
+    @Test
+    void theRuleOfWhichAPartIsReplacedIsFoundByItsVersion() throws SQLException {
+        assertEquals(List.of("SEARCH l USING PRIMARY KEY (version=?)", "SEARCH p USING PRIMARY KEY (version=?)"),
+                plan(SqliteMap.REPLACED_IN_PART));
+    }
+
     /** A project can have 50,000 items, and the list needs the first of them only. */
     @Test
     void theItemsWithoutARuleAreNotPutInOrderFirst() throws SQLException {

@@ -18,12 +18,15 @@ import dev.ocelle.kiblet.core.WorkKind;
 import dev.ocelle.kiblet.core.map.MapView.By;
 import dev.ocelle.kiblet.core.map.MapView.Clash;
 import dev.ocelle.kiblet.core.map.MapView.Group;
+import dev.ocelle.kiblet.core.map.MapView.Hanging;
+import dev.ocelle.kiblet.core.map.MapView.JoinedBy;
 import dev.ocelle.kiblet.core.map.MapView.Pair;
 import dev.ocelle.kiblet.core.map.MapView.PairKey;
 import dev.ocelle.kiblet.core.map.MapView.RuleCounts;
 import dev.ocelle.kiblet.core.map.MapView.SaidBy;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -66,8 +69,8 @@ class TallyTest {
         return new Tally.Line(state, reach, kinds, List.of(items));
     }
 
-    /** {@code said}: the rules that its current versions contradict. */
-    private record Made(long place, List<Tally.Line> newestFirst, Set<Long> said) {
+    /** {@code said}: the rules that its current versions contradict, {@code partsOf}: those that they replace in part. */
+    private record Made(long place, List<Tally.Line> newestFirst, Set<Long> said, Set<Long> partsOf) {
 
         boolean isCurrent() {
             return newestFirst.stream().anyMatch(line -> isCurrent(line.state()));
@@ -106,12 +109,16 @@ class TallyTest {
 
         static World random(SplittableRandom random) {
             var rules = IntStream.range(0, 1 + random.nextInt(6)).mapToObj(place -> new Made(place,
-                    versions(random), LongStream.range(0, 7).filter(_ -> random.nextInt(4) == 0).boxed()
-                            .collect(Collectors.toSet()))).toList();
+                    versions(random), others(random), others(random))).toList();
             return new World(rules,
                     IntStream.range(0, ITEMS).mapToObj(_ -> REACHES.get(random.nextInt(4))).toList(),
                     IntStream.range(0, ITEMS).mapToObj(_ -> random.nextBoolean()).toList(),
                     Set.of(REACHES.get(1), REACHES.get(2)));
+        }
+
+        /** Also the rule itself, and one that there is not. */
+        private static Set<Long> others(SplittableRandom random) {
+            return LongStream.range(0, 7).filter(_ -> random.nextInt(4) == 0).boxed().collect(Collectors.toSet());
         }
 
         /** At most one is in force and at most one waits. */
@@ -127,7 +134,10 @@ class TallyTest {
             var tally = new Tally();
             rules.forEach(rule -> tally.rule(id(rule.place()), rule.place(), rule.newestFirst()));
             rules.stream().filter(Made::isCurrent)
-                    .forEach(rule -> rule.said().forEach(other -> tally.contradicts(id(rule.place()), id(other))));
+                    .forEach(rule -> {
+                        rule.said().forEach(other -> tally.contradicts(id(rule.place()), id(other)));
+                        rule.partsOf().forEach(other -> tally.replacesPart(id(rule.place()), id(other)));
+                    });
             known.forEach(reach -> tally.holds(reach, 0));
             items().filter(item -> isRead.get((int) item)).forEach(item -> tally.holds(heldBy.get((int) item), 1));
             items().forEach(item -> tally.linked(item, heldBy.get((int) item), isRead.get((int) item)));
@@ -194,6 +204,33 @@ class TallyTest {
                     (int) items().filter(item -> isUsed(item, one) && isUsed(item, two)).count(),
                     (int) pairsOfRules(true).filter(clash -> clash.getFirst().isIn(one) && clash.getLast().isIn(two)
                             || clash.getFirst().isIn(two) && clash.getLast().isIn(one)).count());
+        }
+
+        /** Step by step, each time through all rules that were not reached before. */
+        List<Hanging> hanging(long item, boolean withClashes) {
+            var reached = new HashMap<Made, Hanging>();
+            for (var steps = 1; steps <= rules.size(); steps++) {
+                var nearer = steps - 1;
+                var before = newestFirst().stream().filter(rule -> reached.containsKey(rule)
+                        && reached.get(rule).steps() == nearer).toList();
+                for (var rule : newestFirst().stream().filter(rule -> !reached.containsKey(rule)).toList()) {
+                    if (steps == 1 && rule.comesFrom(item)) {
+                        reached.put(rule, new Hanging(counts(rule), 1, Optional.empty(), JoinedBy.COMES_FROM));
+                    }
+                    before.stream().flatMap(from -> connection(from, rule, withClashes).stream()
+                                    .map(by -> new Hanging(counts(rule), nearer + 1, Optional.of(id(from.place())), by)))
+                            .findFirst().ifPresent(hanging -> reached.put(rule, hanging));
+                }
+            }
+            return newestFirst().stream().filter(reached::containsKey).map(reached::get).toList();
+        }
+
+        private Optional<JoinedBy> connection(Made from, Made rule, boolean withClashes) {
+            if (rule.partsOf().contains(from.place())) {
+                return Optional.of(JoinedBy.REPLACES_PART);
+            }
+            return pairsOfRules(false).anyMatch(two -> withClashes && two.equals(List.of(from, rule)))
+                    ? Optional.of(JoinedBy.CLASH) : Optional.empty();
         }
 
         List<Made> newestFirst() {
@@ -298,6 +335,104 @@ class TallyTest {
                         (after, most) -> tally.clashesOf(id, after, most));
             });
         });
+    }
+
+    /** Also begun after any rule, and cut at each length: neither changes the steps or the rule that one hangs on. */
+    @Test
+    void whatHangsOnAnItemIsThatOfAPlainWalk() {
+        var places = LongStream.range(0, 8).boxed().toList();
+        var steps = new TreeSet<Integer>();
+        eachWorld(world -> World.items().forEach(item -> Stream.of(true, false).forEach(withClashes -> {
+            var whole = world.hanging(item, withClashes);
+            whole.forEach(hanging -> steps.add(hanging.steps()));
+            assertParts(whole, places, hanging -> place(hanging.rule()), Comparator.<Long>reverseOrder(),
+                    (after, most) -> world.tally().hanging(item, withClashes, after, most));
+        })));
+        assertEquals(Set.of(1, 2, 3, 4), steps.headSet(5), "how far the walks went");
+    }
+
+    /** Rule 1 comes from item 7. All are in force. */
+    private static Tally rulesInForce(int rules) {
+        var tally = new Tally();
+        for (var number = 1; number <= rules; number++) {
+            tally.rule(id(number), number, List.of(number == 1 ? line(IN_FORCE, EVERYWHERE, Set.of(), 7L)
+                    : line(IN_FORCE, EVERYWHERE, Set.of())));
+        }
+        return tally;
+    }
+
+    /** "3: 2 CLASH 1" for rule 3 in two steps, by a clash with rule 1. */
+    private static List<String> hanging(Tally tally, boolean withClashes) {
+        return tally.hanging(7, withClashes, Optional.empty(), 10_000).stream().map(one -> place(one.rule()) + ": "
+                + one.steps() + " " + one.by() + one.from()
+                        .map(from -> " " + from.value().getLeastSignificantBits()).orElse("")).toList();
+    }
+
+    /** issue 33, criterion 1: the graph and the store walk with this. */
+    @Test
+    void aCircleEndsAndEachRuleHasTheShorterWay() {
+        var clashes = rulesInForce(5);
+        var parts = rulesInForce(5);
+        for (var number = 1; number <= 5; number++) {
+            clashes.contradicts(id(number), id(number % 5 + 1));
+            parts.replacesPart(id(number % 5 + 1), id(number));
+        }
+
+        assertEquals(List.of("5: 2 CLASH 1", "4: 3 CLASH 5", "3: 3 CLASH 2", "2: 2 CLASH 1", "1: 1 COMES_FROM"),
+                hanging(clashes, true));
+        assertEquals(List.of("1: 1 COMES_FROM"), hanging(clashes, false));
+        assertEquals(List.of("5: 5 REPLACES_PART 4", "4: 4 REPLACES_PART 3", "3: 3 REPLACES_PART 2",
+                "2: 2 REPLACES_PART 1", "1: 1 COMES_FROM"), hanging(parts, false));
+    }
+
+    @Test
+    void aLongChainIsFollowedToItsEnd() {
+        var tally = rulesInForce(2_500);
+        for (var number = 2; number <= 2_500; number++) {
+            tally.replacesPart(id(number), id(number - 1L));
+        }
+
+        var hanging = hanging(tally, true);
+
+        assertEquals(2_500, hanging.size());
+        assertEquals("2500: 2500 REPLACES_PART 2499", hanging.getFirst());
+    }
+
+    /** Rule 3 clashes with 1 and replaces a part of 2. */
+    @Test
+    void withoutClashesARuleHasTheLongerWay() {
+        var tally = rulesInForce(3);
+        tally.contradicts(id(3), id(1));
+        tally.replacesPart(id(2), id(1));
+        tally.replacesPart(id(3), id(2));
+
+        assertEquals("3: 2 CLASH 1", hanging(tally, true).getFirst());
+        assertEquals("3: 3 REPLACES_PART 2", hanging(tally, false).getFirst());
+    }
+
+    /** Rule 4 is joined to 2 and 3, which are as near, and to 3 in both ways. */
+    @Test
+    void theNewestOfThoseOneStepNearerIsNamedAndAPartGoesBeforeAClash() {
+        var tally = rulesInForce(4);
+        tally.replacesPart(id(2), id(1));
+        tally.replacesPart(id(3), id(1));
+        tally.replacesPart(id(4), id(2));
+        tally.contradicts(id(3), id(4));
+        assertEquals("4: 3 CLASH 3", hanging(tally, true).getFirst(), "the newest, also by a clash");
+
+        tally.replacesPart(id(4), id(3));
+        assertEquals("4: 3 REPLACES_PART 3", hanging(tally, true).getFirst());
+    }
+
+    @Test
+    void onlyTheRuleThatReplacesAPartHangsOnTheOtherAndNoneOnItself() {
+        var tally = rulesInForce(2);
+        tally.replacesPart(id(1), id(2));
+        tally.replacesPart(id(1), id(1));
+        tally.contradicts(id(1), id(1));
+        tally.replacesPart(id(1), id(9));
+
+        assertEquals(List.of("1: 1 COMES_FROM"), hanging(tally, true));
     }
 
     private static long place(RuleCounts rule) {

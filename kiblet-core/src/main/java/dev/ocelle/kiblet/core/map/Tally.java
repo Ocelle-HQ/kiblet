@@ -9,6 +9,8 @@ import dev.ocelle.kiblet.core.map.MapView.By;
 import dev.ocelle.kiblet.core.map.MapView.Clash;
 import dev.ocelle.kiblet.core.map.MapView.Group;
 import dev.ocelle.kiblet.core.map.MapView.Groups;
+import dev.ocelle.kiblet.core.map.MapView.Hanging;
+import dev.ocelle.kiblet.core.map.MapView.JoinedBy;
 import dev.ocelle.kiblet.core.map.MapView.Pair;
 import dev.ocelle.kiblet.core.map.MapView.PairKey;
 import dev.ocelle.kiblet.core.map.MapView.RuleCounts;
@@ -31,11 +33,12 @@ import java.util.stream.Stream;
 
 /**
  * Counts for a {@link MapView}, so that every store that uses it counts the same. Here alone stand the rule for a link
- * that counts and the one for a clash.
+ * that counts, the one for a clash and the one for what hangs on an item.
  *
  * <p>A store gives it every rule, each with all its versions. Then, as far as the question needs them,
- * {@link #contradicts}, {@link #holds} and {@link #linked}. Then it asks. An item, and the first version of a rule,
- * has a number that is greater the later it was stored. The store finds the identifiers and the rest of a row by it.
+ * {@link #contradicts}, {@link #replacesPart}, {@link #holds} and {@link #linked}. Then it asks. An item, and
+ * the first version of a rule, has a number that is greater the later it was stored. The store finds the identifiers and
+ * the rest of a row by it.
  *
  * <p>It keeps nothing of a rule that is not current, and is never given an item that no version is linked to. Of the
  * pairs of groups it holds no more than one part.
@@ -54,11 +57,15 @@ public final class Tally {
 
     private static final class Current {
 
+        private static final Comparator<Current> NEWEST_FIRST =
+                Comparator.comparingLong((Current rule) -> rule.first).reversed();
+
         private final RuleId id;
         private final long first;
         private final List<Line> versions;
         private final Set<Long> items;
         private final Map<Current, SaidBy> clashes = new HashMap<>();
+        private final Set<Current> replacedInPartBy = new HashSet<>();
 
         private Current(RuleId id, long first, List<Line> versions, Set<Long> items) {
             this.id = id;
@@ -117,6 +124,15 @@ public final class Tally {
         if (one != null && two != null && one != two) {
             one.clashes.merge(two, SaidBy.THIS, Tally::both);
             two.clashes.merge(one, SaidBy.OTHER, Tally::both);
+        }
+    }
+
+    /** A current version of {@code rule} replaces a part of any version of {@code other}. */
+    public void replacesPart(RuleId rule, RuleId other) {
+        var one = rules.get(rule);
+        var two = rules.get(other);
+        if (one != null && two != null && one != two) {
+            two.replacedInPartBy.add(one);
         }
     }
 
@@ -408,7 +424,7 @@ public final class Tally {
 
     private static Stream<Current> part(Stream<Current> rules, Optional<Long> after, int most) {
         return rules.filter(rule -> after.map(number -> rule.first < number).orElse(true))
-                .sorted(Comparator.comparingLong((Current rule) -> rule.first).reversed()).limit(most);
+                .sorted(Current.NEWEST_FIRST).limit(most);
     }
 
     /** Empty for a rule that is not current. */
@@ -419,6 +435,44 @@ public final class Tally {
     /** As {@link MapView#rulesOf}. */
     public List<RuleCounts> rulesOf(long item, Optional<Long> after, int most) {
         return part(users.getOrDefault(item, List.of()).stream(), after, most).map(Current::counts).toList();
+    }
+
+    /** As {@link MapView#hanging}. */
+    public List<Hanging> hanging(long item, boolean withClashes, Optional<Long> after, int most) {
+        var found = new HashMap<Current, Hanging>();
+        var nearest = users.getOrDefault(item, List.of()).stream().sorted(Current.NEWEST_FIRST).toList();
+        nearest.forEach(rule -> found.put(rule, new Hanging(rule.counts(), 1, Optional.empty(), JoinedBy.COMES_FROM)));
+        while (!nearest.isEmpty()) {
+            nearest = oneStepOn(nearest, withClashes, found);
+        }
+        return part(found.keySet().stream(), after, most).map(found::get).toList();
+    }
+
+    /**
+     * The rules that are joined to these and were not found before. These come the newest first, so that the first one
+     * to find a rule is the one that it hangs on.
+     */
+    private static List<Current> oneStepOn(List<Current> nearest, boolean withClashes, Map<Current, Hanging> found) {
+        var next = new ArrayList<Current>();
+        for (var from : nearest) {
+            hang(from.replacedInPartBy, from, JoinedBy.REPLACES_PART, found, next);
+            if (withClashes) {
+                hang(from.clashes.keySet(), from, JoinedBy.CLASH, found, next);
+            }
+        }
+        next.sort(Current.NEWEST_FIRST);
+        return next;
+    }
+
+    private static void hang(Set<Current> some, Current from, JoinedBy by, Map<Current, Hanging> found,
+            List<Current> next) {
+        var steps = found.get(from).steps() + 1;
+        for (var rule : some) {
+            if (!found.containsKey(rule)) {
+                found.put(rule, new Hanging(rule.counts(), steps, Optional.of(from.id), by));
+                next.add(rule);
+            }
+        }
     }
 
     public int countRulesOf(long item) {

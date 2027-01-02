@@ -155,6 +155,10 @@ info:
     contradicts the other. It is one clash, whichever of them says it, also if both do. A *group* is a project, "all
     projects", a kind of work or "no kind".
 
+    A current rule *hangs on* an item if it comes from it, if a current version of it replaces a part of a rule that
+    hangs on it, or if it clashes with such a rule. A version that replaces another one as a whole does not connect the
+    two rules. The *steps* are the fewest connections from the item to the rule: 1 if it comes from it.
+
     | Number | What it is |
     |---|---|
     | `inForce` | Versions of the group that are in force |
@@ -1897,6 +1901,48 @@ paths:
         "404": {$ref: "#/components/responses/UnknownItem"}
         "500": {$ref: "#/components/responses/Failed"}
         "503": {$ref: "#/components/responses/StorageFailed"}
+  /owner/map/items/{item}/hanging:
+    get:
+      operationId: listRulesThatHangOnItem
+      summary: List everything that hangs on an item
+      description: |
+        Every current rule that hangs on the item, each once, with its steps, the rule that it hangs on and the kind of
+        connection. The one whose first version came last is first, whatever its steps. `from` is the rule one step
+        nearer to the item; of several it is the newest, and if that one is joined both ways, `by` is `replaces-part`.
+        The rule in `from` is in the list too, maybe on another page. Empty if nothing hangs on the item. Needs a
+        sign-in.
+      parameters:
+        - {$ref: "#/components/parameters/Item"}
+        - {$ref: "#/components/parameters/Clashes"}
+        - {$ref: "#/components/parameters/After"}
+        - {$ref: "#/components/parameters/Limit"}
+      responses:
+        "200":
+          description: A page of rules, each with its way from the item.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/HangingPage"}
+              example:
+                items:
+                  - rule: a1b2c3d4-0000-4000-8000-000000000003
+                    isCurrent: true
+                    itemsUsed: 0
+                    clashes: 0
+                    versions:
+                      - {id: a1b2c3d4-0000-4000-8000-000000000004, number: 1, state: in-force, priority: P2, allProjects: false,
+                         project: {id: example-shop, name: Example shop, public: false}, kinds: [code], hiddenCharacters: [],
+                         textBeginning: A prototype needs no tests., textIsCut: false, sourceBeginning: null, sourceIsCut: false}
+                    steps: 2
+                    from: a1b2c3d4-0000-4000-8000-000000000001
+                    by: replaces-part
+                next: null
+                upTo: 4711
+                isNewest: true
+        "400": {$ref: "#/components/responses/BadQuery"}
+        "401": {$ref: "#/components/responses/Refused"}
+        "404": {$ref: "#/components/responses/UnknownItem"}
+        "500": {$ref: "#/components/responses/Failed"}
+        "503": {$ref: "#/components/responses/StorageFailed"}
   /owner/charters:
     get:
       operationId: listCharters
@@ -2058,6 +2104,13 @@ components:
       in: query
       description: "Only items of this kind. Left out: of every kind."
       schema: {type: string, enum: [record]}
+    Clashes:
+      name: clashes
+      in: query
+      description: |
+        `false`: follow no clash on the whole way. A rule can then have more steps, or not be in the list. `true` is the
+        same as leaving it out.
+      schema: {type: boolean, default: true}
     Ended:
       name: ended
       in: query
@@ -2971,6 +3024,27 @@ components:
       required: [items, next, upTo, isNewest]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/Clash"}}
+        next: {type: [string, "null"], example: null}
+        upTo: {$ref: "#/components/schemas/UpTo"}
+        isNewest: {$ref: "#/components/schemas/IsNewest"}
+    Hanging:
+      description: A rule as in `ShortRule`, and how it hangs on the item.
+      type: object
+      required: [rule, isCurrent, itemsUsed, clashes, versions, steps, from, by]
+      properties:
+        rule: {$ref: "#/components/schemas/ShortRule/properties/rule"}
+        isCurrent: {$ref: "#/components/schemas/ShortRule/properties/isCurrent"}
+        itemsUsed: {$ref: "#/components/schemas/ShortRule/properties/itemsUsed"}
+        clashes: {$ref: "#/components/schemas/ShortRule/properties/clashes"}
+        versions: {$ref: "#/components/schemas/ShortRule/properties/versions"}
+        steps: {type: integer, description: The fewest connections from the item to the rule., example: 2}
+        from: {type: [string, "null"], format: uuid, description: "The rule that it hangs on. `null` if it comes from the item.", example: a1b2c3d4-0000-4000-8000-000000000001}
+        by: {type: string, enum: [comes-from, replaces-part, clash], description: "How it is joined to `from`, or `comes-from` to the item.", example: replaces-part}
+    HangingPage:
+      type: object
+      required: [items, next, upTo, isNewest]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Hanging"}}
         next: {type: [string, "null"], example: null}
         upTo: {$ref: "#/components/schemas/UpTo"}
         isNewest: {$ref: "#/components/schemas/IsNewest"}

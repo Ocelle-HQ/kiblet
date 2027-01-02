@@ -73,7 +73,7 @@ class MapAddressesTest extends WithRecords {
     private static List<String> addresses(String rule, String item) {
         var all = List.of("groups?by=project", "connections?by=kind", "rules", "rules/" + rule,
                 "rules/" + rule + "/items", "rules/" + rule + "/clashes", "items-without-rule", "items/" + item,
-                "items/" + item + "/rules");
+                "items/" + item + "/rules", "items/" + item + "/hanging");
         assertEquals(operations().keySet().stream().filter(known -> known.contains(MAP)).count(), all.size());
         return all;
     }
@@ -286,7 +286,8 @@ class MapAddressesTest extends WithRecords {
         var of = "?project=" + project.value();
         var addresses = List.of("groups" + of + "&by=kind", "connections" + of + "&by=kind", "rules" + of,
                 "rules/" + rule, "rules/" + rule + "/items", "rules/" + rule + "/clashes",
-                "items-without-rule?limit=100", "items/" + item(number) + "/rules");
+                "items-without-rule?limit=100", "items/" + item(number) + "/rules",
+                "items/" + item(number) + "/hanging");
 
         for (var address : addresses) {
             assertFalse(get(MAP + address).toString().contains("The end of the "), address);

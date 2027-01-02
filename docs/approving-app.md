@@ -314,6 +314,21 @@ GET /owner/map/items/5aba4533-e2df-3aad-aa1f-bcf0e8b9781b
 GET /owner/map/items/5aba4533-e2df-3aad-aa1f-bcf0e8b9781b/rules
 ```
 
+**Everything that hangs on it.** If the record changes, which rules should the owner look at? This list also has the rules that the record led to only by way of others: a rule that replaces a part of one that hangs on the record, and one that clashes with such a rule.
+
+```text
+GET /owner/map/items/5aba4533-e2df-3aad-aa1f-bcf0e8b9781b/hanging
+
+200 {"items":[
+       {"rule":"77f0…","isCurrent":true,…,"steps":2,"from":"2a2dc204-de93-46f4-aa1b-75826c1c671d","by":"replaces-part"},
+       {"rule":"2a2dc204-de93-46f4-aa1b-75826c1c671d","isCurrent":true,…,"steps":1,"from":null,"by":"comes-from"}],
+     "next":null,"upTo":8,"isNewest":true}
+```
+
+To explain an entry, follow `from`: "replaces a part of *Log each order*, which comes from ADR-1001". Each rule in `from` is in the same list, maybe on another page, and has one step less. The newest rule is first, whatever its `steps`, so read all pages before you draw the ways.
+
+To show it without clashes, ask with `?clashes=false`. **Do not just leave out the entries with `by` `clash`**: a rule that hangs on one of them would stay, with a way that leads through nothing. And a rule that is reached sooner by a clash would be gone, although it may also be reached without one in more steps.
+
 If `inSettings` is `false`, no source in the settings reads this record any more, so say that it is shown as it was last read. A decision that `waits` has a question only if `GET /owner/questions` lists one; otherwise it can stay so for good.
 
 Ignore an item whose `kind` you do not know: later there can be others, and their `record` is `null`. A title, a file name and the text of a record can have hidden characters, and nothing warns: [show text as text](#show-text-as-text), and mark them yourself.

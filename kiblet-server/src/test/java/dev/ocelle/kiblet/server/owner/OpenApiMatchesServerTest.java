@@ -111,7 +111,7 @@ class OpenApiMatchesServerTest extends AgainstTheFile {
     void theExampleOfEachAddressOfTheOverviewFitsItsSchema() {
         var overview = operations().entrySet().stream().filter(known -> known.getKey().startsWith("GET /owner/map/"))
                 .toList();
-        assertEquals(9, overview.size());
+        assertEquals(10, overview.size());
         overview.forEach(known -> {
             var answer = known.getValue() + "/responses/200/content/application~1json";
             assertFits(answer + "/schema", FILE.at(answer + "/example").toString(), known.getKey());

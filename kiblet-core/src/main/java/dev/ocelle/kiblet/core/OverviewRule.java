@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 package dev.ocelle.kiblet.core;
 
+import dev.ocelle.kiblet.core.map.MapView.JoinedBy;
 import dev.ocelle.kiblet.core.map.MapView.RuleCounts;
 import dev.ocelle.kiblet.core.map.MapView.SaidBy;
 import java.util.List;
@@ -67,6 +68,15 @@ public record OverviewRule(RuleId rule, boolean isCurrent, int itemsUsed, int cl
         public Clash {
             Objects.requireNonNull(other, "other");
             Objects.requireNonNull(saidBy, "saidBy");
+        }
+    }
+
+    /** A rule that hangs on an item, and how: as {@link dev.ocelle.kiblet.core.map.MapView.Hanging}. */
+    public record Hanging(OverviewRule rule, int steps, Optional<RuleId> from, JoinedBy by) {
+        public Hanging {
+            Objects.requireNonNull(rule, "rule");
+            Objects.requireNonNull(from, "from");
+            Objects.requireNonNull(by, "by");
         }
     }
 
