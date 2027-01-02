@@ -28,8 +28,8 @@ The core gets a small port for a graph, and the storage port one method that giv
 | Only what a person approved counts | agents, approvals and access never ask the graph (PD-5) | pass |
 | Core free of Spring, storage, I/O | PD-1: plain interfaces and records; no Cypher | pass |
 | Projects apart, nothing revealed | only the owner asks; agents get nothing new (C-003) | pass |
-| Adapters chosen by configuration, one shared suite for a port | PD-1, PD-2, PD-11; jars from outside wait for OD-3 | pass |
-| Test first, 90 percent, CI budget | PD-11, PD-12 | pass |
+| Adapters chosen by configuration, one shared suite for a port | PD-1, PD-2, PD-14; jars from outside wait for OD-3 | pass |
+| Test first, 90 percent, CI budget | PD-14, PD-15 | pass |
 | Public repository | made-up data only | pass |
 
 ## Decisions
