@@ -133,3 +133,25 @@ First the module's build file: exact version, without `org.graalvm.*`; for its t
 Every subtask has its tests, `./gradlew verify` is green, and the Activity Log names each new test with its red and its green run.
 
 ## Activity Log
+
+### 2027-01-02, java-jenny: the first figure (T012, first part)
+
+**In plain runs at most 633 MB, with the whole heap in use from the start 709 MB. Both are below 768 MB.** 1 MB is 1,024 kB here.
+
+How it was made: a throw-away program starts the main class of the packaged server, with the new module in the file, on a database with the largest data. In the same Java process it opens a copy of it, reads that with `since` in parts of 200 and fills ArcadeDB 26.12.1 by the data model with Cypher, without a pause. Then it reads all versions and links of the graph into memory 20 times, as `Tally` will need them. Meanwhile a client in another process, signed in as the owner, asks six questions of the overview of the server over HTTP without a pause. No write-ahead log, 32 MB of pages, one worker for background work. The figure is `VmHWM` of the process at the end.
+
+| Data | Java options | Graph | MB |
+|---|---|---|---|
+| `MANY_CLASHES` | `-Xmx384m` | on | 565, 551, 633 |
+| `MANY_KINDS` | `-Xmx384m` | on | 587 |
+| `MANY_CLASHES` | `-Xmx384m`, all of it in use from the start | on | 709 |
+| `MANY_KINDS` | the same | on | 687 |
+| `MANY_CLASHES` | `-Xmx384m` | off | 427 |
+| `MANY_CLASHES` | `-Xmx256m` | off | 311 |
+| `MANY_CLASHES` | `-Xmx384m`, all of it in use from the start | off | 598 |
+
+One run each but for the first row. No run ran out of memory, and no question was refused. Each filling had all 50,000 records and 2,505 rules, with `MANY_CLASHES` also 60,016 contradictions, in 312 parts. Putting them took 3.6 to 5.2 seconds in all; the slowest part took 0.9 to 1.4 seconds. 18 MB on the disk.
+
+Not covered: agents, approvals and more than one connection at a time; following changes; a graph that runs for hours; one processor, where Java collects in another way; the code of T013 and T014 and of the runner. The copy of the store in the same process makes the figure larger than it will be. With the whole heap in use 59 MB are left, so T024 has to look at all connections busy. Without the graph, `-Xmx384m` can go beyond 512 MB.
+
+So far: `kiblet-graph-arcadedb/build.gradle` and its lock file, `settings.gradle`, the line for run time and the lock file of the server. No version that the server had before changed. 20 new libraries, those of research R-10, none of `org.graalvm`; OSV knows no advisory for any of them in its version. The server file has 75,820,214 bytes. Not done yet: `sonar-project.properties`, `README.md`, `verify`.

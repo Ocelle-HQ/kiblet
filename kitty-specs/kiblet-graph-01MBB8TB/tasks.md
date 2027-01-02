@@ -156,6 +156,7 @@ None before the merge. The graph is off until someone sets `kiblet.graph`.
 2. **Later figures in WP03 and WP05** are taken the same way; the first call is noted beside them.
 3. **The first read for a graph (WP02, T007).** Ruling 1 does not hold for it: the graph is made at each start, so the first part is no rare case. It held the store for 130 to 160 ms, more than the 100 ms of NFR-003. With parts of 1, 10, 50, 100 and then 200 it was 80 to 95 ms on two forms and 114 to 118 ms on the hardest one, in a process that did nothing before. So the runner (T020) starts a making with these parts. The limit stays. WP04 measures the first part in the running server; more than 100 ms is a hand-back.
 4. **A `Beside` that throws (WP02, T010).** The desk does not catch it, as the port forbids it. The server's `Beside` therefore lets nothing out, also no `Error` (T020, T022).
+5. **Memory, the first figure (WP03, T012).** At most 709 MB for the whole process with the graph, the largest data and the whole heap of 384 MB in use; 551 to 633 MB in plain runs. So WP04 starts. WP05 (T024) measures with all connections busy, as only 59 MB are left. Without the graph, 384 MB of heap can need up to 598 MB, more than the 512 MB of BD-4: for a server with 512 MB the guide names a smaller heap, which T024 measures with all of it in use.
 
 ## Readiness
 
