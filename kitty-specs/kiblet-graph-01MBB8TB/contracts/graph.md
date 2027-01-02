@@ -15,7 +15,7 @@ record RuleLine(RuleId rule, long place, List<VersionLine> current, Set<ItemId> 
 record VersionLine(State state, Reach reach, Set<WorkKind> kinds) {}
 ```
 
-- At most `most` items, and at most `most` rules or all rules of the act that reaches it: a part never ends inside one act. Fewer are allowed, none only if nothing of either is left up to `upTo`. `upTo` moves forward unless `isNewest`.
+- At most `most` items, and at most `most` rules or all rules of the act that reaches it: a part never ends inside one act. Fewer are allowed, also none. `upTo` moves forward unless `isNewest`.
 - An item or rule comes in the part that has its last entry or change, as it stands at that moment. One that changes between two parts comes again. A rule can come before the items and rules that it names.
 - All projects that exist are in each part.
 - No text, title, address or person, but in `shownFrom`, which never leaves the memory.
@@ -30,7 +30,7 @@ record Hanging(RuleCounts rule, int steps, Optional<RuleId> from, Connection by)
 List<Hanging> hanging(ItemId item, boolean withClashes, Optional<RuleId> after, int most);
 ```
 
-Shared: of several rules one step nearer, `from` is the newest. If both kinds of connection join the two, `by` is `REPLACES_PART`.
+Shared: of several rules one step nearer, `from` is the newest. If both kinds of connection join the two, `by` is `REPLACES_PART`. Only a link that names a part connects. None of this depends on `after` and `most`. A place in `after` is for one value of `withClashes`.
 
 ## The graph (`core.graph`)
 
@@ -77,10 +77,10 @@ Signed in only. They follow the rules of the other addresses under `/owner`, als
 | Reason | Made again |
 |---|---|
 | `failed` | by itself, after 5 seconds and then later and later, up to an hour |
-| `folder-in-use`, `folder-not-kiblets`, `folder-unusable`, `too-little-memory`, `size-limit`, `disk-nearly-full` | at the next start, or when the owner asks |
+| `folder-in-use`, `folder-not-kiblets`, `folder-unusable`, `out-of-memory`, `size-limit`, `disk-nearly-full` | at the next start, or when the owner asks |
 | `ended-three-times` | at the next start after an orderly stop, or when the owner asks |
-| `wrong-setting`, `no-answer` | only at the next start of the server |
+| `wrong-setting`, `heap-too-small`, `no-answer` | only at the next start of the server |
 
-**`POST /owner/graph/attempts`**: 202, and the graph is made at once if it is broken; else nothing happens. 409 if it is off, or only a new start of the server helps.
+**`POST /owner/graph/attempts`**: 202, and the graph is made at once if it is broken; else nothing happens. 409 with the code `graph-off`, or `needs-restart` if only a new start of the server helps.
 
 **`GET /owner/map/items/{item}/hanging?clashes=&after=&limit=`**: position, projects and parts as `/owner/map/items/{item}/rules`; each entry has the fields of a rule there, `steps`, `from` (the identifier of a rule or `null`) and `by` (`comes-from`, `replaces-part`, `clash`). `clashes=false` leaves that kind of connection out of the whole walk; without it clashes count. 404 for an unknown record; an empty list if nothing hangs on it. It says nothing about who answered.

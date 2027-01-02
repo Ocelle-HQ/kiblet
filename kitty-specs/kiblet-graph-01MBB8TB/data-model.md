@@ -27,11 +27,11 @@
 |---|---|---|
 | off | | stays |
 | making | the position is the newest | complete |
-| complete | a change is stored | behind |
+| complete | a change is stored, also while the last part is put | behind |
 | behind | the position is the newest | complete |
 | making, complete, behind | a failure | broken; made new later |
 | making, complete, behind | a limit, or a lack of memory | broken until the next start or the owner's wish |
 | making, complete, behind | a call that does not come back | broken until the next start |
-| at the start | a folder that cannot be used, too little memory, three ends | broken until the next start or the owner's wish; after three ends, a start after an orderly stop |
-| at the start | a wrong setting | broken until the next start |
-| broken | the time of the next try, or the owner's wish | making |
+| at the start | a folder that cannot be used, three ends | broken until the next start or the owner's wish; after three ends, a start after an orderly stop |
+| at the start | a wrong setting, a heap that is too small | broken until the next start |
+| broken, unless only a new start helps | the time of the next try, or the owner's wish | making |
