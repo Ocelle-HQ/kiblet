@@ -1,0 +1,31 @@
+{
+  "entries": [
+    {
+      "created_at": "2027-01-02T13:21:01.783098Z",
+      "decision_id": "01MBB8Z3AQFSRKN6WBPH1AB0YE",
+      "final_answer": "only the number, and to call report_drift before sending work back (recommended)",
+      "input_key": "what-get-rules-shows",
+      "mission_id": "01MBB8ER2TNVYNP5QD8NKMX31V",
+      "mission_slug": "kiblet-short-exceptions-01MBB8ER",
+      "opened_by": "orchestrator",
+      "options": [
+        "only the number, and to call report_drift before sending work back (recommended)",
+        "the number, and the cases at the files that the agent names, at most 3 for a rule and 10 in the answer",
+        "the number, and the cases of the work that the agent names in a new argument",
+        "the newest 3 instead of 10, and the number"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "What does get_rules show about the exceptions behind a rule?",
+      "rationale": "Chosen by the operator on 2 January 2027, who knows that an agent may not follow the sentence. With it: the sentence names the exact call and says what to do without it, and report_drift never lets an agent conclude from a cut list that nothing was allowed.",
+      "resolved_at": "2027-01-02T13:24:05.440650Z",
+      "resolved_by": "operator",
+      "slot_key": "specify.what-get-rules-shows",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MBB8ER2TNVYNP5QD8NKMX31V",
+  "version": 1
+}
