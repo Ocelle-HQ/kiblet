@@ -1,0 +1,19 @@
+{
+  "wp_id": "WP04",
+  "captured_at": "2027-01-02T17:15:26Z",
+  "base_branch": "feat/kiblet-graph",
+  "base_commit": "f7f85750426a588497c5b489e09e18dcff06f795",
+  "test_runner": "pytest",
+  "total": 1,
+  "passed": 0,
+  "failed": 1,
+  "skipped": 0,
+  "failures": [
+    {
+      "test": "<gate-coverage-junit>",
+      "error": "no JUnit XML artifact produced by the scoped run",
+      "file": "unknown"
+    }
+  ],
+  "source_identity": "GateCoverageScopeSource/junit_xml"
+}
