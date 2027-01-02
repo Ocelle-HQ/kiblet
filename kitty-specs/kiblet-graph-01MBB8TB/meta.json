@@ -12,5 +12,7 @@
   "purpose_tldr": "Kiblet can keep a copy of all connections in a graph, which gives the same answers as the database and can do no harm.",
   "slug": "kiblet-graph-01MBB8TB",
   "target_branch": "feat/kiblet-graph",
-  "topology": "coord"
+  "topology": "coord",
+  "vcs": "git",
+  "vcs_locked_at": "2027-01-02T14:36:24.696252+00:00"
 }

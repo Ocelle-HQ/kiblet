@@ -96,7 +96,7 @@ Specification: *Domain Language*, BD-5, User Story 2, FR-006, NFR-001. Plan: PD-
 
 ### T002: The port and all stores
 
-`MapView.hanging` with `Hanging` and `Connection` as the contract says. SQLite: the version that a link names gives its rule by the table of proposals; only links that name a part. The store in memory, the example, `AdapterJar` and the tests that implement a view. By hand, `-Xmx256m`, full size, every form and the chain and circle (made first, see T003), each call, also the first: more than 700 ms is a hand-back. Put the figures in the log.
+`MapView.hanging` with `Hanging` and `JoinedBy` as the contract says. SQLite: the version that a link names gives its rule by the table of proposals; only links that name a part. The store in memory, the example, `AdapterJar` and the tests that implement a view. By hand, `-Xmx256m`, full size, every form and the chain and circle (made first, see T003), each call, also the first: more than 700 ms is a hand-back. Put the figures in the log.
 
 ### T003: Shared tests
 
@@ -115,3 +115,70 @@ Specification: *Domain Language*, BD-5, User Story 2, FR-006, NFR-001. Plan: PD-
 Every subtask has its tests, `./gradlew verify` is green, and the Activity Log names each new test with its red and its green run.
 
 ## Activity Log
+
+### 2027-01-02, java-jenny: stopped at H-1, the time of `hanging` in SQLite
+
+T001 and T003 are made, and T002 but for the build of the example, which was not run. T004, T005 and `verify` are not begun.
+
+**Measured** by hand: `-Xmx256m`, 2,500 rules, 50,000 records, parts of 101, a new process for each row, 12 calls, in ms. "Not cached": the file was dropped from the file cache of the system before the process began.
+
+| Form | First, with clashes / without | First, not cached, with / without | Later calls |
+|---|---|---|---|
+| MILD | 357 / 422 | 931 / 736 | 155 to 295 |
+| ONE_GROUP | 362 / 388 | 794 / 870 | 159 to 287 |
+| MANY_KINDS | 472 / 510 | 1,570 / 1,835 | 276 to 548 |
+| MANY_CLASHES | 527 / 526 | 1,201 / 1,206 | 223 to 645 |
+| LONG | 385 / 372 | 781 / 825 | 155 to 319 |
+| SHORT | 555 / 750; five more runs 550 to 633 / 511 to 616 | 1,426 / 1,537 | 312 to 536 |
+| ONE_RECORD | 361 / 338 | 800 / 836 | 154 to 288 |
+| DIFFERENT_KINDS | 461 / 557 | 1,444 / 1,637 | 280 to 475 |
+| CHAIN | 366 / 306 | 785 / 711 | 166 to 274 |
+| CIRCLE | 332 / 335 | 718 / 738 | 138 to 276 |
+
+With the whole list in place of a part, the first call took 294 to 745 (SHORT 745). The question `rulesOf`, which was there before, needs the same pass: first 281 to 421 cached and 711 to 1,135 not cached on six forms, and 513 to 677 cached on SHORT.
+
+**Red, then green.** With `Tally.hanging` empty: 6 new tests of `TallyTest`, 8 new stories on SQLite, both random histories on SQLite and `MadeUpTest.theChainAndTheCircleHangOnTheFirstRecord` failed on the missing rules. The four new tests of `BrokenStoresTest` failed first because no failure was named yet. Now green: core 2,225, shared tests 175 (selected), SQLite 49 (selected). `SqliteMapTest.theRuleOfWhichAPartIsReplacedIsFoundByItsVersion` was written after the query; its red run is in the next entry.
+
+**Changed in old tests.** No assertion is removed. In `MapHistories` a yes now replaces as a whole what the version names, where it was a random rule before; that this happens is now asserted. `MapView.Connection` hides `java.sql.Connection` in a class that implements `MapView`, so `SqliteMap` names that one in full.
+
+### 2027-01-02, java-jenny: finished after ruling 1
+
+T001 to T005 are made. `./gradlew verify` in the lane: `verify exit 0 after 293 s` (main checkout before: 345 s). Tests: core 2,227 (1 skipped), shared 321, SQLite 503, server 1,465, Git source 129, source tests 21, checks 157, example 152; no failures.
+
+**Measured as ruling 1 says**: one call, then 20 more, `-Xmx256m`, 2,500 rules, 50,000 records, parts of 101, file cached, in ms.
+
+| Form | First, with clashes / without | Slowest of the 20, with / without |
+|---|---|---|
+| MILD | 355 / 353 | 217 / 266 |
+| ONE_GROUP | 325 / 346 | 219 / 221 |
+| MANY_KINDS | 511 / 472 | 451 / 328 |
+| MANY_CLASHES | 416 / 404 | 338 / 322 |
+| LONG | 352 / 323 | 194 / 262 |
+| SHORT | 528 / 571 | 466 / 434 |
+| ONE_RECORD | 295 / 399 | 216 / 205 |
+| DIFFERENT_KINDS | 471 / 587 | 549 / 368 |
+| CHAIN | 308 / 330 | 206 / 200 |
+| CIRCLE | 339 / 288 | 198 / 195 |
+
+**Red, then green.** `./gradlew :<module>:test --tests <class>`; all are green in `verify`.
+
+| Test | Red, and why |
+|---|---|
+| `SqliteMapTest.theRuleOfWhichAPartIsReplacedIsFoundByItsVersion` | the query kept from its index (`+p.version`): `was: <[..., SCAN p USING INDEX proposal_by_reach]>` |
+| `OverviewTest.whatHangsOnAnItemComesWithItsRulesAndInParts`, `whatThereIsNotIsEmpty` | `mapHanging` always empty |
+| `HangingAddressTest`, all but the next row | without the address: `[unknown-item] ... 404`. The very first red run was for a wrong reason (a null pointer in the test's own set-up), so it was repeated |
+| `HangingAddressTest.aPartEndsWhenItsTextsAreTooLong` | size of an entry taken as 0: `expected: <49> but was: <51>` |
+| the same class, `theListComesInParts...`, a second time | the mark without the value of `clashes`: `expected: <400 bad-request> but was: <200 ...>` |
+| `MapNumbersTest.whatHangsOnARecordIsAsAPlainCount`, `aListReadInPartsOfOne...`; three tests of `MapAddressesTest`; `MapGuideTest` | without the address: 404 |
+
+`AllowedTest` got the new method in its list; it was not seen red without that line.
+
+**Changed assertion.** `OpenApiMatchesServerTest`: 9 addresses of the overview are now 10. The old one caught an address that the test does not find in the file, so that its example is never compared. With the path missing from the file: `expected: <10> but was: <9>`; with it, green. Nothing else is changed or removed.
+
+**Interpretations.**
+- `MapView.Connection` of the contract is named `MapView.JoinedBy`, as the old name hid `java.sql.Connection` in every adapter for SQL. The values, and `by` in the API, stay. `contracts/graph.md` still has the old name.
+- An entry of the answer is flat: the fields of `ShortRule`, then `steps`, `from`, `by`.
+- `MapHistories`: a yes replaces as a whole what its version names, where it was a random rule before. Without this a whole replacement would not be what the links say.
+- `OwnerDesk.mapRulesFrom` and `mapHanging` share one private method for "no such item", so `mapRulesFrom` changed in form, not in its answers.
+
+**Files outside the owned list**: `OwnerDesk`, `OverviewRule`, `AllowedTest`, `OverviewTest` (the desk), `OpenApiMatchesServerTest` (the count), `BrokenStores`, `BrokenStoresTest` (T003), `docs/adapters.md` (T005). Each is asked for by a subtask.
