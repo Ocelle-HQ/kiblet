@@ -596,8 +596,13 @@ public abstract class MapContract {
         assertEquals(List.of("3: 3 CLASH 2", "2: 2 REPLACES_PART 1", "1: 1 COMES_FROM"), hanging(1, true));
         assertEquals(List.of("2: 2 REPLACES_PART 1", "1: 1 COMES_FROM"), hanging(1, false));
         assertEquals(List.of(), hanging(2, true));
-        assertEquals(List.of("3: 0 1", "2: 0 1", "1: 1 0"), ask(map -> map.hanging(record(OF_APPLE, 1).id(), true,
-                Optional.empty(), ALL)).stream().map(hanging -> says(hanging.rule())).toList());
+        assertEquals(List.of("3: 0 1", "2: 0 1", "1: 1 0"), numbersOfHanging(true));
+        assertEquals(List.of("2: 0 1", "1: 1 0"), numbersOfHanging(false), "the clash still counts");
+    }
+
+    private List<String> numbersOfHanging(boolean withClashes) {
+        return ask(map -> map.hanging(record(OF_APPLE, 1).id(), withClashes, Optional.empty(), ALL)).stream()
+                .map(hanging -> says(hanging.rule())).toList();
     }
 
     /** From the record to rule 1, and not on to rule 2, of which rule 1 replaces a part. */
