@@ -163,3 +163,60 @@ The store in memory, the example, `AdapterJar` and the tests that implement a vi
 Every subtask has its tests, `./gradlew verify` is green, and the Activity Log names each new test with its red and its green run.
 
 ## Activity Log
+
+### 2027-01-02, java-jenny: finished
+
+T006 to T011 are made. `./gradlew verify` in the lane: `verify exit 0 after 309 s` (WP01: 293 s; main checkout before WP01: 345 s). Tests: core 2,272 (1 skipped), shared 397, SQLite 567, server 1,465, Git source 129, source tests 21, checks 157, example 166; no failures. No new table, column or layout change.
+
+**Measured as ruling 1 says**: SQLite, `-Xmx256m`, 2,500 rules, 50,000 records, parts of 200, in ms. One call, then 20 more, for each of the first 15 parts and every tenth after them; the table has the slowest part. "First" is the first part of a new process. "Following" is a part after one act and one entry, first call and slowest of 20.
+
+| Form | First | Slowest of the 20 (middle) | Following | All parts, each once |
+|---|---|---|---|---|
+| MILD | 140 | 57 (40) | 5.0 / 5.7 | 4,960 |
+| ONE_GROUP | 186 | 67 (48) | 4.5 / 4.6 | 5,691 |
+| MANY_KINDS | 158 | 68 (55) | 3.9 / 3.9 | 5,150 |
+| MANY_CLASHES | 154 | 59 (53) | 3.8 / 4.1 | 5,154 |
+| LONG | 134 | 48 (40) | 5.1 / 4.9 | 5,353 |
+| SHORT | 158 | 82 (80) | 7.0 / 7.3 | 5,906 |
+| ONE_RECORD | 130 | 46 (41) | 4.9 / 6.5 | 4,470 |
+| DIFFERENT_KINDS | 150 | 64 (56) | 4.9 / 5.6 | 4,867 |
+| CHAIN | 131 | 63 (49) | 3.8 / 5.2 | 4,998 |
+| CIRCLE | 157 | 67 (44) | 4.9 / 4.9 | 5,490 |
+
+Filling takes 312 parts (SHORT 325). **The first part of a new process is above 100 ms on every form**, in earlier runs up to 262. When each part was asked once, the slowest after the first took 74 to 100.4 in this run, and up to 141 in an earlier run of nearly the same code.
+
+The first version was too slow: up to 159 (MANY_KINDS), and SHORT 137 after the first two of these three changes. So the effects are grouped by version before the rule is looked up; records wait until all changed rules are given; a part takes no further rule once it has 2,000 versions. The contract allows a part with fewer.
+
+**Red, then green.** `./gradlew :<module>:test --tests <class>`; all are green in `verify`. "Empty feed" is `since` that returns an empty, newest part.
+
+| Test | Red, and why |
+|---|---|
+| `MemoryFeedTest`, `SqliteFeedTest`, the example's `MemoryFeedTest` | empty feed: 8 of 11 stories, such as `manyEntriesOfOneRecordHideNoOther`: `expected: <[1, 2]> but was: <[]>` |
+| the other three stories of `FeedContract` | `whatHappensBetweenTwoPartsIsNotMissed` and `noTextIsInAPart` by the broken feeds below; `anEmptyStoreHasOnePartWithoutAnything` with an empty history counted as 1 |
+| `SqliteFeedTest.aPartLooksAtALimitedNumberOfEntries`, `aPartReadsNoText...` | empty feed, no queries |
+| `SqliteFeedTest.aPartThatCannotHaveAllRules...` | `expected: <[1, 0]> but was: <[1, 1]>` (its first form, with one rule) |
+| `SqliteFeedTest.aPartEndsEarlyIfItsRulesHaveManyVersions` | both rules came in one part |
+| `MemoryGraphTest`, `SqliteGraphTest`, `MemoryGraphHistoriesTest` (shared and example), `SqliteGraphHistoriesTest` | empty feed: `expected: <Position[upTo=19...]> but was: <Position[upTo=0...]>` |
+| the three new stories of `GraphContract` | by the broken graphs below; the position also with `isNewest` always true |
+| `BrokenGraphsTest` (8), the 8 new tests of `BrokenStoresTest` | no failure named yet. `losesTheLinksOfAnItemThatComesAgain` was found by no story at first: the story put the rule again in the same part. It now puts the item alone |
+| `BesideTest`, also all of `OverviewTest` with a graph | desk without `Beside`: `expected: <[]> but was: <[OverviewRule...` |
+| `BesideTest`: an answer from a newer position | compared with `<=`: `but was: <[]>` |
+| `BesideTest`: never inside the store | asked inside: `a call to the store from inside a call to the store` |
+| `BesideTest.nothingButTheOverviewAsksIt` | `projects()` asks it: `expected: <0> but was: <1>` |
+| `OverviewTurnsTest.eachQuestionOfTheOverviewTakesItsTurn` | `mapHanging` also asks the store without the lock: only its case fails, `expected: <1> but was: <2>` |
+| `OverviewTurnsTest.whatTheGraphAnswersDoesNotWait...`, `anAnswerThatIsTooOld...` | desk without `Beside`: `it still waits`; `it has looked ==> expected: <2> but was: <1>` |
+
+Not seen red: `BesideTest.withoutAnAnswerTheStoreIsAsked` and the case of an older position, which pass without a `Beside` too.
+
+**Changed in old tests.** No expected value changed. `OverviewTest` asks `desk()` in place of `source.owner`, so that it runs again with a graph; with an unknown item taken for an empty list, `whatThereIsNotIsEmpty` fails in both. `OverviewTurnsTest` makes its `Kiblet` with a `Beside` that has nothing unless a test wants it; its three old tests are as they were. In `BrokenStoresTest` the helper is split, and a wrong reason now reads "did not fail for this reason". It caught a real slip: a filter in `MemoryMap` changed what `losesARecordUnderItsNewName` shows, so the filter went to `MemoryGraph`. `MapHistories` also asks all of `SOURCES`.
+
+**Files beside the list.** New: `core/graph/package-info.java`, `MemoryFeed` (shared tests), `FeedSide` and `MemoryGraphHistoriesTest` (example). `ApprovalTest` only to compile. `OverviewTurnsTest` as T010 says.
+
+**Interpretations.**
+
+- `Tally.withCountingLinks` is public in place of the private rule for links; `Tally` uses it itself. The store in memory and the example make their overview from the same lines as their feed.
+- "One step" left out: only what comes from the item itself is found. "One replaced version": its items are lost when the rule comes again; a second broken graph keeps the version itself.
+- `BrokenGraphsTest` names one or two stories for each mistake, not all that fail: most fail many.
+- The guide lists eight classes for a store, not seven: `GraphHistories` too, because only it shows a change that a feed misses.
+- `Beside.NONE` is the "none" of the old constructor.
+- An unknown rule still costs the store no count: the desk asks the map only after it has found the rule.
