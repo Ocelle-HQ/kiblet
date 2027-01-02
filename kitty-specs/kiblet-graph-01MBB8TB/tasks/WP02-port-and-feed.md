@@ -152,7 +152,7 @@ The store in memory, the example, `AdapterJar` and the tests that implement a vi
 
 ### T010: The desk
 
-`Beside`, given to `Kiblet` by one more constructor; the old one stays and means none. `OwnerDesk` splits each question of the overview as PD-5 says. Every test of `OverviewTurnsTest` stays as it is; new ones: while an overview of the store holds the lock, a question that the graph answers ends; one whose answer is too old waits for its turn outside the store. Tests with a planted `Beside`: an answer from the newest position is used; one from an older or a newer one is not; nothing; it is never asked inside the store; a change between the question and the look; no other desk asks it.
+`Beside`, given to `Kiblet` by one more constructor; the old one stays and means none. `OwnerDesk` splits each question of the overview as PD-5 says. Every test of `OverviewTurnsTest` stays as it is; new ones: each question of the overview, also `mapHanging`, takes its turn; while an overview of the store holds the lock, a question that the graph answers ends; one whose answer is too old waits for its turn outside the store. Tests with a planted `Beside`: an answer from the newest position is used; one from an older or a newer one is not; nothing; it is never asked inside the store; a change between the question and the look; no other desk asks it.
 
 ### T011: The guide
 
