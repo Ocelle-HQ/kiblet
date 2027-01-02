@@ -4,27 +4,27 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: kiblet-graph-01MBB8TB
 mission_id: 01MBB8TBP8NAK9ZDYQ52F1YGB4
-generated_at: '2027-01-02T17:15:03.992959+00:00'
+generated_at: '2027-01-02T17:40:01.116341+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
     path: kitty-specs/kiblet-graph-01MBB8TB/spec.md
-    sha256: 87ec03ff00ae34f6291b67ac24d168f34965fda6f867838ba04a1972528b2c91
+    sha256: 8a48034a0609a26fff02ab861b48ed0840dbf4408de7440045fb803bd3ed29c5
   plan.md:
     path: kitty-specs/kiblet-graph-01MBB8TB/plan.md
     sha256: 217f46bb6a2214f637301a6fed9164b9992c05228f8d56da4a145bb7d4d04596
   tasks.md:
     path: kitty-specs/kiblet-graph-01MBB8TB/tasks.md
-    sha256: 3223ef7a59846b15b8fcf4492ce66d37af48dae2ae0bf162c77b1d9adf5fbd29
+    sha256: 9200ea11a9cf318003b24a8f5a05a11ebf1ee22b41b0fc602e18de6a3c89c27b
   charter:
     path: .kittify/charter/charter.yaml
     sha256: f2e2bea18449b6c6e323376e6147e018c7b3d56701d7d2e547c16a649510a989
 verdict: ready
 issue_counts:
+  high: 0
   medium: 1
   low: 0
   critical: 0
-  high: 0
   info: 0
 findings:
 - id: U1
