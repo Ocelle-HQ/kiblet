@@ -1,0 +1,14 @@
+# Research
+
+Made on 2027-01-02 in a cloud container with 4 processors, Java 25.0.5, the code of pull request 41 and the made-up data of issue 32 with 2,505 current rules, 26,000 versions, 50,000 records and 150,000 entries. The programs are not committed.
+
+- **R-1 Data.** Databases of 398 to 484 MB in the forms `MILD`, `MANY_CLASHES`, `MANY_KINDS` and `ONE_RECORD`.
+- **R-2 Filling and asking, `-Xmx256m`.** Three forms side by side (not `MANY_KINDS`): 9 to 12.7 seconds in all, of which 5 to 5.5 for the records. 27 to 43 MB on the disk with the write-ahead log. The process, without Kiblet, took 309 to 390 MB. Questions about one thing took 1 to 30 ms when warm; all 60,016 contradictions 100 to 180 ms; walking all 2,505 rules by steps 130 to 290 ms. A chain of 15 steps took 4 to 25 ms, so up to 1.6 ms for a step. Seven daemon threads.
+- **R-3 Following.** 3,000 changes of one rule: 3.2 to 3.4 ms each, 49 ms at worst. The folder took 14.4 MB without the write-ahead log and up to 77 MB with it.
+- **R-4 Another database.** The drafts of ten questions and seven changes gave equal answers on ArcadeDB 26.12.1 and Neo4j 2026.11.0, after three rounds of replacing. One of the ten had an empty answer on both, so it says little; WP02 asks it again with a record that is used.
+- **R-5 What the feed costs the store**, read with Python over SQLite 3.55.0, the slowest form: changed rules after the newest mark 2.4 ms when read from the table of effects (`MILD`); a whole pass with the last change of each rule 26 to 57 ms; five rules with all their versions 12 to 22 ms, among them one with very many versions; 500 entries of records with their items under 1 ms. Decision: no index, so no new layout.
+- **R-6 Inside the server file.** ArcadeDB without GraalVM, packed into `kiblet-server.jar`, makes a database, answers and is deleted. All its threads are in the thread group of the thread that opened it, and an `OutOfMemoryError` thrown on that thread reached the group and not the handler that ends the server. It says that it cannot keep an interrupt from closing its files. The file grew from 47,971,372 to 75,801,084 bytes: 27.8 MB.
+- **R-7 Without more libraries than that it does not run.** Leaving out the geographic ones fails with `NoClassDefFoundError` when a database is made. Only the GraalVM parts (JavaScript) can go.
+- **R-8 Log.** By itself it writes `log/arcadedb.log` beside the working folder and lines to the console. With a logger set before its first use it writes neither.
+- **R-9 Advisories.** None known on OSV for the engine 26.12.1, antlr4-runtime 4.13.2, gson 2.15.0, lz4-java 1.15.0, disruptor 1.2.21, lucene-core 10.6.0, jvector 4.0.2 and jts-core 1.20.0. Older engines have some. WP02 asks for every library in the lock file, also the ones not named here.
+- **Not measured yet**: memory of the whole server with the graph, approvals while it fills, a chain and a circle of 2,500 rules, a real lack of memory.
