@@ -77,10 +77,13 @@ public abstract class MapContract {
     private static final SourceKey OF_CHERRY =
             new SourceKey("cherry-records", "/repos/cherry", "main", "adr", Optional.of(CHERRY));
 
+    /** Most stories have these sources in the settings. */
+    static final List<SourceKey> CONFIGURED = List.of(FOR_ALL, OF_APPLE, OF_BANANA);
+
     private static final int ALL = 100;
 
     private Store store;
-    private List<SourceKey> configured = List.of(FOR_ALL, OF_APPLE, OF_BANANA);
+    private List<SourceKey> configured = CONFIGURED;
     private int acts;
     private int entries;
 

@@ -22,6 +22,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,14 +69,22 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
 
     /** The last entry of record ?2 in the sources whose rows are listed in ?1. */
     static final String LAST_ENTRY = """
-            SELECT r.source AS source FROM json_each(?1) AS s
+            SELECT r.source AS source, r.seq AS seq FROM json_each(?1) AS s
               CROSS JOIN record_entry AS r INDEXED BY record_entry_by_record ON r.source = s.value AND r.number = ?2
              ORDER BY r.seq DESC LIMIT 1""";
 
-    private record Row(long seq, ItemId id, ItemKind kind, long place, int number) {}
+    record Row(long seq, ItemId id, ItemKind kind, long place, int number) {}
 
     /** The sources that were ever read, by their rows, and the rows that are places which configured sources read. */
-    private record Places(Map<Long, SourceKey> sources, Set<Long> read) {}
+    record Places(Map<Long, SourceKey> sources, Set<Long> read) {
+
+        /** The rows of all sources that read the place of this one. */
+        Map<SourceKey, Long> besides(long source) {
+            return sources.entrySet().stream()
+                    .filter(other -> isSamePlace(other.getValue(), sources.get(source)))
+                    .collect(Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey));
+        }
+    }
 
     @Override
     public Position position() {
@@ -139,6 +148,11 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
 
     private static Optional<Row> find(Connection on, ItemId item) throws SQLException {
         return read(on, ITEM + "id = ?", SqliteMap::row, item.value().toString()).stream().findFirst();
+    }
+
+    /** {@code place}: the row of a source, the first one of its place. */
+    static Row find(Connection on, long place, int number) throws SQLException {
+        return read(on, ITEM + "place = ? AND number = ?", SqliteMap::row, place, number).getFirst();
     }
 
     private static Row row(ResultSet row) throws SQLException {
@@ -280,7 +294,7 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
         return tally;
     }
 
-    private static RuleId rule(ResultSet row) throws SQLException {
+    static RuleId rule(ResultSet row) throws SQLException {
         return new RuleId(UUID.fromString(row.getString("rule")));
     }
 
@@ -295,17 +309,17 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
     }
 
     /** An empty text is for all projects. */
-    private static Reach reach(String project) {
+    static Reach reach(String project) {
         return project.isEmpty() ? new Reach.AllProjects() : new Reach.OneProject(new ProjectId(project));
     }
 
-    private static Reach reach(SourceKey source) {
+    static Reach reach(SourceKey source) {
         return source.project().<Reach>map(Reach.OneProject::new).orElseGet(Reach.AllProjects::new);
     }
 
     // Where items are
 
-    private Places places(Connection on) throws SQLException {
+    Places places(Connection on) throws SQLException {
         var sources = SourceRecords.readKeys(on, "");
         return new Places(sources, sources.entrySet().stream()
                 .filter(source -> configured.stream().anyMatch(other -> isSamePlace(source.getValue(), other)))
@@ -328,19 +342,20 @@ record SqliteMap(Transaction transaction, List<SourceKey> configured) implements
     }
 
     /** The first configured source with an entry, or else the one with the last entry. */
-    private SourceKey shownFrom(Connection on, Places places, Row row) throws SQLException {
-        var place = places.sources().get(row.place());
-        var same = places.sources().entrySet().stream().filter(source -> isSamePlace(source.getValue(), place))
-                .collect(Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey));
+    SourceKey shownFrom(Connection on, Places places, Row row) throws SQLException {
+        var same = places.besides(row.place());
         for (var source : configured) {
-            if (same.containsKey(source) && !entriesIn(on, Set.of(same.get(source)), row.number()).isEmpty()) {
+            if (same.containsKey(source)
+                    && !lastEntry(on, "source", List.of(same.get(source)), row.number()).isEmpty()) {
                 return source;
             }
         }
-        return places.sources().get(entriesIn(on, Set.copyOf(same.values()), row.number()).getFirst());
+        return places.sources().get(lastEntry(on, "source", same.values(), row.number()).getFirst());
     }
 
-    private static List<Long> entriesIn(Connection on, Set<Long> sources, int number) throws SQLException {
-        return read(on, LAST_ENTRY, row -> row.getLong("source"), sources.toString(), number);
+    /** {@code column}: {@code source} or {@code seq}. Nothing if the record has no entry in these sources. */
+    static List<Long> lastEntry(Connection on, String column, Collection<Long> sources, int number)
+            throws SQLException {
+        return read(on, LAST_ENTRY, row -> row.getLong(column), List.copyOf(sources).toString(), number);
     }
 }

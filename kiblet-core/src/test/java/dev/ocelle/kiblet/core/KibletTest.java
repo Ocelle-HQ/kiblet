@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.ocelle.kiblet.core.Reason.Field;
+import dev.ocelle.kiblet.core.graph.FeedPosition;
+import dev.ocelle.kiblet.core.graph.Part;
 import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.source.SourceKey;
 import dev.ocelle.kiblet.core.store.Act;
@@ -171,6 +173,11 @@ class KibletTest {
 
             @Override
             public MapView map(List<SourceKey> configured) {
+                return null;
+            }
+
+            @Override
+            public Part since(List<SourceKey> configured, FeedPosition after, int most) {
                 return null;
             }
 

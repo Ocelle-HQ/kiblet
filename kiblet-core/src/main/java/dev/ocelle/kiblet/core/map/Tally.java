@@ -28,6 +28,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -96,25 +98,33 @@ public final class Tally {
     public void rule(RuleId id, long first, List<Line> newestFirst) {
         var current = newestFirst.stream().filter(line -> isCurrent(line.state())).toList();
         if (!current.isEmpty()) {
-            var rule = new Current(id, first, current, countingLinks(newestFirst));
+            var items = withCountingLinks(newestFirst, Line::state).stream().flatMap(line -> line.items().stream())
+                    .collect(Collectors.toSet());
+            var rule = new Current(id, first, current, items);
             rules.put(id, rule);
             rule.items.forEach(item -> users.computeIfAbsent(item, _ -> new ArrayList<>(1)).add(rule));
         }
     }
 
-    /** One that is outdated goes as the next newer version that is not. */
-    private static Set<Long> countingLinks(List<Line> newestFirst) {
-        var items = new HashSet<Long>();
+    /**
+     * Of all versions of a rule, the newest first, those with links to items that count; none if the rule is not current.
+     * One that is outdated goes as the next newer version that is not.
+     */
+    public static <V> List<V> withCountingLinks(List<V> newestFirst, Function<V, State> stateOf) {
+        var counting = new ArrayList<V>();
+        var isCurrent = false;
         var counts = false;
-        for (var line : newestFirst) {
-            if (line.state() != State.OUTDATED) {
-                counts = line.state() != State.REJECTED;
+        for (var version : newestFirst) {
+            var state = stateOf.apply(version);
+            isCurrent |= isCurrent(state);
+            if (state != State.OUTDATED) {
+                counts = state != State.REJECTED;
             }
             if (counts) {
-                items.addAll(line.items());
+                counting.add(version);
             }
         }
-        return items;
+        return isCurrent ? counting : List.of();
     }
 
     /** A current version of {@code rule} says so. It is a clash only if both are different and current. */

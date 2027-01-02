@@ -19,6 +19,8 @@ import dev.ocelle.kiblet.core.State;
 import dev.ocelle.kiblet.core.StoredDrift;
 import dev.ocelle.kiblet.core.Version;
 import dev.ocelle.kiblet.core.VersionId;
+import dev.ocelle.kiblet.core.graph.FeedPosition;
+import dev.ocelle.kiblet.core.graph.Part;
 import dev.ocelle.kiblet.core.map.MapView;
 import dev.ocelle.kiblet.core.search.Question;
 import dev.ocelle.kiblet.core.search.Ranking;
@@ -46,8 +48,8 @@ import dev.ocelle.kiblet.core.store.VisibleRule;
 import dev.ocelle.kiblet.core.store.VisibleVersion;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -456,8 +458,16 @@ public final class MemoryStore implements Store {
 
         @Override
         public MapView map(List<SourceKey> configured) {
-            return new MemoryMap(projects(), rules(), data.entries().size(),
-                    MemoryRecords.entered(data.records()).map(MemoryRecords.Entered::past).toList(), configured);
+            return new MemoryMap(projects(), rules(), data.entries().size(), past(), configured);
+        }
+
+        @Override
+        public Part since(List<SourceKey> configured, FeedPosition after, int most) {
+            return MemoryFeed.since(projects(), rules(), data.entries(), past(), configured, after, most);
+        }
+
+        private List<Past> past() {
+            return MemoryRecords.entered(data.records()).map(MemoryRecords.Entered::past).toList();
         }
 
         /** Each rule with the versions that are wanted; none without one. */

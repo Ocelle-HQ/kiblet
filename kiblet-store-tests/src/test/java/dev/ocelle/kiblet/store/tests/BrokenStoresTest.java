@@ -60,6 +60,15 @@ class BrokenStoresTest {
         }
     }
 
+    /** Gradle leaves this class out; see build.gradle. */
+    static class AgainstABrokenFeed extends FeedContract {
+
+        @Override
+        protected Supplier<Store> newPlace() {
+            return mistake.get();
+        }
+    }
+
     @Test
     void noticesAStoreThatForgetsTheHistory() {
         assertFailures(BrokenStores::forgetsTheHistory, Map.ofEntries(
@@ -1398,6 +1407,90 @@ class BrokenStoresTest {
                         "but was: <[1: 1 COMES_FROM]>")));
     }
 
+    @Test
+    void noticesAFeedThatMissesWhatIsBeyondTheCut() {
+        assertFailures(AgainstABrokenFeed.class, BrokenStores::missesWhatIsBeyondTheCut, Map.ofEntries(
+                Map.entry("manyEntriesOfOneRecordHideNoOther",
+                        "but was: <[1]>"),
+                Map.entry("aRuleNamesAnItemThatOnlyALaterPartHas",
+                        "expected: <true>"),
+                Map.entry("partsOfAnySizeGiveTheSame",
+                        "in parts of 1")));
+    }
+
+    @Test
+    void noticesAFeedThatCutsInsideAnAct() {
+        assertFailures(AgainstABrokenFeed.class, BrokenStores::cutsInsideAnAct, Map.ofEntries(
+                Map.entry("whatOneActChangedIsNeverCut",
+                        "expected: <[[RuleId")));
+    }
+
+    @Test
+    void noticesAFeedThatStandsStillWithoutARule() {
+        assertFailures(AgainstABrokenFeed.class, BrokenStores::standsStillWithoutARule, Map.ofEntries(
+                Map.entry("aChangeOfAProjectAloneLeadsFurther",
+                        "expected: <true>")));
+    }
+
+    @Test
+    void noticesAFeedThatGivesEverythingEachTime() {
+        assertFailures(AgainstABrokenFeed.class, BrokenStores::givesEverythingEachTime, Map.ofEntries(
+                Map.entry("manyEntriesOfOneRecordHideNoOther",
+                        "more items than 1"),
+                Map.entry("aRuleNamesAnItemThatOnlyALaterPartHas",
+                        "more items than 1"),
+                Map.entry("partsOfAnySizeGiveTheSame",
+                        "more items than 1"),
+                Map.entry("whatHappensBetweenTwoPartsIsNotMissed",
+                        "more items than 1"),
+                Map.entry("aPartHasOnlyWhatChangedAfterItsBeginning",
+                        "items=[], rules=[]"),
+                Map.entry("aRuleThatOthersContradictEndsAndComesBackWithItsPlace",
+                        "but was: <[RuleLine")));
+    }
+
+    @Test
+    void noticesAFeedThatLeavesOutItemsOfLaterParts() {
+        assertFailures(AgainstABrokenFeed.class, BrokenStores::leavesOutItemsOfLaterParts, Map.ofEntries(
+                Map.entry("aRuleNamesAnItemThatOnlyALaterPartHas",
+                        "but was: <[]>"),
+                Map.entry("partsOfAnySizeGiveTheSame",
+                        "in parts of 1"),
+                Map.entry("whatHappensBetweenTwoPartsIsNotMissed",
+                        "in parts of 1")));
+    }
+
+    @Test
+    void noticesAFeedThatPlacesARuleByItsLastChange() {
+        assertFailures(AgainstABrokenFeed.class, BrokenStores::placesARuleByItsLastChange, Map.ofEntries(
+                Map.entry("aRuleThatOthersContradictEndsAndComesBackWithItsPlace",
+                        "place=4"),
+                Map.entry("partsOfAnySizeGiveTheSame",
+                        "in parts of 1"),
+                Map.entry("whatHappensBetweenTwoPartsIsNotMissed",
+                        "in parts of 1")));
+    }
+
+    @Test
+    void noticesAFeedThatForgetsTheProjectsWithoutARule() {
+        assertFailures(AgainstABrokenFeed.class, BrokenStores::forgetsTheProjectsWithoutARule, Map.ofEntries(
+                Map.entry("aChangeOfAProjectAloneLeadsFurther",
+                        "but was: <[]>"),
+                Map.entry("aPartHasOnlyWhatChangedAfterItsBeginning",
+                        "but was: <Part[projects=[]"),
+                Map.entry("whatHappensBetweenTwoPartsIsNotMissed",
+                        "projects=[], upTo=15")));
+    }
+
+    @Test
+    void noticesAFeedThatPutsATextInAnItem() {
+        assertFailures(AgainstABrokenFeed.class, BrokenStores::putsATextInAnItem, Map.ofEntries(
+                Map.entry("noTextIsInAPart",
+                        "has docs/adr-1.md"),
+                Map.entry("anItemIsShownAsInTheOverview",
+                        "shownFrom=SourceKey[name=docs/adr-1.md")));
+    }
+
     /** For a store that is wrong only in the overview of the owner. */
     private static void assertMapFailures(Supplier<Supplier<Store>> store, Map<String, String> expected) {
         assertFailures(AgainstABrokenMapStore.class, store, expected);
@@ -1428,21 +1521,33 @@ class BrokenStoresTest {
             Map<String, String> expected, Filter<?>... filters) {
         mistake = store;
         try {
-            var failures = EngineTestKit.engine("junit-jupiter")
-                    .selectors(selectClass(contract))
-                    .filters(filters)
-                    .execute()
-                    .testEvents()
-                    .failed()
-                    .stream()
-                    .collect(Collectors.toMap(BrokenStoresTest::test, BrokenStoresTest::message));
-
-            assertEquals(expected.keySet(), failures.keySet(), () -> "other tests failed: " + failures);
-            expected.forEach((test, words) -> assertTrue(failures.get(test).contains(words),
-                    () -> test + " failed for another reason: " + failures.get(test)));
+            assertFailures(contract, expected, filters);
         } finally {
             mistake = null;
         }
+    }
+
+    private static void assertFailures(Class<?> contract, Map<String, String> expected, Filter<?>... filters) {
+        var failures = failures(contract, filters);
+        assertEquals(expected.keySet(), failures.keySet(), () -> "other tests failed: " + failures);
+        assertReasons(expected, failures);
+    }
+
+    /** What failed, each with its message. */
+    static Map<String, String> failures(Class<?> contract, Filter<?>... filters) {
+        return EngineTestKit.engine("junit-jupiter")
+                .selectors(selectClass(contract))
+                .filters(filters)
+                .execute()
+                .testEvents()
+                .failed()
+                .stream()
+                .collect(Collectors.toMap(BrokenStoresTest::test, BrokenStoresTest::message));
+    }
+
+    static void assertReasons(Map<String, String> expected, Map<String, String> failures) {
+        expected.forEach((test, words) -> assertTrue(failures.getOrDefault(test, "nothing").contains(words),
+                () -> test + " did not fail for this reason: " + failures.get(test)));
     }
 
     private static String test(Event event) {
