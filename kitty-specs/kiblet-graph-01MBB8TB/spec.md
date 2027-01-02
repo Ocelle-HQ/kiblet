@@ -1,0 +1,152 @@
+# Mission Specification: Kiblet graph: keep a copy of all connections in a graph
+
+**Mission Branch**: `feat/kiblet-graph`
+**Created**: 2027-01-02
+**Status**: Draft
+**Input**: [Issue 33](https://github.com/Ocelle-HQ/kiblet/issues/33), part of [epic 26](https://github.com/Ocelle-HQ/kiblet/issues/26). Baseline: `main` at `a318aa8`, and the branch of pull request 41 (issue 32), which is merged first.
+
+## Intent
+
+SQLite holds the rules and what they were made from. Kiblet also gets a graph: a copy for questions about connections. No question of today needs it. This mission proves that the graph gives the same answers, and that it can do no harm.
+
+- **Actor**: the owner, who turns it on and asks through an app; the operator, who gives it memory and disk.
+- **Trigger**: the setting; then each stored change.
+- **Outcome**: the same answers as before, and one new question: everything that hangs on one record.
+- **Rule that always holds**: whatever happens to the graph, Kiblet starts, approves, gives rules to agents and answers the owner as if there were none.
+
+The issue is the confirmed brief; there was no discovery interview.
+
+## Domain Language
+
+The terms of issue 32 hold: item, record, current rule, comes from, clash, group. New are:
+
+| Term | Meaning |
+|---|---|
+| **Graph** | The copy of the connections, in a graph database inside Kiblet's process. It is made from the store and can be thrown away. |
+| **Complete** | The graph has everything up to the newest stored change. |
+| **Behind** | There is a stored change that the graph does not have yet. |
+| **Hangs on** | A current rule hangs on a record if it comes from it, or clashes with a rule that hangs on it. The **steps** are the fewest connections from the record to the rule: 1 if it comes from it. |
+
+## Decisions
+
+- **BD-1** (issue 33): SQLite is the store and the truth. The graph never decides which rules count. Rules for agents, approvals, exceptions and access read only the store.
+- **BD-2** (issue 33): the graph is an adapter behind a port of the core. ArcadeDB, inside Kiblet's process, is the first one. Another graph database must be able to take its place, so its questions use only Cypher that more than one understands.
+- **BD-3** (ground rule of the project): agents never approve; projects stay apart; Kiblet calls no language model.
+- **OD-1** (open, the owner decides): advise 512 MB of memory without the graph and 768 MB with it, and leave it off until someone turns it on. The design follows this advice. It is one default and some sentences of the guide.
+- **OD-2** (open, the owner decides): which connections count for "hangs on". The text above is the proposal.
+
+## User Scenarios & Testing
+
+### User Story 1 - The same answers (Priority: P1)
+
+**Independent Test**: ask each question of issue 32 with the graph on and off, on the same data, and compare.
+
+1. **Given** the graph is complete, **When** the owner asks any question of the overview, **Then** the answer is equal to that of the store.
+2. **Given** it is off, being made, behind or broken, **When** the owner asks, **Then** the store answers, and nothing in the answer shows it.
+3. **Given** a graph in which one connection was left out on purpose, **Then** the shared tests fail.
+
+### User Story 2 - Everything that hangs on a record (Priority: P1)
+
+1. **Given** a record, **When** the owner asks what hangs on it, **Then** each such rule comes once with its steps, the newest first, in parts.
+2. **Given** a circle of clashes, a chain over hundreds of rules, or a record of 2,500 rules, **Then** the answer comes in time and is right.
+3. **Given** the graph is off, **Then** the same question gives the same answer.
+
+### User Story 3 - It does no harm (Priority: P1)
+
+1. **Given** the folder of the graph is missing, damaged, read-only, used by another Kiblet or not one of Kiblet's, **When** the server starts, **Then** it starts, approves a rule and gives it to an agent.
+2. **Given** the graph reached its limit, or the disk has little room left, **When** the owner approves, **Then** it succeeds, and the owner sees that the graph has stopped and why.
+3. **Given** the graph hangs, fails or runs out of memory while it is made, follows or answers, **Then** the owner still gets an answer, and approvals and `get_rules` are not slower for it.
+4. **Given** a forced stop at any moment, **When** the server starts again, **Then** the graph becomes complete without anyone doing something.
+5. **Given** a restore of an older database, **Then** the graph has nothing newer.
+
+### User Story 4 - On and off (Priority: P1)
+
+1. **Given** no setting, **Then** no class of ArcadeDB is loaded, no thread of the graph runs, and there is no folder.
+2. **Given** it was on and is turned off, **When** the server starts, **Then** the folder is gone.
+3. **Given** it is on, **When** the owner asks how it is, **Then** they see whether it is being made, complete, behind or broken, since when, and why.
+
+### Edge Cases
+
+- A rule with 200 versions; a rule with 50 kinds; a change of 200 rules at once; thousands of changes in a row.
+- A rule that contradicts one that is ended, itself, or one that came later.
+- A rule that is withdrawn and gets a new version; a proposal that gets a no: its record is free again.
+- A source for a project that does not exist; two sources that read one place.
+- A change that comes while the graph is made, and one between the question to the graph and the look at the store.
+- The setting names a folder with other files of the owner: nothing in it is changed or deleted.
+- The server stops while the graph is made, or while a question hangs.
+
+## Requirements
+
+### Functional Requirements
+
+| ID | Requirement | Status |
+|---|---|---|
+| FR-001 | A port of the core describes the graph: what is put in, and what is asked. The core knows no graph database and no Cypher. | Proposed |
+| FR-002 | The graph holds rules, records and the links between them: identifiers, numbers, states, names of projects and of kinds of work. It holds no text, title, address, file name or name of a person. | Proposed |
+| FR-003 | The graph is made new from the store at each start, after the server answers. It reads the store in parts, so that no part holds the store for long. | Proposed |
+| FR-004 | It follows every stored change, and knows up to which change it is complete. | Proposed |
+| FR-005 | It answers every question of the overview. Its answer is used only if it is complete when the store is looked at. Otherwise, or if it fails or takes too long, the store answers. | Proposed |
+| FR-006 | The owner can ask which current rules hang on a record, each with its steps, in parts. The graph and the store give the same answer. | Proposed |
+| FR-007 | The questions use only Cypher that more than one graph database understands, and ask for one step at a time. What only ArcadeDB has is apart from them. | Proposed |
+| FR-008 | One set of shared tests compares a graph with the store: on the stories, the made-up data and the random histories of issue 32. An adapter from elsewhere can run it. | Proposed |
+| FR-009 | A setting turns the graph on by the name of its adapter. Without it the graph is off. Others name its folder and the most room it may take. A wrong value leaves the graph broken and the server running. | Proposed |
+| FR-010 | The graph stops before it passes its limit, and when the disk has little room left. It then deletes its files. | Proposed |
+| FR-011 | Kiblet deletes only a folder that carries its own mark. It deletes the graph at a start and at an orderly stop, also when the graph was turned off. | Proposed |
+| FR-012 | After a failure the graph is made new, later and later if it fails again. A change does not make that sooner. If making it ended the process several times in a row, it waits for an hour. | Proposed |
+| FR-013 | The owner can read how the graph is: off, being made, complete, behind or broken, with the reason and since when. | Proposed |
+| FR-014 | What ArcadeDB logs goes through the log of Kiblet and follows its settings. It makes no log file, opens no port and sends nothing. | Proposed |
+| FR-015 | The guides say how to turn it on and off, what it needs, what is in the folder, also after the owner removed or refused something, and how to write another adapter. They list the licences and notices of the new libraries. | Proposed |
+
+### Non-Functional Requirements
+
+| ID | Requirement | Threshold | Status |
+|---|---|---|---|
+| NFR-001 | Time of an answer with the largest data and the harshest form, graph complete | at most 1 second | Proposed |
+| NFR-002 | Time of an answer when the graph hangs | at most 2 seconds more, once; then none until it is made again | Proposed |
+| NFR-003 | How long one read for the graph holds the store, largest data | at most 100 ms | Proposed |
+| NFR-004 | Time of an approval and of `get_rules` while the graph is made and follows, against off | median at most 10 percent or 5 ms more | Proposed |
+| NFR-005 | Memory of the whole server with the largest data | measured, on and off; off: as before | Proposed |
+| NFR-006 | The check of a pull request | under 12 minutes, at most 60 seconds more than before | Proposed |
+| NFR-007 | The server file | grows by at most 30 MB | Proposed |
+| NFR-008 | With the graph off: classes, threads, files and time of the start | none, none, none, no change | Proposed |
+
+Largest data: 2,500 current rules with ten versions each, 50,000 records, in each form of the made-up data of issue 32.
+
+### Constraints
+
+| ID | Constraint | Status |
+|---|---|---|
+| C-001 | No table and no layout of the database changes. | Proposed |
+| C-002 | Nothing waits for the graph while the store is held, and nothing of the graph runs inside a change. | Proposed |
+| C-003 | Agents get no address, tool or answer of the graph, and what they get does not change. | Proposed |
+| C-004 | Out of scope: vectors, search, a graph on another server, an address for free Cypher, agents' notes, a graph for agents. | Proposed |
+| C-005 | Each new library has an exact version, a licence that fits, and no known open advisory. ArcadeDB's JavaScript parts stay out. | Proposed |
+| C-006 | The repository is public: made-up data only. | Proposed |
+
+## Success Criteria
+
+Each is a criterion of the issue.
+
+- **SC-001** For every question of issue 32 the store and the graph give equal answers, on the made-up data and on random histories.
+- **SC-002** A graph with one link left out on purpose fails those tests.
+- **SC-003** With the folder of the graph deleted, damaged or read-only, Kiblet starts, approves a rule and gives it to an agent.
+- **SC-004** With the graph at its size limit an approval still succeeds, and the owner sees that the graph has stopped.
+- **SC-005** After a forced stop halfway, the graph is complete again without anyone doing something.
+- **SC-006** While it is behind, no answer is shown as complete.
+- **SC-007** After a restore of an older database, the graph has nothing newer.
+- **SC-008** With the graph off, there is no ArcadeDB in memory and no folder.
+- **SC-009** The pull request has the memory of the whole server with the largest data, with the graph on and off, and the size of the download before and after.
+- **SC-010** The licences of all new libraries are listed, with their notices.
+- **SC-011** The pull request run stays under 12 minutes.
+
+## Key Entities
+
+- **Rule** in the graph: its identifier, its place in the order, whether it is current, and its current versions with state, project and kinds.
+- **Record** in the graph: its identifier, its place in the order, its number, who holds it, and whether a source in the settings reads its place.
+- **Links**: rule comes from record; rule says that it contradicts rule.
+
+## Assumptions
+
+- Reports do not exist as items yet. When they do, they come as another kind of item, and the graph gets them without a new kind of link.
+- The graph shares the memory of the server. If that runs out, the server ends and is started again, as today. So it refuses to run in a server with too little memory, and waits after repeated ends (FR-012).
+- The graph is on the computer that runs Kiblet.
