@@ -33,6 +33,7 @@ class OffersTest {
 
     private static final ProjectId APPLE = new ProjectId("apple");
     private static final String COUNTS = "standings 1\nwhole COUNTS\n";
+    private static final String ENDED = "standings 1\nwhole NO_LONGER_COUNTS\n";
     private static final String WAITS = "standings 1\nwhole WAITS\n";
 
     @TempDir
@@ -94,6 +95,21 @@ class OffersTest {
             assertReport(store, id(2), true);
         }
         assertEquals(List.of("5 0", "6 1"), offers());
+    }
+
+    /** The first report would give another answer, now and after an upgrade. */
+    @Test
+    void ofTwoReportsOfARecordTheLastOneDecides() throws SQLException {
+        try (var store = SqliteStore.open(database)) {
+            read(store, entry(1, COUNTS, true));
+            read(store, entry(2, ENDED, true));
+            read(store, entry(3, ENDED, false));
+        }
+        assertEquals(List.of("1 1", "2 1", "3 1"), offers());
+
+        ItemsTest.backToLayoutFive(database);
+        SqliteStore.open(database).close();
+        assertEquals(List.of("3 1"), offers(), "after an upgrade");
     }
 
     private static void assertReport(SqliteStore store, EntryId report, boolean mayBeNamed) {

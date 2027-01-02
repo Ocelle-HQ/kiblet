@@ -2044,8 +2044,8 @@ components:
       name: kind
       in: query
       description: |
-        Only what names this kind of work. One that no rule names gives zeros and an empty page; what cannot be a kind is
-        400, and so is what cannot be a project in `project`.
+        Only what names this kind of work. One that no rule names gives zeros; the lists of rules and of connections are
+        then empty. What cannot be a kind is 400, and so is what cannot be a project in `project`.
       schema: {type: string}
       example: code
     NoKind:
